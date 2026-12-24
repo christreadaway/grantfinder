@@ -25,6 +25,8 @@ import { fileResponse, optionalString, requireString, type RequestContext } from
 import { findActiveJob, listJobs, newCorrelationId, startJob, type Job } from '../jobs';
 import { clamp } from '../json';
 import { logger } from '../log';
+import { privateTerms } from '../privateTerms';
+import { redactReport } from '../redact';
 import { getApplication, getProfile, listApplications, updateProfile } from '../repo';
 import { cutText, getGrantOrFoundation } from '../services/ai';
 import { documentExtension, extractDocumentText, INVALID_DOCUMENT_TYPE, isAllowedDocument } from '../services/documents';
@@ -924,7 +926,7 @@ function describeFunder(funder: FunderRecord | null): string {
   );
 }
 
-/** One paste-ready markdown bundle: correlation id, state, AI call timeline with costs, steps, errors. */
+/** One paste-ready markdown bundle: correlation id, state, AI call timeline with costs, steps, errors. No names, keys or private words. */
 async function debugBundle(ctx: RequestContext): Promise<{ bundle_markdown: string }> {
   const user = await ctx.user();
   const app = await loadApplication(user.id, ctx.params.appId);
@@ -1009,7 +1011,7 @@ async function debugBundle(ctx: RequestContext): Promise<{ bundle_markdown: stri
       lines.push(`- [${job.finished_at || job.updated_at}] step ${job.kind} (${job.id}): HTTP ${job.error?.status ?? '?'} ${job.error?.detail ?? ''}`);
     }
   }
-  return { bundle_markdown: lines.join('\n') };
+  return { bundle_markdown: redactReport(lines.join('\n'), await privateTerms(user)) };
 }
 
 /** In-app log surface: this user's recent AI calls (newest first). */

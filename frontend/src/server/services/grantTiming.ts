@@ -7,7 +7,7 @@ import { asString } from '../json';
 import type { DeadlineKind, Freshness } from '../lifecycle/views';
 import type { Grant, GrantBase } from '../types';
 
-type Dated = Pick<GrantBase, 'deadline' | 'status'> & Partial<Pick<GrantBase, 'deadline_notes' | 'last_verified'>>;
+type Dated = Pick<GrantBase, 'deadline' | 'status'> & Partial<Pick<GrantBase, 'deadline_notes' | 'last_verified' | 'federal'>>;
 
 export interface DeadlineInfo {
   /** YYYY-MM-DD, or null when there is none to show. For `estimated` it is the likely date, not a posted one. */
@@ -25,7 +25,8 @@ export function deadlineInfo(grant: Dated, today: string): DeadlineInfo {
   if (next) {
     const days = daysUntil(next, today);
     if (/^annual/i.test(text)) return { next_deadline: next, deadline_kind: 'estimated', days_left: days };
-    return { next_deadline: next, deadline_kind: days < 0 ? 'passed' : 'fixed', days_left: days };
+    // A forecast's date is the agency's estimate until the opportunity is posted.
+    return { next_deadline: next, deadline_kind: days < 0 ? 'passed' : grant.federal?.forecast ? 'estimated' : 'fixed', days_left: days };
   }
   const rolling = (ROLLING.test(text) && !NOT_ROLLING.test(text)) || grant.status === 'Rolling';
   return { next_deadline: null, deadline_kind: rolling ? 'rolling' : 'unknown', days_left: null };
@@ -96,6 +97,12 @@ function openingBeside(notes: string, due: string): string | null {
     const opens = lastOccurrence(monthDay(match[1], match[2]), due);
     if (opens !== due && daysUntil(due, opens) <= 200) return opens;
   }
+  // "the next window is February 1 - 28, 2027": a range that ends on the due date.
+  for (const match of notes.replace(/[–—]/g, '-').matchAll(RANGE)) {
+    if (monthDay(match[3] ?? match[1], match[4]) !== due.slice(5)) continue;
+    const opens = lastOccurrence(monthDay(match[1], match[2]), due);
+    if (opens !== due && daysUntil(due, opens) <= 200) return opens;
+  }
   return null;
 }
 
@@ -110,6 +117,7 @@ export function applicationWindow(grant: Dated, today: string): WindowRead {
   const info = deadlineInfo(grant, today);
   if (info.deadline_kind === 'passed') return { state: 'closed', opens: null };
   if (info.deadline_kind === 'rolling') return { state: 'open', opens: null };
+  if (grant.federal?.forecast) return { state: 'unknown', opens: null };
   if (info.deadline_kind === 'estimated' && info.next_deadline) {
     const opens = yearlyOpening(grant, info.next_deadline);
     if (opens) return opens <= today ? { state: 'open', opens: null } : { state: 'closed', opens };

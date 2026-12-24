@@ -84,7 +84,7 @@ export function grantBasis(grant: Grant): string {
     text(grant.grant_name), text(grant.funder), text(grant.deadline), text(grant.amount), text(grant.description), text(grant.status),
     text(grant.geo_qualified), text(grant.eligibility_notes), text(grant.deadline_notes), text(grant.geography), text(grant.religious_eligibility),
     text(grant.religious_eligibility_text), text(grant.typical_award), listed(grant.funds_for), listed(grant.focus_areas), listed(grant.applicants),
-    grant.funder_intel ?? null,
+    grant.funder_intel ?? null, grant.federal?.eligible_codes ?? null, grant.federal?.match_required ?? null, text(grant.lead_status),
   ]);
 }
 

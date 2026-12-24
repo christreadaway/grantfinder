@@ -41,7 +41,7 @@ export const APPLICANT_TYPES: ApplicantType[] = ['school', 'parish', 'diocese', 
  */
 export type MatchScoreTier = 'excellent' | 'good' | 'possible' | 'weak' | 'not_eligible' | 'unscored';
 
-export type DiscoverySource = 'seed' | 'grants_gov' | 'web_discovery';
+export type DiscoverySource = 'seed' | 'grants_gov' | 'web_discovery' | 'link';
 
 // =============================================================================
 // Users
@@ -79,7 +79,7 @@ export interface GrantBase {
   geo_qualified: GeoQualified;
   funder_stats?: string | null;
   category: GrantCategory;
-  /** upload | seed | grants_gov | web_discovery */
+  /** upload | seed | grants_gov | web_discovery | link (imported from one address) */
   source: string;
   eligibility_notes?: string | null;
   funds_for: string[];
@@ -104,8 +104,93 @@ export interface GrantBase {
   applicants?: ApplicantType[];
   /** The religious-eligibility words exactly as the source wrote them (spreadsheet, web discovery), kept even when they couldn't be read. */
   religious_eligibility_text?: string | null;
-  /** Starter grants only: fields the person changed with their own spreadsheet, which a starter refresh keeps. */
+  /** Fields the person changed with their own spreadsheet: a starter refresh, a rediscovery or a page check keeps them. */
   user_edited_fields?: string[];
+  /** confirmed: the funder's page (or Grants.gov) names the program. unconfirmed: a lead nobody has checked yet. */
+  lead_status?: 'confirmed' | 'unconfirmed';
+  /** Word-for-word proof for single fields, checked in code against the page it came from. */
+  evidence?: FieldEvidence[];
+  /** What a search or page reading claimed without proof. Never used as a fact. */
+  unconfirmed?: UnconfirmedClaim[];
+  /** What later discovery and page checks changed on this record, oldest first. */
+  changes?: GrantChange[];
+  /** Where a source disagrees with a value the person set. The person's value stays. */
+  conflicts?: GrantConflict[];
+  /** The last time GrantFinder tried this grant's page, apart from last_verified. */
+  check?: GrantCheck | null;
+  /** Grants.gov's own record of the opportunity. */
+  federal?: FederalDetail | null;
+}
+
+/** One field's proof: the exact words, where and when they were read, and the page's fingerprint at that moment. */
+export interface FieldEvidence {
+  field: string;
+  url: string;
+  quote: string;
+  /** ISO-8601 time. */
+  checked_at: string;
+  content_hash: string;
+}
+
+export interface UnconfirmedClaim {
+  field: string;
+  value: string;
+  /** Plain words: why it isn't used. */
+  reason: string;
+}
+
+export interface GrantChange {
+  field: string;
+  from: unknown;
+  to: unknown;
+  at: string;
+  /** The page or service the new value came from. */
+  source: string;
+}
+
+export interface GrantConflict {
+  field: string;
+  yours: unknown;
+  theirs: unknown;
+  at: string;
+  source: string;
+}
+
+/** refreshed: facts changed. unchanged: the page was reached and nothing changed on the record. */
+export type CheckOutcome = 'refreshed' | 'unchanged' | 'failed' | 'no_source';
+
+export interface GrantCheck {
+  /** ISO-8601 time of the last try, whatever came of it. Never moves last_verified by itself. */
+  last_attempt: string;
+  outcome: CheckOutcome;
+  /** Plain words for the person. */
+  note: string;
+  /** Fingerprint of the page's text the last time it loaded. */
+  content_hash: string | null;
+  /** Whether the page's text differs from the time before; null when there was nothing to compare. */
+  page_changed: boolean | null;
+  /** The page with this fingerprint was read for facts, not only opened. */
+  facts_read: boolean;
+}
+
+/** What Grants.gov says about an opportunity. Unknown is null or empty, never a guess. */
+export interface FederalDetail {
+  opportunity_id: string;
+  opportunity_number: string | null;
+  agency: string | null;
+  synopsis: string | null;
+  /** Grants.gov applicant type codes, e.g. 12 = nonprofits with 501(c)(3) status. */
+  eligible_codes: Array<{ code: string; label: string }>;
+  eligibility_text: string | null;
+  award_floor_cents: number | null;
+  award_ceiling_cents: number | null;
+  match_required: boolean | null;
+  /** YYYY-MM-DD */
+  posted_date: string | null;
+  close_date: string | null;
+  /** True for a forecast: its dates are the agency's estimates. */
+  forecast: boolean;
+  link: string;
 }
 
 /** One real past award, the recipient described by type and city (never by name). */
@@ -420,9 +505,13 @@ export interface DiscoveryResult {
   duplicates: number;
   total_grants: number;
   notes: string[];
-  /** Starter database only: records refreshed in place, and records retired (no longer offered). */
+  /** Records already known that were refreshed in place. */
   updated?: number;
+  /** Starter database only: records retired (no longer offered). */
   retired?: number;
+  /** Grants.gov and web search: how many were confirmed on the official source, and how many are leads still to check. */
+  confirmed?: number;
+  unconfirmed?: number;
 }
 
 // =============================================================================

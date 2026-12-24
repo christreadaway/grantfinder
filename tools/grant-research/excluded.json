@@ -21,6 +21,13 @@
     "checked": "2026-10-15"
   },
   {
+    "grant_name": "Ambassador's Fund for Catholic Education",
+    "funder": "Ambassador's Fund for Catholic Education",
+    "url": "https://ambassadorsfund.org/",
+    "reason": "Serves only Catholic schools in the Archdiocese of Philadelphia.",
+    "checked": "2026-12-24"
+  },
+  {
     "grant_name": "Austin FC + Q2 Q-mmunity Gives",
     "funder": "Austin FC and Q2",
     "url": "https://www.austinfc.com/community/q-mmunity-gives",
@@ -61,6 +68,13 @@
     "url": "https://www.usccb.org/committees/catholic-communication-campaign/grant-information",
     "reason": "National grants only fund media projects with a national audience; projects of diocesan or more local scope are not considered (referred to the diocese's local CCC share), and education, equipment and buildings are excluded. 2026 portal closed.",
     "checked": "2026-10-15"
+  },
+  {
+    "grant_name": "Catholic Social Teaching Grants Program",
+    "funder": "United States Conference of Catholic Bishops and Catholic Charities USA",
+    "url": "https://www.usccb.org/sjp/catholic-social-teaching-grants-program",
+    "reason": "One-time 2026 pilot for dioceses working with Catholic Charities (closed March 15, 2026); a school or parish cannot apply, and no later round is announced.",
+    "checked": "2026-12-24"
   },
   {
     "grant_name": "Catholic United Financial grants (event, matching, education technology, chastity education)",
@@ -175,6 +189,13 @@
     "checked": "2026-10-15"
   },
   {
+    "grant_name": "FVF Law Community Response Fund",
+    "funder": "Austin Community Foundation",
+    "url": "https://www.austincf.org/grant/fvf-law/",
+    "reason": "Schools and churches are not eligible.",
+    "checked": "2026-12-24"
+  },
+  {
     "grant_name": "Gates Foundation K-12 / AI education grants",
     "funder": "Bill & Melinda Gates Foundation",
     "url": "https://www.gatesfoundation.org/about/how-we-work/grant-opportunities",
@@ -250,6 +271,13 @@
     "url": "https://houstonendowment.org/grantmaking/frequently-asked-questions/",
     "reason": "Funds only organizations and projects benefiting Greater Houston (Harris County and contiguous Brazoria, Chambers, Fort Bend, Galveston, Liberty, Montgomery and Waller counties); not statewide.",
     "checked": "2026-10-15"
+  },
+  {
+    "grant_name": "Humanities Texas mini-grants and major grants",
+    "funder": "Humanities Texas",
+    "url": "https://www.humanitiestexas.org/grants/major",
+    "reason": "The grant programs are paused; recheck when Humanities Texas announces a new cycle.",
+    "checked": "2026-12-24"
   },
   {
     "grant_name": "KDK-Harman Foundation Grants",

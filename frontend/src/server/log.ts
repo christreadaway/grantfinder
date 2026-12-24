@@ -6,12 +6,16 @@
  *   - Your Mac: lines also go to ~/logs/grantfinder/grantfinder.log, rotated
  *     daily and kept for 14 days (like the old Python engine).
  * LOG_LEVEL=debug adds debug lines.
+ *
+ * Every field goes through redact.ts: keys, contact details, names, file names, web addresses and
+ * people's own words are replaced; ids, counts, timings and error kinds stay.
  */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
 import { logLevel, onNetlify } from './config';
+import { redactField } from './redact';
 
 type Level = 'debug' | 'info' | 'warn' | 'error';
 
@@ -68,26 +72,19 @@ function writeToFile(line: string): void {
   }
 }
 
-function safe(value: unknown): unknown {
-  if (value instanceof Error) {
-    return { name: value.name, message: value.message, stack: value.stack?.split('\n').slice(0, 6).join('\n') };
-  }
-  return value;
-}
-
 export function log(level: Level, event: string, fields: Record<string, unknown> = {}): void {
   if (level === 'debug' && logLevel() !== 'debug') return;
   const entry: Record<string, unknown> = { ts: new Date().toISOString(), level, event };
-  for (const [key, value] of Object.entries(fields)) {
-    if (value !== undefined) entry[key] = safe(value);
-  }
   let line: string;
   try {
+    for (const [key, value] of Object.entries(fields)) {
+      if (value !== undefined) entry[key] = redactField(key, value);
+    }
     line = JSON.stringify(entry);
   } catch {
     line = JSON.stringify({ ts: entry.ts, level, event, note: 'unserializable fields' });
   }
-  // A Claude API key must never reach the logs, whatever field it hides in.
+  // Once more over the whole line: a Claude API key must never reach the logs, wherever it hides.
   line = line.replace(/sk-ant-[A-Za-z0-9_-]{4,}/g, 'sk-ant-[redacted]');
   // Tests set GRANTFINDER_LOG_STDOUT=0 to keep their output readable (errors still print).
   const quiet = process.env.GRANTFINDER_LOG_STDOUT === '0' && level !== 'error';

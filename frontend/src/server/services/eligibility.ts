@@ -10,7 +10,7 @@ import { asString } from '../json';
 import type { Applicant, ApplicantKind, Project } from '../lifecycle/types';
 import type { ApplicantType, EligibilityDecision, EligibilityRuleId, Grant, OpportunityLane, RuleCheck, RuleOutcome } from '../types';
 import { readGeography } from './geographyRule';
-import { invitationRule, matchRequirement, publicSchoolsOnly, religiousEligibilityOf, taxRequirement } from './grantRules';
+import { federalApplicants, invitationRule, matchRequirement, publicSchoolsOnly, religiousEligibilityOf, religiousUseBar, samRequirement, taxRequirement } from './grantRules';
 import { applicationWindow, awardTypeOf, deadlineInfo, freshForDays, freshnessOf } from './grantTiming';
 
 export { applicationWindow, awardTypeOf, deadlineInfo, freshnessOf } from './grantTiming';
@@ -85,6 +85,22 @@ function applicantRule(grant: Grant, applicant: Applicant): Channel {
   const publicOnly = kind === 'diocese' ? null : publicSchoolsOnly(grant);
   if (publicOnly) return own(fail('Not eligible: this grant is limited to public schools.', publicOnly));
 
+  const federal = federalApplicants(grant);
+  if (federal) {
+    if (federal.open) return own(pass('Any kind of organization may apply.', federal.words));
+    if (federal.c3 || federal.otherNonprofit) {
+      return own(
+        taxConfirmed(applicant) && !federal.c3
+          ? unknown('Grants.gov lists only nonprofits without 501(c)(3) status.', 'Ask the agency contact whether a 501(c)(3) can apply.', federal.words)
+          : conditional('Nonprofits may apply, according to Grants.gov.', "Read the full eligibility section of the listing: it can narrow who may apply.", federal.words),
+      );
+    }
+    const others = federal.words.replace(/^Grants\.gov: /, '');
+    if (types.includes(kind)) return own(unknown('Grants.gov and the grant record disagree about who may apply.', `Ask the agency contact whether ${KIND_WORDS[kind]} can apply.`, federal.words));
+    if (federal.seeText) return own(unknown('Grants.gov says to read the listing for who may apply.', `Read the eligibility section of the listing: can ${KIND_WORDS[kind]} apply?`, asString(grant.federal?.eligibility_text) || federal.words));
+    return own(fail(`Not eligible: Grants.gov limits this to other kinds of applicants (${others.slice(0, 200)}).`, federal.words));
+  }
+
   if (!types.length) {
     return own(unknown("The grant record doesn't say who may apply.", `Check the funder's rules: can ${KIND_WORDS[kind]} apply?`));
   }
@@ -136,6 +152,16 @@ function applicantRule(grant: Grant, applicant: Applicant): Channel {
     return own(unknown('Only schools may apply. Your profile does not say whether you have one.', 'Add your school under Who can apply, if you have one.', words), 'Your school applies');
   }
   return own(fail(`Not eligible: only ${only} may apply, and ${name} is ${KIND_WORDS[kind]}.`, words, `If your ${only.replace(/schools/, 'school').replace(/parishes/, 'parish').replace(/nonprofits/, 'nonprofit')} would apply, add it under Who can apply.`));
+}
+
+/** A federal application can't go in until the applicant is registered in SAM.gov. Said with who may apply, because it is about the applicant. */
+function withSam(channel: Channel, grant: Grant, applicant: Applicant): Channel {
+  const words = channel.indirect || channel.check.outcome === 'fail' || applicant.sam_registered === 'yes' ? null : samRequirement(grant);
+  if (!words) return channel;
+  const said = applicant.sam_registered === 'no' ? 'You are not registered in SAM.gov, and this grant requires it.' : 'This grant requires a SAM.gov registration, and yours is not confirmed.';
+  const task = applicant.sam_registered === 'no' ? 'Register at SAM.gov now. It is free and can take several weeks.' : 'Check your SAM.gov registration, and say so under Who can apply. Registering is free and can take several weeks.';
+  if (channel.check.outcome === 'pass') return { ...channel, check: conditional(said, task, words) };
+  return { ...channel, check: { ...channel.check, reason: `${channel.check.reason} ${said}`, task: [channel.check.task, task].filter(Boolean).join(' ') } };
 }
 
 function taxRule(grant: Grant, applicant: Applicant, channel: Channel): Check {
@@ -219,8 +245,10 @@ const TAG_WORDS: Record<string, RegExp> = {
 
 function fundsUseRule(grant: Grant, project: Project | null): Check {
   const { value, words } = religiousEligibilityOf(grant);
-  const evidence = words ?? 'Religious eligibility: secular purpose only';
-  if (value === 'secular_purpose_only') {
+  const bar = religiousUseBar(grant);
+  const evidence = bar ?? words ?? 'Religious eligibility: secular purpose only';
+  const secularOnly = value === 'secular_purpose_only' || bar !== null;
+  if (secularOnly) {
     if (!project) return conditional('The money may only pay for non-religious work.', 'Choose a project with a non-religious purpose, such as tutoring, safety, food or books.', evidence);
     if (project.purpose === 'religious') return fail(`Not eligible for this project: the money can't pay for religious work, and "${project.name}" is religious.`, evidence);
     if (project.purpose === 'mixed') return conditional(`The money can only pay for the non-religious part of "${project.name}".`, 'Split the budget so the grant pays only for the non-religious part.', evidence);
@@ -232,7 +260,7 @@ function fundsUseRule(grant: Grant, project: Project | null): Check {
       const clash = (Array.isArray(project.tags) ? project.tags : []).find((tag) => TAG_WORDS[tag]?.test(match[1]));
       if (clash) return unknown(`The notes list costs this grant won't pay for that may include "${project.name}".`, "Check the project's budget against what the funder leaves out.", match[0].trim());
     }
-    if (value === 'secular_purpose_only') return pass(`"${project.name}" is non-religious, which this grant requires.`, evidence);
+    if (secularOnly) return pass(`"${project.name}" is non-religious, which this grant requires.`, evidence);
   }
   return pass('Nothing in the record rules out this use of the money.');
 }
@@ -274,7 +302,8 @@ function freshnessRule(grant: Grant, today: string): Check {
   const task = `Open the funder's site and confirm the deadline and rules${grant.url ? '' : ' (the record has no link yet)'}.`;
   const freshness = freshnessOf(grant, today);
   const words = `Last checked: ${grant.last_verified || 'never'}`;
-  if (grant.source === 'web_discovery' && !hasOfficialSource(grant)) return unknown("Found by a web search, without a page on the funder's own site to back it up.", task, words);
+  if (grant.lead_status === 'unconfirmed') return unknown('This is a lead. Nobody has confirmed its details on the funder\'s site.', task, words);
+  if (grant.source === 'web_discovery' && grant.lead_status !== 'confirmed' && !hasOfficialSource(grant)) return unknown("Found by a web search, without a page on the funder's own site to back it up.", task, words);
   if (freshness === 'never') return unknown("This record has never been checked against the funder's site.", task, words);
   if (freshness === 'stale') {
     return unknown(`Last checked ${longDate(asString(grant.last_verified))}, more than ${freshForDays(grant, today)} days ago.`, task, words);
@@ -295,6 +324,27 @@ function laneOf(outcome: RuleOutcome, grant: Grant, today: string): OpportunityL
 
 const RANK: Record<RuleOutcome, number> = { pass: 0, conditional: 1, unknown: 2, fail: 3 };
 
+/** The record fields each rule reads, best proof first. */
+const PROOF_FIELDS: Partial<Record<EligibilityRuleId, string[]>> = {
+  religious_eligibility: ['religious_eligibility_text', 'religious_eligibility'],
+  applicant_type: ['applicants'],
+  geography: ['geography'],
+  program_status: ['status'],
+  deadline: ['deadline'],
+};
+
+/** The funder's exact words for the field a rule read, when discovery checked them against the page. */
+function provenWords(grant: Grant, rule: EligibilityRuleId): { text: string; source_url: string | null } | null {
+  const proofs = Array.isArray(grant.evidence) ? grant.evidence : [];
+  for (const field of PROOF_FIELDS[rule] ?? []) {
+    // The person's own correction isn't what the page said.
+    if ((grant.user_edited_fields ?? []).some((edited) => edited === field)) continue;
+    const proof = proofs.find((item) => item?.field === field && asString(item.quote).trim());
+    if (proof) return { text: asString(proof.quote).slice(0, 400), source_url: asString(proof.url) || null };
+  }
+  return null;
+}
+
 /** GrantFinder's own note on a retired starter grant (services/discovery.ts) is not the funder's words. */
 function withoutOwnNote(grant: Grant): Grant {
   const notes = asString(grant.eligibility_notes);
@@ -308,7 +358,7 @@ function withoutOwnNote(grant: Grant): Grant {
 export function evaluateEligibility(record: Grant, applicant: Applicant, project: Project | null, today: string): EligibilityDecision {
   const grant = withoutOwnNote(record);
   const source = (Array.isArray(grant.sources) ? grant.sources : [])[0] ?? (asString(grant.url) || null);
-  const channel = applicantRule(grant, applicant);
+  const channel = withSam(applicantRule(grant, applicant), grant, applicant);
   const place = readGeography(grant, applicant);
   const checks: Array<[EligibilityRuleId, Check]> = [
     ['religious_eligibility', religiousRule(grant, applicant)],
@@ -326,7 +376,7 @@ export function evaluateEligibility(record: Grant, applicant: Applicant, project
     rule,
     outcome: check.outcome,
     reason: check.reason,
-    evidence: words ? { text: words.slice(0, 400), source_url: source } : null,
+    evidence: provenWords(grant, rule) ?? (words ? { text: words.slice(0, 400), source_url: source } : null),
     task: task ?? null,
   }));
   const outcome = rules.reduce<RuleOutcome>((worst, rule) => (RANK[rule.outcome] > RANK[worst] ? rule.outcome : worst), 'pass');

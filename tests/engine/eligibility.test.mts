@@ -288,5 +288,43 @@ const calendar = exportResults.calendarMatches(
 );
 check('calendar: a checked posted date is firm, a yearly one is an estimate, one nobody checked is unchecked, an unscored grant is left out', same(calendar.map((e: Json) => [e.match.grant_id, e.basis]), [['C1', 'firm'], ['C3', 'unchecked'], ['C2', 'estimated']]), calendar.map((e: Json) => [e.match.grant_id, e.basis]));
 
+// ===========================================================================
+// 8. Official facts: Grants.gov codes, SAM.gov, proven words, unconfirmed leads
+// ===========================================================================
+
+const federal = (codes: Array<[string, string]>, extra: Json = {}): Json => ({
+  opportunity_id: '123', opportunity_number: 'EX-27-001', agency: 'Example Agency', synopsis: null, eligible_codes: codes.map(([code, label]) => ({ code, label })), eligibility_text: null,
+  award_floor_cents: null, award_ceiling_cents: null, match_required: null, posted_date: null, close_date: null, forecast: false, link: 'https://www.grants.gov/search-results-detail/123', ...extra,
+});
+const C3: [string, string] = ['12', 'Nonprofits having a 501(c)(3) status'];
+const PUBLIC: [string, string] = ['05', 'Independent school districts'];
+const OTHERS: [string, string] = ['25', 'Others (see text field)'];
+const fedGrant = (codes: Array<[string, string]>, extra: Json = {}, more: Json = {}) => grant({ applicants: ['nonprofit'], federal: federal(codes, extra), ...more });
+const registered = applicant({ sam_registered: 'yes' });
+check('Grants.gov lists only public districts -> not eligible, in its own words', rule(decide(fedGrant([PUBLIC], {}, { applicants: [] })), 'applicant_type').outcome === 'fail' && rule(decide(fedGrant([PUBLIC], {}, { applicants: [] })), 'applicant_type').evidence.text.includes('Independent school districts'));
+check('...but when the record itself names schools, the two disagree -> unknown, never a silent rule-out', outcomeOf('applicant_type', fedGrant([PUBLIC], {}, { applicants: ['school'] }), registered) === 'unknown');
+check('...and a person\'s own correction of who applies wins', outcomeOf('applicant_type', fedGrant([PUBLIC], {}, { applicants: ['school'], user_edited_fields: ['applicants'] }), registered) === 'pass');
+check('code 12: nonprofits may apply (read the listing), and 501(c)(3) status is required', outcomeOf('applicant_type', fedGrant([C3, PUBLIC]), registered) === 'conditional' && outcomeOf('tax_status', fedGrant([C3])) === 'pass' && outcomeOf('tax_status', fedGrant([C3]), applicant({ tax_status: 'unknown' })) === 'unknown' && outcomeOf('tax_status', fedGrant([C3]), applicant({ tax_status: 'not_exempt' })) === 'fail');
+check('code 25: only the text says who -> unknown; code 99: anyone, no tax status needed', outcomeOf('applicant_type', fedGrant([OTHERS]), registered) === 'unknown' && outcomeOf('applicant_type', fedGrant([['99', 'Unrestricted']]), registered) === 'pass' && outcomeOf('tax_status', fedGrant([['99', 'Unrestricted']]), applicant({ tax_status: 'unknown' })) === 'pass');
+check('match_required from Grants.gov decides matching money both ways', outcomeOf('match_funds', fedGrant([C3], { match_required: true })) === 'conditional' && outcomeOf('match_funds', fedGrant([C3], { match_required: false })) === 'pass' && outcomeOf('match_funds', fedGrant([C3])) === 'pass');
+const noSam = rule(decide(fedGrant([['99', 'Unrestricted']]), applicant({ sam_registered: 'no' })), 'applicant_type');
+check('a federal grant is never a clean pass without SAM.gov registration, and says how to get it', noSam.outcome === 'conditional' && /SAM\.gov/.test(noSam.task) && outcomeOf('applicant_type', grant({ eligibility_notes: 'Applicants must be registered in SAM.gov.' })) === 'conditional' && outcomeOf('applicant_type', grant({ eligibility_notes: 'Applicants must be registered in SAM.gov.' }), registered) === 'pass' && outcomeOf('applicant_type', grant({ eligibility_notes: 'SAM.gov registration is not required.' })) === 'pass');
+const forecast = decide(fedGrant([C3], { forecast: true, close_date: '2027-02-01' }, { deadline: '2027-02-01', status: 'Check deadline' }), registered);
+check('a forecast date is an estimate, and the grant is watched, not pursued', rule(forecast, 'deadline').outcome === 'conditional' && forecast.lane === 'watch', forecast);
+
+const lead = decide(grant({ lead_status: 'unconfirmed' }));
+check('an unconfirmed lead never passes, however fresh its date', rule(lead, 'source_freshness').outcome === 'unknown' && lead.outcome === 'unknown' && lead.lane === 'verify', lead);
+check('...and once confirmed it does', decide(grant({ source: 'web_discovery', lead_status: 'confirmed' })).outcome === 'pass');
+const proven = grant({ evidence: [{ field: 'deadline', url: 'https://example.org/dates', quote: 'Applications close December 15, 2026.', checked_at: '2026-10-20T00:00:00Z', content_hash: 'x' }] });
+check('a rule shows the funder\'s checked words and page when it has them', same(rule(decide(proven), 'deadline').evidence, { text: 'Applications close December 15, 2026.', source_url: 'https://example.org/dates' }));
+check('...but not for a field the person corrected', rule(decide({ ...proven, user_edited_fields: ['deadline'] }), 'deadline').evidence.text.startsWith('Deadline:'));
+check('junk in evidence and federal does not crash a decision', decide(grant({ evidence: [null, 'x', { field: 'deadline' }], federal: { eligible_codes: [null, 'x', { code: 5 }] } })).rules.length === 10);
+
+const barred = grant({ eligibility_notes: 'Religious organizations may apply. Funds may not be used for worship or religious instruction.' });
+check('notes that bar worship decide use of funds even when the record says "eligible"', outcomeOf('use_of_funds', barred, applicant(), project({ purpose: 'religious' })) === 'fail' && outcomeOf('use_of_funds', barred, applicant(), project({ purpose: 'secular' })) === 'pass' && outcomeOf('use_of_funds', barred, applicant(), project()) === 'unknown');
+check('"501(c)(3) organizations, including religious schools" still requires the status; "nonprofits, including schools" lets schools in', outcomeOf('tax_status', grant({ eligibility_notes: '501(c)(3) organizations in Texas, including religious schools and parishes.' }), applicant({ tax_status: 'not_exempt' })) === 'fail' && outcomeOf('tax_status', grant({ eligibility_notes: 'Nonprofits, including private schools.' }), applicant({ tax_status: 'not_exempt' })) === 'pass');
+const february = decide(grant({ deadline: '2027-02-28', status: 'Check deadline', deadline_notes: 'The next window is February 1 - 28, 2027.' }));
+check('a window that has not started is watched, with its opening day', february.lane === 'watch' && /February 1, 2027/.test(rule(february, 'program_status').reason), february);
+
 mock.stop();
 finish();

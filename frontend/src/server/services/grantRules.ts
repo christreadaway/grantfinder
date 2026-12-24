@@ -80,6 +80,54 @@ export function religiousEligibilityOf(grant: Grant): { value: ReligiousEligibil
 }
 
 // -----------------------------------------------------------------------------
+// Federal grants: Grants.gov's own applicant list, and SAM.gov
+// -----------------------------------------------------------------------------
+
+export interface FederalApplicants {
+  words: string;
+  /** Any kind of applicant may apply (code 99). */
+  open: boolean;
+  /** Nonprofits with 501(c)(3) status (12), or without it (13). */
+  c3: boolean;
+  otherNonprofit: boolean;
+  /** "Others" (25): only the listing's text says who. */
+  seeText: boolean;
+}
+
+/** Who Grants.gov says may apply, or null when the record has no official list. */
+export function federalApplicants(grant: Grant): FederalApplicants | null {
+  const listed = Array.isArray(grant.federal?.eligible_codes) ? grant.federal.eligible_codes.filter((item) => item && typeof item === 'object') : [];
+  if (!listed.length || (grant.user_edited_fields ?? []).includes('applicants')) return null;
+  const has = (code: string) => listed.some((item) => asString(item.code) === code);
+  const words = `Grants.gov: ${listed.map((item) => asString(item.label) || `applicant type ${asString(item.code)}`).join('; ')}`;
+  return { words, open: has('99'), c3: has('12'), otherNonprofit: has('13'), seeText: has('25') };
+}
+
+const SAM = /\bSAM\.gov\b|\bSAM registration\b|\bUEI\b/i;
+/** The words that ask for a SAM.gov registration (every direct federal application needs one), or null. */
+export function samRequirement(grant: Grant): string | null {
+  const said = sentencesOf(grant.eligibility_notes, grant.deadline_notes).find((sentence) => SAM.test(sentence) && !/\bnot (?:required|needed)\b|\bno SAM\b/i.test(sentence));
+  return said ?? (grant.federal?.opportunity_id ? `Federal opportunity ${asString(grant.federal.opportunity_number) || asString(grant.federal.opportunity_id)} on Grants.gov` : null);
+}
+
+// -----------------------------------------------------------------------------
+// What the money can't pay for
+// -----------------------------------------------------------------------------
+
+const RELIGIOUS_USE = String.raw`(?:worship|prayer|proselyti[sz]\w*|evangeli[sz]\w*|(?:inherently |explicitly )?(?:religious|sectarian) (?:instruction|activit(?:y|ies)|purposes?|uses?|programs?|programming|education|materials|services?|content))`;
+const NO_RELIGIOUS_USE = [
+  new RegExp(String.raw`\b(?:may not|cannot|can not|can't|must not|not) (?:be )?(?:used?|pay|spent|fund(?:ed)?|support)\b[^.;]{0,60}?\b${RELIGIOUS_USE}`, 'i'),
+  new RegExp(String.raw`\b(?:not funded|does not fund|do not fund|will not fund|excludes?|no funds? for|no funding for)\b[^.;]{0,120}?\b${RELIGIOUS_USE}`, 'i'),
+  new RegExp(String.raw`\b${RELIGIOUS_USE}\b[^.;]{0,60}? (?:is|are) not (?:eligible|funded|allowed|allowable|permitted)\b`, 'i'),
+];
+/** The sentence that keeps the money away from worship or religious teaching, or null. */
+export function religiousUseBar(grant: Grant): string | null {
+  return sentencesOf(grant.eligibility_notes, grant.religious_eligibility_text)
+    .filter((sentence) => !aboutAnotherProgram(sentence, asString(grant.grant_name)))
+    .find((sentence) => NO_RELIGIOUS_USE.some((pattern) => pattern.test(sentence))) ?? null;
+}
+
+// -----------------------------------------------------------------------------
 // Tax status
 // -----------------------------------------------------------------------------
 
@@ -108,6 +156,8 @@ const NOT_A_RULE = /\bwithout a 501|\bno 501|\bnot required\b|\bnot (?:a )?requi
 export function taxRequirement(grant: Grant, kind: string): TaxRequirement | null {
   const all = sentencesOf(grant.eligibility_notes);
   const whole = all.join(' ');
+  const federal = federalApplicants(grant);
+  if (federal?.open) return null;
   const sponsorAllowed = /\bfiscal(?:ly)?[- ](?:sponsor|agent)/i.test(whole) && !/\bno fiscal (?:sponsor|agent)|\bfiscal (?:sponsors?|agents?)(?:hip)? (?:are|is) not\b/i.test(whole);
   // The Official Catholic Directory lists everyone covered by the bishops' group ruling.
   const ownLetter = /\bdetermination letter\b|\bIRS letter\b/i.test(whole) && !/\bofficial catholic directory\b|\bgroup (?:ruling|exemption)\b/i.test(whole);
@@ -122,7 +172,9 @@ export function taxRequirement(grant: Grant, kind: string): TaxRequirement | nul
     const c3 = (C3.test(part) || TAX_EXEMPT.test(part)) && !/\bNCES\b/.test(part);
     if (!c3 && !NONPROFIT.test(part) && !C3.test(part)) continue;
     const route = kind === 'school' ? SCHOOL_ROUTE : kind === 'parish' ? PARISH_ROUTE : null;
-    const open = (route?.test(part) || NAMED[kind]?.test(part)) && !/\bpublic school or\b|\bas a 501|\bnon-?profit (?:private|elementary|secondary)\b|\bprivate non-?profit\b|\b(?:runs|operates) private schools\b/i.test(part);
+    // "nonprofits, including parishes" lets parishes in; "501(c)(3) organizations, including parishes" still asks for the status.
+    const asksStatus = /501\s*\(?c\)?\s*\(?3\)?[^.;]{0,60}?,?\s+including\b/i.test(part);
+    const open = !asksStatus && (route?.test(part) || NAMED[kind]?.test(part)) && !/\bpublic school or\b|\bas a 501|\bnon-?profit (?:private|elementary|secondary)\b|\bprivate non-?profit\b|\b(?:runs|operates) private schools\b/i.test(part);
     if (open) {
       ownWayIn = true;
       continue;
@@ -131,6 +183,7 @@ export function taxRequirement(grant: Grant, kind: string): TaxRequirement | nul
     const next: TaxRequirement = { kind: c3 ? '501c3' : 'nonprofit', words: part, sponsorAllowed, ownLetter };
     if (!found || (found.kind === 'nonprofit' && c3)) found = next;
   }
+  if (federal?.c3 && !found) return { kind: federal.otherNonprofit ? 'nonprofit' : '501c3', words: federal.words, sponsorAllowed, ownLetter };
   const applicants = Array.isArray(grant.applicants) ? grant.applicants : [];
   if (!found && applicants.length && applicants.every((entry) => entry === 'nonprofit')) {
     return { kind: 'nonprofit', words: 'Who applies: nonprofit', sponsorAllowed, ownLetter };
@@ -169,10 +222,11 @@ export interface MatchRequirement {
 }
 
 export function matchRequirement(grant: Grant): MatchRequirement | null {
+  if (grant.federal?.match_required === false) return null;
   const words = sentencesOf(grant.amount, grant.eligibility_notes, grant.deadline_notes)
     .filter((sentence) => !aboutAnotherProgram(sentence, asString(grant.grant_name)))
     .find((sentence) => MATCH.test(sentence.replace(new RegExp(NO_MATCH.source, 'gi'), ' ')));
-  if (!words) return null;
+  if (!words) return grant.federal?.match_required === true ? { words: 'Grants.gov: cost sharing or matching is required.', share: null } : null;
   if (/\b1\s*:\s*1\b|\bdollar[- ]for[- ]dollar\b/i.test(words)) return { words, share: 0.5 };
   const percent = /\b(\d{1,3})\s*%\s+(?:[a-z-]+\s+){0,4}(?:match|cost[- ]share)\b/i.exec(words);
   const share = percent ? Number(percent[1]) / 100 : null;

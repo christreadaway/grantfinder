@@ -303,14 +303,19 @@ check(
 );
 check(
   'Grants.gov notes list each search',
-  JSON.stringify(gov1.data?.notes) === JSON.stringify(["Search 'school security': 4 results", "Search 'food pantry': 2 results"]),
+  JSON.stringify(gov1.data?.notes) === JSON.stringify([
+    "Search 'school security': 4 results",
+    "Search 'food pantry': 2 results",
+    "Details couldn't be read for 3 opportunities: saved as unconfirmed, check the listing before applying",
+  ]),
   gov1.data?.notes,
 );
 // Direct job mode searches several keywords at once, so requests may arrive in any order.
 const securityRequest = govRequests.find((r) => r.keyword === 'school security');
 check(
   'Grants.gov request body matches the Python (keyword, statuses, rows, start)',
-  govRequests.length === 2 && securityRequest?.oppStatuses === 'forecasted|posted' && securityRequest.rows === 25 && securityRequest.startRecordNum === 0,
+  // Two searches, then one detail request per listing kept.
+  govRequests.filter((r) => r.keyword).length === 2 && govRequests.length === 5 && securityRequest?.oppStatuses === 'forecasted|posted' && securityRequest.rows === 25 && securityRequest.startRecordNum === 0,
   govRequests,
 );
 grantsA = await grantsOf(tokenA);
@@ -320,7 +325,7 @@ check(
   nsgp?.url === 'https://www.grants.gov/search-results-detail/350001' && nsgp?.status === 'OPEN' && nsgp?.deadline === '06/15/2027' &&
     nsgp?.funder === 'Example Department of Homeland Security' && nsgp?.source === 'grants_gov' && nsgp?.category === 'non_catholic' &&
     nsgp?.geo_qualified === 'Check eligibility' && nsgp?.amount === 'See listing' && nsgp?.contact === 'See Grants.gov listing' &&
-    /^Federal grant - verify/.test(nsgp?.eligibility_notes) && /Federal opportunity DHS-26-NSGP \(matched search: 'school security'\)/.test(nsgp?.description),
+    nsgp?.lead_status === 'unconfirmed' && nsgp?.last_verified === null && /^Unconfirmed lead: .*Federal grant - verify/.test(nsgp?.eligibility_notes) && /Federal opportunity DHS-26-NSGP \(matched search: 'school security'\)/.test(nsgp?.description),
   nsgp,
 );
 const forecast = grantsA.find((g) => g.grant_name === 'Example School Safety Equipment Program');
@@ -340,6 +345,8 @@ check('max_results 5 -> at least 10 rows per keyword (Python rule)', govRequests
 /** Keywords in the order the result notes list them ("Search 'x': N results"), which is the search order. */
 const notedKeywords = (notes: unknown): string[] =>
   (Array.isArray(notes) ? notes : []).map((note) => /^Search '(.+?)'/.exec(String(note))?.[1] ?? '').filter(Boolean);
+/** The search requests; the others ask for one listing's details. */
+const searched = () => govRequests.filter((r) => r.keyword);
 const sameSet = (a: string[], b: string[]) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
 
 govRequests.length = 0;
@@ -347,7 +354,7 @@ const govDefault = await call('POST', '/api/discovery/grants-gov', { token: toke
 const DEFAULT_KEYWORDS = ['nonprofit security', 'private school education', 'faith-based community'];
 check(
   'no keywords and no profile -> the 3 default keywords',
-  govDefault.status === 200 && sameSet(govRequests.map((r) => r.keyword), DEFAULT_KEYWORDS) && govRequests.every((r) => r.rows === 16) &&
+  govDefault.status === 200 && sameSet(searched().map((r) => r.keyword!), DEFAULT_KEYWORDS) && searched().every((r) => r.rows === 16) &&
     JSON.stringify(notedKeywords(govDefault.data?.notes)) === JSON.stringify(DEFAULT_KEYWORDS),
   [govRequests.map((r) => r.keyword), govDefault.data?.notes],
 );
@@ -417,10 +424,10 @@ check(
   web1.status === 200 && web1.data.source === 'web_discovery' && web1.data.found === 3 && web1.data.added === 3 && web1.data.duplicates === 0 && web1.data.total_grants === totalBeforeWeb + 3,
   { data: web1.data, totalBeforeWeb },
 );
-check('web discovery notes', JSON.stringify(web1.data?.notes) === JSON.stringify(['Ran 0 web searches', 'AI verified 3 opportunities']), web1.data?.notes);
+check('web discovery notes', JSON.stringify(web1.data?.notes) === JSON.stringify(['Ran 0 web searches', "Saved 3 unconfirmed leads: their pages couldn't be opened or don't name the program. Check the funder's site before relying on them"]), web1.data?.notes);
 let calls = await mock.requests();
-const firstCall = calls.find((c) => c.prompt_id === 'web_discovery_v1');
-check('Claude called with prompt id web_discovery_v1 and the web search tool', Boolean(firstCall) && JSON.stringify(firstCall?.tools) === JSON.stringify(['web_search_20260209']), firstCall?.tools);
+const firstCall = calls.find((c) => c.prompt_id === 'web_discovery_v2');
+check('Claude called with prompt id web_discovery_v2 and the web search tool', Boolean(firstCall) && JSON.stringify(firstCall?.tools) === JSON.stringify(['web_search_20260209']), firstCall?.tools);
 check(
   'prompt is the Python text (generic profile when none is saved)',
   Boolean(firstCall?.prompt.startsWith('You are a grant researcher for Catholic parishes and schools.')) &&
@@ -433,30 +440,30 @@ check('job record never contains the API key', web1.jobId !== undefined && !jobF
 grantsA = await grantsOf(tokenA);
 const security = grantsA.find((g) => g.grant_name === 'Example Parish Security Program');
 check(
-  'web grant: bare domain gets https://, "Texas only" -> TX only, comma tags split',
-  security?.url === 'https://example.org/security' && security?.geo_qualified === 'Yes - TX Only' && JSON.stringify(security?.funds_for) === JSON.stringify(['security', 'facilities']) &&
-    security?.category === 'church_parish' && security?.source === 'web_discovery' && security?.deadline === 'Rolling',
+  'web lead whose page will not open: bare domain gets https://, comma tags split, its location and deadline claims are not taken as facts',
+  security?.url === 'https://security-grant.example/apply' && security?.geo_qualified === 'Check eligibility' && security?.lead_status === 'unconfirmed' && JSON.stringify(security?.funds_for) === JSON.stringify(['security', 'facilities']) &&
+    security?.category === 'church_parish' && security?.source === 'web_discovery' && security?.deadline === 'Check website' && security?.unconfirmed?.some((c: { field: string; value: string }) => c.field === 'deadline' && c.value === 'Rolling'),
   security,
 );
 const pantry = grantsA.find((g) => g.grant_name === 'Example Food Pantry Grant');
 check(
   'web grant: javascript: link dropped, list eligibility joined, "Non-Catholic" -> non_catholic',
-  pantry?.url === '' && pantry?.eligibility_notes === '501(c)(3); Serves low-income families' && pantry?.category === 'non_catholic',
+  pantry?.url === '' && /^Unconfirmed lead: .*501\(c\)\(3\); Serves low-income families/.test(pantry?.eligibility_notes) && pantry?.category === 'non_catholic',
   pantry,
 );
 const tech = grantsA.find((g) => g.grant_name === 'Example Catholic Schools Technology Grant');
-check('web grant: no status -> "Check deadline"; fields kept', tech?.status === 'Check deadline' && tech?.amount === 'Up to $10,000' && tech?.category === 'catholic_school' && tech?.geo_qualified === 'Yes', tech);
+check('web lead: no status -> "Check deadline"; the unproven amount is listed, not shown as a fact', tech?.status === 'Check deadline' && tech?.amount === 'Check website' && tech?.category === 'catholic_school' && tech?.last_verified === null && tech?.confidence === 'partial' && tech?.unconfirmed?.some((c: { field: string; value: string }) => c.field === 'amount' && c.value === 'Up to $10,000'), tech);
 
 const web2 = await call('POST', '/api/discovery/web-search', { token: tokenA, json: {} });
 check('web discovery again: added 0, duplicates 3', web2.status === 200 && web2.data.added === 0 && web2.data.duplicates === 3, web2.data);
 
 const pausedGrants = [
-  { grant_name: 'Example Playground Grant', funder: 'Example Play Fund', category: 'catholic_school', deadline: 'Annual: March 15', url: 'https://example.org/play' },
-  { grant_name: 'Example Choir Grant', funder: 'Example Music Fund', category: 'church_parish', deadline: 'Check website', url: 'https://example.org/choir' },
+  { grant_name: 'Example Playground Grant', funder: 'Example Play Fund', category: 'catholic_school', deadline: 'Annual: March 15', url: 'https://play.example/' },
+  { grant_name: 'Example Choir Grant', funder: 'Example Music Fund', category: 'church_parish', deadline: 'Check website', url: 'https://choir.example/' },
 ];
 await mock.reset();
 await mock.fixtures({
-  web_discovery_v1: {
+  web_discovery_v2: {
     turns: [
       { text: 'Searching the web for grants...', stop_reason: 'pause_turn', web_searches: 2 },
       { text: JSON.stringify(pausedGrants), web_searches: 1 },
@@ -464,17 +471,17 @@ await mock.fixtures({
   },
 });
 const paused = await call('POST', '/api/discovery/web-search', { token: tokenA, json: {} });
-calls = (await mock.requests()).filter((c) => c.prompt_id === 'web_discovery_v1');
+calls = (await mock.requests()).filter((c) => c.prompt_id === 'web_discovery_v2');
 check('paused web search (pause_turn) is continued and parsed: found 2', paused.status === 200 && paused.data.found === 2 && paused.data.added === 2, paused.data);
 check('paused search: second request continues the turn', calls.length === 2 && calls[0].turns === 1 && calls[1].turns === 2, calls.map((c) => c.turns));
 check('paused search: web searches counted across turns', paused.data?.notes?.[0] === 'Ran 3 web searches', paused.data?.notes);
 
 await mock.fixtures({
-  web_discovery_v1:
+  web_discovery_v2:
     'I searched foundation directories [1] and diocesan sites [2][3]. Here is what I verified:\n\n' +
     JSON.stringify([
-      { grant_name: 'Example Bell Tower Restoration Grant', funder: 'Example Heritage Fund', category: 'church_parish', url: 'https://example.org/bells' },
-      { grant_name: 'Example Teacher Training Grant', funder: 'Example Teaching Fund', category: 'catholic_school', url: 'https://example.org/teachers' },
+      { grant_name: 'Example Bell Tower Restoration Grant', funder: 'Example Heritage Fund', category: 'church_parish', url: 'https://bells.example/' },
+      { grant_name: 'Example Teacher Training Grant', funder: 'Example Teaching Fund', category: 'catholic_school', url: 'https://teachers.example/' },
     ]) +
     '\n\nSources: [1] example.org [2] example.net [3] example.com',
 });
@@ -482,7 +489,7 @@ const prose = await call('POST', '/api/discovery/web-search', { token: tokenA, j
 check('prose-wrapped answer with [1] citations: the real array is found', prose.status === 200 && prose.data.found === 2 && prose.data.added === 2, prose.data);
 
 await mock.fixtures({
-  web_discovery_v1: 'Here you go:\n[{"grant_name": "Example Salvaged Grant", "funder": "Example Salvage Fund", "url": "https://example.org/s"},]',
+  web_discovery_v2: 'Here you go:\n[{"grant_name": "Example Salvaged Grant", "funder": "Example Salvage Fund", "url": "https://salvage.example/"},]',
 });
 const salvaged = await call('POST', '/api/discovery/web-search', { token: tokenA, json: {} });
 check(
@@ -492,20 +499,20 @@ check(
 );
 
 await mock.fixtures({
-  web_discovery_v1: 'Sources consulted:\n[{"source": "https://example.org/a", "note": "foundation directory"}, {"source": "https://example.org/b", "note": "diocese page"}]',
+  web_discovery_v2: 'Sources consulted:\n[{"source": "https://example.org/a", "note": "foundation directory"}, {"source": "https://example.org/b", "note": "diocese page"}]',
 });
 const citationsOnly = await call('POST', '/api/discovery/web-search', { token: tokenA, json: {} });
 check('a list of citation objects is not a grant list -> 502', citationsOnly.status === 502 && /readable grant list/.test(citationsOnly.data.detail), citationsOnly.data);
 
-await mock.fixtures({ web_discovery_v1: '[{"title": "Example Titled Grant", "funder": "Example Title Fund"}]' });
+await mock.fixtures({ web_discovery_v2: '[{"title": "Example Titled Grant", "funder": "Example Title Fund"}]' });
 const titled = await call('POST', '/api/discovery/web-search', { token: tokenA, json: {} });
 check('"title" is accepted as the grant name', titled.status === 200 && titled.data.found === 1, titled.data);
 
-await mock.fixtures({ web_discovery_v1: '[]' });
+await mock.fixtures({ web_discovery_v2: '[]' });
 const none = await call('POST', '/api/discovery/web-search', { token: tokenA, json: {} });
-check('empty list -> found 0 with a note', none.status === 200 && none.data.found === 0 && none.data.notes.includes('Claude found no grants it could verify on the web'), none.data);
+check('empty list -> found 0 with a note', none.status === 200 && none.data.found === 0 && none.data.notes.includes('Claude found no grants on the web that fit'), none.data);
 
-await mock.fixtures({ web_discovery_v1: 'I could not find any current grants for this organization [1].' });
+await mock.fixtures({ web_discovery_v2: 'I could not find any current grants for this organization [1].' });
 const unreadable = await call('POST', '/api/discovery/web-search', { token: tokenA, json: {} });
 check(
   'answer without a grant list -> job fails 502 with a clear message',
@@ -513,25 +520,25 @@ check(
   unreadable.data,
 );
 
-await mock.fixtures({ web_discovery_v1: { text: '[{"grant_name": "Example Cut', stop_reason: 'max_tokens' } });
+await mock.fixtures({ web_discovery_v2: { text: '[{"grant_name": "Example Cut', stop_reason: 'max_tokens' } });
 const cutOff = await call('POST', '/api/discovery/web-search', { token: tokenA, json: {} });
 check('answer cut off at max_tokens -> 502 saying so', cutOff.status === 502 && /cut off/.test(cutOff.data.detail), cutOff.data);
 
 await mock.reset();
-await mock.fail('web_discovery_v1', 401, 'authentication_error', 5);
+await mock.fail('web_discovery_v2', 401, 'authentication_error', 5);
 const fatal = await call('POST', '/api/discovery/web-search', { token: tokenA, json: {} });
 check(
   'fatal Claude error (bad key) -> job fails with the fix, no fallback',
   fatal.status === 400 && /rejected your Claude API key/.test(fatal.data.detail),
   fatal.data,
 );
-calls = (await mock.requests()).filter((c) => c.prompt_id === 'web_discovery_v1');
+calls = (await mock.requests()).filter((c) => c.prompt_id === 'web_discovery_v2');
 check('fatal error is not retried', calls.length === 1, calls.length);
 
 await mock.reset();
-await mock.fail('web_discovery_v1', 400, 'invalid_request_error', 1);
+await mock.fail('web_discovery_v2', 400, 'invalid_request_error', 1);
 const retried = await call('POST', '/api/discovery/web-search', { token: tokenA, json: {} });
-calls = (await mock.requests()).filter((c) => c.prompt_id === 'web_discovery_v1');
+calls = (await mock.requests()).filter((c) => c.prompt_id === 'web_discovery_v2');
 check(
   'tool rejected (400) -> one retry with the basic web search tool, like the Python',
   retried.status === 200 && retried.data.notes[0] === 'Retried with basic web search tool' &&
@@ -540,12 +547,12 @@ check(
 );
 
 await mock.reset();
-await mock.fail('web_discovery_v1', 400, 'invalid_request_error', 2);
+await mock.fail('web_discovery_v2', 400, 'invalid_request_error', 2);
 const rejectedTwice = await call('POST', '/api/discovery/web-search', { token: tokenA, json: {} });
 check('400 on the retry too -> job fails with Claude\'s message', rejectedTwice.status === 400 && /Claude rejected the request/.test(rejectedTwice.data.detail), rejectedTwice.data);
 
 await mock.reset();
-await mock.fail('web_discovery_v1', 529, 'overloaded_error', 3);
+await mock.fail('web_discovery_v2', 529, 'overloaded_error', 3);
 const overloaded = await call('POST', '/api/discovery/web-search', { token: tokenA, json: {} });
 check('Claude overloaded (after SDK retries) -> 503 with a clear message', overloaded.status === 503 && /overloaded/.test(overloaded.data.detail), overloaded.data);
 await mock.reset();
@@ -573,13 +580,13 @@ const govProfile = await call('POST', '/api/discovery/grants-gov', { token: toke
 const PROFILE_KEYWORDS = ['nonprofit security grant', 'nonprofit security', 'private school education', 'faith-based community', 'community facilities', 'food assistance nonprofit'];
 check(
   'keywords derived from the profile (security first, at most 6)',
-  govProfile.status === 200 && sameSet(govRequests.map((r) => r.keyword), PROFILE_KEYWORDS) &&
+  govProfile.status === 200 && sameSet(searched().map((r) => r.keyword!), PROFILE_KEYWORDS) &&
     JSON.stringify(notedKeywords(govProfile.data?.notes)) === JSON.stringify(PROFILE_KEYWORDS),
   [govRequests.map((r) => r.keyword), govProfile.data?.notes],
 );
 
 const webFocus = await call('POST', '/api/discovery/web-search', { token: tokenA, json: { focus: '  playground equipment  ' } });
-calls = (await mock.requests()).filter((c) => c.prompt_id === 'web_discovery_v1');
+calls = (await mock.requests()).filter((c) => c.prompt_id === 'web_discovery_v2');
 const focusPrompt = calls[calls.length - 1]?.prompt ?? '';
 check('web discovery with profile and focus succeeds', webFocus.status === 200, webFocus.data);
 check(
