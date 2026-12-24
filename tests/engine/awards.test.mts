@@ -694,6 +694,8 @@ check('every change was logged by id, never by content', logged.length > 30 && l
   check('an amount in a refusal is never an award, in English or Spanish', refusals.every((p) => p.awarded_cents === undefined && p.status === undefined), refusals);
   check('"not to exceed" is still an award', (await read('We award a grant not to exceed $25,000.', '$25,000')).awarded_cents === 2_500_000);
 
+  check('a notice of award is not a refusal', (await read('Notice of award: your grant is $25,000.', '$25,000')).awarded_cents === 2_500_000);
+
   const words: string[] = [];
   const seen = log.logger.info;
   log.logger.info = (event: string, fields?: Record<string, unknown>) => { words.push(JSON.stringify(fields ?? {})); seen(event, fields); };

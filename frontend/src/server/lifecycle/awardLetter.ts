@@ -54,7 +54,7 @@ export const flat = (text: string) =>
   text.normalize('NFKC').replace(/[\u2018\u2019\u201b]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2010-\u2015\u2212]/g, '-').replace(/\u00ad/g, '').replace(/\s+/g, ' ').trim();
 
 /** The words of a no, in English or Spanish. */
-const REFUSAL = /\b(?:not|unable|declin|regret|unfortunately|cannot|can't|denied|lament|rechaz|deneg|no (?:fue|ha sido|podemos|podremos|podr[aá]))/i;
+const REFUSAL = /\b(?:not\b|unable|declin|regret|unfortunately|cannot|can't|denied|lament|rechaz|deneg|no (?:fue|ha sido|podemos|podremos|podr[aá]))/i;
 
 const LABELS: Record<string, string> = {
   title: 'the name of the grant', funder: 'the funder', external_id: 'the award number', awarded_cents: 'the award amount', requested_cents: 'the amount requested',
