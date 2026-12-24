@@ -115,7 +115,8 @@ export async function handleRequest(req: Request): Promise<Response> {
     if (status >= 500) {
       logger.error('request_failed', { request_id: requestId, method: ctx.method, path, user_id: userId, status, detail, error });
     } else {
-      logger.info('request_rejected', { request_id: requestId, method: ctx.method, path, user_id: userId, status, detail });
+      const logged = error instanceof HttpError ? (error.logDetail ?? detail) : detail;
+      logger.info('request_rejected', { request_id: requestId, method: ctx.method, path, user_id: userId, status, detail: logged });
     }
     response = errorResponse(status, detail, requestId, error instanceof HttpError ? error.extra : undefined);
   }

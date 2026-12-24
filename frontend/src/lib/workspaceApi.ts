@@ -63,12 +63,17 @@ export const correspondence = {
   /** AI: a reply grounded in the record. */
   draft: (itemId: string, instruction?: string) => api.request<Correspondence>('POST', `${mail}/${id(itemId)}/draft`, { instruction: instruction || null }),
   /** Save a hand-written draft, or edits to one (which clears its approval). */
-  saveDraft: (itemId: string, body: { draft_id?: string; body: string }) => api.request<Correspondence>('POST', `${mail}/${id(itemId)}/drafts`, body),
+  saveDraft: (itemId: string, body: { draft_id?: string; body: string; version?: number }) => api.request<Correspondence>('POST', `${mail}/${id(itemId)}/drafts`, body),
   confirmClaim: (itemId: string, draftId: string, claimId: string, confirmed: boolean) =>
     api.request<Correspondence>('PUT', `${mail}/${id(itemId)}/drafts/${id(draftId)}/claims/${id(claimId)}`, { confirmed }),
+  /** Add a question or request by hand (also makes its task). A quote, when given, must be word for word from the message. */
+  addItem: (itemId: string, body: { kind?: string; text: string; quote?: string; due_date?: string | null; owner_role?: string | null }) =>
+    api.request<Correspondence>('POST', `${mail}/${id(itemId)}/items`, body),
   answer: (itemId: string, questionId: string, body: { answer?: string | null; status?: string; owner_role?: string | null; due_date?: string | null }) =>
     api.request<Correspondence>('PUT', `${mail}/${id(itemId)}/items/${id(questionId)}`, body),
-  approve: (itemId: string, draftId: string) => api.request<Correspondence>('POST', `${mail}/${id(itemId)}/drafts/${id(draftId)}/approve`),
+  /** Send the `version` on screen so a draft edited in another tab is never approved unseen (409). */
+  approve: (itemId: string, draftId: string, version?: number) =>
+    api.request<Correspondence>('POST', `${mail}/${id(itemId)}/drafts/${id(draftId)}/approve`, { version }),
   /** Records that the person sent it themselves, outside GrantFinder. */
   markSent: (itemId: string, body: { sent_on: string; note?: string }) => api.request<Correspondence>('POST', `${mail}/${id(itemId)}/sent`, body),
 };

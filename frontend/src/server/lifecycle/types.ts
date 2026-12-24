@@ -230,6 +230,20 @@ export interface ResponseDraft {
   /** Questions the draft couldn't answer from the record. */
   unanswered: string[];
   approved_at: string | null;
+  /** What the claims' evidence ids point at, as it read when the draft was written (cited items only). */
+  evidence?: DraftEvidence[];
+  /** Earlier texts of this draft, oldest first, kept each time it is edited. */
+  versions?: Array<{ saved_at: string; body: string }>;
+}
+
+/** One numbered item from the record that a draft was allowed to rely on. */
+export interface DraftEvidence {
+  id: string;
+  /** Where it came from, in words: "Your answer", "Application draft: Budget". */
+  source: string;
+  text: string;
+  /** What it is, for the engine: "answer:{item id}", "message:{item id}", "application", "award"... */
+  ref: string;
 }
 
 export interface Correspondence extends BaseRecord {
@@ -256,6 +270,8 @@ export interface Correspondence extends BaseRecord {
   drafts: ResponseDraft[];
   sent_on: string | null;
   sent_note: string | null;
+  /** Fields the person set by hand; reading the message with AI never changes them. */
+  hand_set?: Array<'category' | 'response_due'>;
 }
 
 // ---------------------------------------------------------------------------
