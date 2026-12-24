@@ -146,7 +146,11 @@ const SCORES = [
   { match: /^Strake Foundation/i, score: 79 },
   { match: /^Catholic Extension/i, score: 64 },
   { match: /^Meadows Foundation/i, score: 58 },
+  // A posted date (not an estimate), for the calendar's deadline reminders.
+  { match: /^Max and Victoria Dreyfus/i, score: 66 },
 ];
+
+const isScored = (grantName) => SCORES.some((s) => s.match.test(grantName || ''));
 
 function scoreFor(grantName) {
   const hit = SCORES.find((s) => s.match.test(grantName || ''));
@@ -208,5 +212,5 @@ function intakeFixture(gaps) {
 module.exports = {
   ORG, MARKERS, QUESTIONS, SECTIONS, RUBRIC, GAPS,
   DRAFT_TEXT, ENFORCED_TEXT, REFINED_TEXT,
-  journeyFixtures, matchFixture, intakeFixture, scoreFor,
+  journeyFixtures, matchFixture, intakeFixture, isScored, scoreFor,
 };

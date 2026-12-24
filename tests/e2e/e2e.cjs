@@ -1075,7 +1075,7 @@ async function journey(browser) {
     const religiousOut = (L.matches || []).filter((m) => /does not fund religious organizations/i.test(m.explanation || ''));
     check('no starter grant is ruled out for being religious (the starter database only lists grants Catholic schools can apply to)', religiousOut.length === 0, religiousOut.map((m) => m.grant_name));
     const regional = (L.matches || []).filter((m) => SEED_GRANTS.some((g) => g.grant_name === m.grant_name && g.geo_qualified === 'Yes - TX Only'));
-    check('Texas-only starter grants are not ruled out for a Texas parish', regional.length > 0 && regional.every((m) => m.score_tier !== 'not_eligible' || !/Geographic restriction/.test(m.explanation || '')), regional.map((m) => `${m.grant_name}: ${m.score_tier}`).slice(0, 5));
+    check('Texas-only starter grants are not ruled out for a Texas parish', regional.length > 0 && regional.every((m) => m.score_tier !== 'not_eligible' || !/limited to Texas|leaves out your state/.test(m.explanation || '')), regional.map((m) => `${m.grant_name}: ${m.score_tier}`).slice(0, 5));
     check('saved results carry the grant facts (religious eligibility on every starter match)',
       (L.matches || []).filter((m) => SEED_GRANTS.some((g) => g.grant_name === m.grant_name)).every((m) => m.religious_eligibility), (L.matches || []).filter((m) => !m.religious_eligibility).map((m) => m.grant_name).slice(0, 5));
     // An entitlement program (formula money, no competitive awards) shows its one-line note, not a track record.
@@ -1144,7 +1144,11 @@ async function journey(browser) {
     check('calendar lines are folded at 75 bytes', icsLines.every((line) => Buffer.byteLength(line, 'utf8') <= 75), icsLines.filter((line) => Buffer.byteLength(line, 'utf8') > 75).slice(0, 2));
     const kenedyDue = kenedyUrgency().due.replace(/-/g, '');
     check(`calendar has a Kenedy event on its next due date (${kenedyUrgency().due})`, icsText.replace(/\r\n[ \t]/g, '').includes('SUMMARY:Grant date: Kenedy Memorial Foundation Grants (The John G. and Marie Stella Kenedy Memorial Foundation) (estimated\\, confirm with the funder)') && icsText.includes(`DTSTART;VALUE=DATE:${kenedyDue}`), icsText.slice(0, 600));
-    check('calendar events carry two reminders (2 weeks, 3 days)', icsText.includes('TRIGGER:-P14D') && icsText.includes('TRIGGER:-P3D'));
+    // Only a posted, checked date gets deadline reminders; an estimate gets one early nudge.
+    const firm = icsText.split('BEGIN:VEVENT').slice(1).filter((event) => event.includes('SUMMARY:Grant due:'));
+    const others = icsText.split('BEGIN:VEVENT').slice(1).filter((event) => event.includes('SUMMARY:Grant date:'));
+    check('calendar deadlines carry two reminders (2 weeks, 3 days), and estimates only an early one', firm.length > 0 && firm.every((event) => event.includes('TRIGGER:-P14D') && event.includes('TRIGGER:-P3D')) &&
+      others.length > 0 && others.every((event) => event.includes('TRIGGER:-P30D') && !event.includes('TRIGGER:-P3D')), [firm.length, others.length]);
     await shot('results');
   });
 
@@ -1839,6 +1843,9 @@ async function basics(browser) {
     await answerQuestionnaire(page, 'Second guest notes.');
     await card(page, 'Answer a Few Questions').getByRole('button', { name: /^Continue/ }).click();
     await page.getByRole('heading', { name: 'Upload Documents (Optional)' }).waitFor({ timeout: 30000 });
+    // Real scores for a few grants (the rest stay "Not assessed"), so there are Top picks to work with.
+    const mine = (await api('GET', '/api/grants', { token })).data || [];
+    await mock.fixtures({ grant_match_batch_v2: FX.matchFixture(mine.filter((g) => FX.isScored(g.grant_name))) });
     await page.getByRole('button', { name: /Skip & Find Matches/ }).click();
     await page.getByText(/=== MATCHING COMPLETE ===|✗/).first().waitFor({ timeout: JOB_TIMEOUT });
     const lines = await page.locator('.terminal-body .terminal-line').allInnerTexts();

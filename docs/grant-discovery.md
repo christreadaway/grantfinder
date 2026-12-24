@@ -195,7 +195,12 @@ deploys, and each user clicks **Update my grants**.
   usual yearly dates not posted yet and "Check website"), Not eligible.
 - **Freshness**: an open grant, or one due within 60 days, needs checking
   again after 45 days; anything else after 120. A grant found on the web with
-  no official source is unconfirmed.
+  no official source is unconfirmed, and an unconfirmed lead never passes.
+- **Official facts come first**: a Grants.gov listing's applicant codes and
+  cost sharing decide those rules, a forecast's date is an estimate, and a
+  federal grant always asks for SAM.gov registration until the applicant says
+  it is registered. When discovery saved the funder's exact words for a field,
+  the rule shows those words and their page.
 - **The fit index** (`services/fitIndex.ts`, prompt `grant_match_batch_v2`):
   0 to 100, how well a grant lines up with you. It is not odds of winning and
   never has a percent sign. Claude rates five things, or says it can't tell:
@@ -206,9 +211,8 @@ deploys, and each user clicks **Update my grants**.
   Catholic earns no points. The prompt carries the grant's facts, who
   submits, what is unconfirmed, and your active projects.
 - **Full context scoring**: questionnaire answers (verbatim Q&A pairs),
-  free-free-form notes, previous grants, student count, the newest facts from your
-  documents and your active projects feed the scoring prompt. the scoring
-  prompt. Previously questionnaire answers and free-form text were discarded.
+  free-form notes, previous grants, student count, the newest facts from your
+  documents and your active projects feed the scoring prompt. Previously questionnaire answers and free-form text were discarded.
 - **Answers are never erased**: answers are saved by question text and merged,
   so answering a new set of questions updates repeated questions in place and
   keeps every earlier answer (a blank answer changes nothing). The 501(c)(3)
