@@ -77,6 +77,8 @@ export interface CommittedFunding {
   status: 'committed' | 'requested';
   /** Can be used as matching funds. */
   counts_as_match: boolean;
+  /** The award record this line is the same money as; the award is then what gets counted. */
+  award_id?: string | null;
 }
 
 export interface Project extends BaseRecord {
