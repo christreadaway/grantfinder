@@ -2,6 +2,81 @@
 
 What each monthly run of the grant-research skill changed in the starter database (newest first).
 
+## 2026-12-24
+
+105 grants (was 97).
+
+**Added:**
+- Believe in Reading Literacy Grants
+- Folds of Honor Children's Fund Scholarship
+- Forever Austin Fund Grants
+- GroMoreGood Grassroots Grant
+- Max and Victoria Dreyfus Foundation Grants
+- National Fund for Sacred Places
+- STEM Research Grants
+- THGAAC Education Grants
+
+**Changed:**
+- Catholic Extension Parish Support Grants: deadline Annual: November 1 -> Annual: May 1
+- Community Grants (Spring and Fall cycles): deadline 2026-11-13 -> 2027-06-15
+- Community Grants (Spring and Fall cycles): status OPEN -> Check deadline
+- Scanlan Foundation Grants: deadline 2026-12-15 -> 2027-06-15
+- CorWorks Parish Innovation Grants (OSV Institute for Catholic Innovation): deadline 2026-11-20 -> Check website
+- CorWorks Parish Innovation Grants (OSV Institute for Catholic Innovation): status OPEN -> Check deadline
+- Arts Respond Performance Support: deadline 2026-11-01 -> 2027-02-01
+- Bee Grant (with The Bee Cause Project): deadline 2026-10-30 -> Check website
+- Bee Grant (with The Bee Cause Project): status OPEN -> Check deadline
+- Carson Scholars Scholarship (school nomination): deadline 2026-12-16 -> Check website
+- E-Rate Program (Universal Service Schools and Libraries): deadline Check website -> 2027-03-04
+- Girls Giving Grants (g3) Youth Grant: deadline 2026-10-23 -> Check website
+- Girls Giving Grants (g3) Youth Grant: status OPEN -> Check deadline
+- H-E-B Excellence in Education Awards - Early Childhood Facility Award: deadline 2026-11-01 -> Check website
+- H-E-B Excellence in Education Awards - Early Childhood Facility Award: status OPEN -> Check deadline
+- Honda and Honda USA Foundation 2027 Programmatic Pillar Awards: deadline 2026-10-31 -> Check website
+- Honda and Honda USA Foundation 2027 Programmatic Pillar Awards: status OPEN -> Check deadline
+- Impact Austin Grants (Community, Education, Health & Well-Being): deadline Check website -> 2027-02-04
+- Impact Austin Grants (Community, Education, Health & Well-Being): amount Set each year by membership level (2026: $80,000 and $20,000 per focus area) -> Set each year by membership level (2027 amounts to be announced January 7, 2027; 2026: $80,000 and $20,000 per focus area)
+- Inclusive Classroom Fund Grant (plus free classroom crowdfunding page): deadline 2026-11-02 -> Check website
+- Inclusive Classroom Fund Grant (plus free classroom crowdfunding page): status OPEN -> Check deadline
+- LCRA Community Grants: deadline Annual: January 31 -> 2027-01-31
+- Lola Wright Foundation Grants: deadline Annual: February 28 -> 2027-02-26
+- Music Education & Community Program Grant (Music License Plate Grant): deadline 2026-12-07 -> Check website
+- Music Education & Community Program Grant (Music License Plate Grant): status OPEN -> Check deadline
+- PEC Community Grants: deadline 2026-11-03 -> Check website
+- PEC Community Grants: status OPEN -> Check deadline
+- Presidential SI Challenge (formerly the Presidential AI Challenge): deadline 2026-12-18 -> Check website
+- Presidential SI Challenge (formerly the Presidential AI Challenge): status OPEN -> Check deadline
+- School Library Book Grant: deadline Check website -> 2027-02-07
+- School Library Book Grant: status Check deadline -> OPEN
+- Spark Good Local Grants: deadline 2026-11-30 -> 2026-12-31
+- Texas Education Freedom Accounts (TEFA) - Private School Participation: amount $10,474 per participating private school student (2026-27); up to $30,000 for students with an IEP -> $10,673 per participating private school student (2027-28; $10,474 in 2026-27); up to $30,000 for students with an IEP
+- Texas Preservation Trust Fund (TPTF) Grants: deadline Check website -> 2027-02-01
+- Texas Preservation Trust Fund (TPTF) Grants: amount $10,000 - $50,000 anticipated (1:1 cash match) -> $10,000 - $50,000 (1:1 cash match; $347,737 available for FY2028)
+- Texas Preservation Trust Fund (TPTF) Grants: status Check deadline -> OPEN
+- Toshiba America Foundation K-12 Science/Math Grants: deadline 2026-11-01 -> 2027-03-01
+- Vital Worship, Vital Preaching Grants for Worshiping Communities: deadline 2026-10-15 -> 2027-04-15
+- Vital Worship, Vital Preaching Grants for Worshiping Communities: status OPEN -> Check deadline
+- WTCS Mini-Grants (WeTeach_CS): deadline Check website -> 2027-03-30
+- WTCS Mini-Grants (WeTeach_CS): url https://weteachcs.org/catalogue/weteach_cs-summit/2026/ -> https://weteachcs.org/catalogue/weteach_cs-summit/2027/
+- WTCS Mini-Grants (WeTeach_CS): status Check deadline -> OPEN
+- Youth Garden Grant: deadline 2026-12-11 -> Check website
+
+**Not re-verified this run (kept as they were):**
+- A. M. Pate Jr. Charitable Trust Grants
+- Garland D. Rhoads Foundation Grants
+- Joni Elaine Templeton Foundation Grants
+- Katherine C. Carmody Charitable Trust Grants
+- Summerfield G. Roberts Foundation Grants (Texas History)
+- USDA Community Facilities Programs
+
+**Last verified more than two months ago:**
+- A. M. Pate Jr. Charitable Trust Grants
+- Garland D. Rhoads Foundation Grants
+- Joni Elaine Templeton Foundation Grants
+- Katherine C. Carmody Charitable Trust Grants
+- Summerfield G. Roberts Foundation Grants (Texas History)
+- USDA Community Facilities Programs
+
 ## 2026-10-15 (later): funder intelligence and QA corrections
 
 - Every grant now carries a funder track record (`funder_intel`): past awards by recipient type and city, award levels, record with Catholic schools, giving trend and announced changes, from IRS Form 990/990-PF filings, grant lists, annual reports and announcements (89 with figures; 8 formula or entitlement programs marked not applicable).
