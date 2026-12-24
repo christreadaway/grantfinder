@@ -86,7 +86,7 @@ What keeps a step from being lost or paid for twice:
 - **Fatal vs. fallback**: a `ClaudeError` with `fatal: true` (bad key, no credits, unknown
   model, malformed request) must propagate so the job fails with a clear message. Use
   `isFatalClaudeError(e)` before falling back. Fallback results must say plainly that
-  they are not AI-scored.
+  they are not AI-scored, and an unscored match has no score (never a stand-in number).
 - **Storage**: `repo.ts` for grants, foundations, profile, match results, applications;
   `store.ts` `kv()` and `update()` for anything else. Use `update()` (compare-and-swap)
   for read-modify-write, never get-then-set, because jobs run concurrently.

@@ -107,30 +107,37 @@ deploys, and each user clicks **Update my grants**.
 
 ## Matching improvements that ship with discovery
 
-- **Deterministic hard filters** (no AI cost, guaranteed): a grant whose
-  `religious_eligibility` is `excluded` is Not Eligible ("this funder does not
-  fund religious organizations or religious schools... No need to apply"),
-  Texas-only grants are auto-disqualified for non-Texas orgs (`geo_qualified`
-  "Yes - TX Only", or a `geography` that names only Texas or a Texas place
-  such as a county, a diocese or another Texas city; `texasOnlyGeography` in
-  `services/ai.ts`), and `CLOSED` grants and parseable past deadlines are
-  marked not-eligible, all before any AI scoring.
-- **Grant facts in the scoring prompt**: when a grant has them, Claude also
-  gets its `geography`, `religious_eligibility` and `religious_eligibility_text`
-  (the funder's own words), `applicants`, `deadline_notes`,
-  `funder_priorities` (its `focus_areas`), `typical_award` and
-  `funder_track_record` (the funder's track record), with how to read
-  them: outside the geography means eligibility near 0; `secular_purpose_only`
-  is judged on the organization's non-religious needs; `unclear` lowers
-  completeness and the explanation says "confirm religious eligibility"; funder
-  words that rule out religious schools mean eligibility near 0; a grant only a
-  diocese, teachers or families apply for says so and lowers eligibility unless
-  the profile shows that channel; an invitation-only program, or a window that
-  closed with no next date, scores low on timing; real giving outweighs stated
-  priorities (no grants to schools like this one, or a program that is ending,
-  lowers the score; a record of funding similar Catholic schools raises it).
+- **Eligibility is decided in code** (`services/eligibility.ts`, no AI cost).
+  `bestEligibility` runs ten rules for each of your applicants and keeps the
+  best route: whether religious organizations may apply, who submits,
+  geography, tax status, whether the program is open, the deadline,
+  invitation or letter steps, what the money may pay for, matching funds, and
+  how recently the record was checked. Each rule gives an outcome (pass,
+  conditional, unknown, fail), one plain reason, the grant words it read, and
+  for anything open the exact thing to do. It reads the structured fields
+  first, then the notes; words it can't settle are "unknown", never a guess.
+  A grant that only teachers, families or the diocese can submit is
+  "conditional" with that route. A failed rule ends it: the grant never
+  reaches Claude and never has a score. The profile's 501(c)(3) answer is not
+  proof; only a confirmed status on the applicant is.
+- **Lanes**: Pursue now (open, nothing unknown), Verify first (something to
+  confirm), Watch (nothing says it is taking applications now, including
+  usual yearly dates not posted yet and "Check website"), Not eligible.
+- **Freshness**: an open grant, or one due within 60 days, needs checking
+  again after 45 days; anything else after 120. A grant found on the web with
+  no official source is unconfirmed.
+- **The fit index** (`services/fitIndex.ts`, prompt `grant_match_batch_v2`):
+  0 to 100, how well a grant lines up with you. It is not odds of winning and
+  never has a percent sign. Claude rates five things, or says it can't tell:
+  the funder's priorities (weight 30), similar past awards (25), evidence and
+  results (15), readiness (15), and time and effort (15). Code does the
+  arithmetic over what is known, and ignores any total Claude sends. When
+  under half the weight is known, the grant is left "Not assessed". Being
+  Catholic earns no points. The prompt carries the grant's facts, who
+  submits, what is unconfirmed, and your active projects.
 - **Full context scoring**: questionnaire answers (verbatim Q&A pairs),
-  free-form notes, previous grants, and student count now feed the scoring
+  free-free-form notes, previous grants, student count, the newest facts from your
+  documents and your active projects feed the scoring prompt. the scoring
   prompt. Previously questionnaire answers and free-form text were discarded.
 - **Answers are never erased**: answers are saved by question text and merged,
   so answering a new set of questions updates repeated questions in place and
@@ -144,8 +151,9 @@ deploys, and each user clicks **Update my grants**.
   skipped, so the same funder isn't scored twice, and so is one that takes no
   applications (it stays on the foundations list to monitor).
 - **Coverage guarantee**: every grant in the database gets a match entry.
-  Anything the AI couldn't score gets a neutral score with an explanation that
-  starts "Not AI-scored:" and says why, instead of silently disappearing. A
+  Anything the AI couldn't score has no score ("Not assessed", in no tier and
+  never a top pick) with an explanation that says why and what to do. Results
+  saved earlier with a neutral 50 read the same way. A
   bad API key or an empty Anthropic balance stops matching with that message
   rather than producing placeholder scores.
 - **Parallel scoring**: 10 grants per Claude call. In direct mode (the
@@ -189,20 +197,27 @@ deploys, and each user clicks **Update my grants**.
 
 ## The Results page
 
-- **Top picks** (at the top): up to 5 of your strongest matches (excellent or
-  good) whose deadline is still open, soonest deadline first; when there are
+- **Notices** (in the summary): how many grants were added since matching, how
+  many have a fit that is out of date, how many are not assessed, with **Run
+  matching again**.
+- **Lanes**: buttons show All, Pursue now, Verify first, Watch or Not eligible.
+  Each card says who submits, what to do before applying, what the fit is made
+  of, and every rule that was checked.
+- **Top picks** (at the top): up to 5 of your best fits (excellent or good) in
+  the Pursue now or Verify first lane, soonest deadline first; when there are
   fewer than 5, possible matches fill in. Each says when it is due ("Due
   [date] · N days left", "Rolling", or "Check the funder's site"), its amount
   (and typical award) and the same chips as the match cards, with
   "Investigate" (opens the funder's page in a new tab; shown only for a real
   web address) and "Start application" (or "Open application" when one
   exists).
-- **Sort by** "Best match" or "Deadline soonest" (open deadlines first, then
+- **Sort by** "Best fit" or "Deadline soonest" (open deadlines first, then
   rolling or unknown ones, then passed ones; ties by score), and **Hide not
   eligible**. Both are remembered in this browser.
 - **Every match card** shows its next due date and a days-left badge (red
-  within 14 days, amber within 45, "Last day", "Past deadline"; no badge for
-  rolling or unknown deadlines).
+  within 14 days, amber within 45, "Last day", "Past deadline"; a usual yearly date
+  says "Estimated" with no countdown; no badge for rolling or unknown
+  deadlines).
 - **Grant facts on each card**, for whatever the grant record has: chips for
   religious eligibility ("Religious orgs eligible", "Non-religious uses
   only", "Religious eligibility not stated", "Doesn't fund religious orgs"),
@@ -223,20 +238,26 @@ deploys, and each user clicks **Update my grants**.
   "No longer in your grant database.", and counts in no tier. A grant its
   current record now rules out (closed, deadline passed, the funder doesn't
   fund religious organizations, outside its area, a foundation that takes no
-  applications) shows as Not Eligible with the reason and the score it had
-  before. A not-eligible card offers "Write anyway", which asks you to
+  applications) shows as Not Eligible with the reason and the fit it had
+  before. One that was ruled out and is open again shows as Not assessed until
+  you run matching again. When the grant, your profile, your projects or your
+  applicants changed after matching, the card says its fit is out of date. A not-eligible card offers "Write anyway", which asks you to
   confirm.
 - **Exports**: "Export CSV", "Export Report (Markdown)" and "Add Deadlines to
   Calendar" (`POST /api/export`, formats `csv`, `md`, `pdf`, `ics`), all from
   the results as they stand today (see above). The CSV columns are Rank, Grant
-  Name, Funder, Amount, Deadline, Score (%), Tier, Status, Category, Geo
+  Name, Funder, Amount, Deadline, Fit (0-100), Tier, Status, Category, Geo
   Qualified, Contact, URL, Explanation, Geography, Religious Eligibility,
   Deadline Notes, Typical Award, Funder Priorities, Eligibility Notes, Last
-  Verified, Confidence, Past Award Levels, Catholic School Track Record and
-  Funder Outlook; the Markdown report adds a row for each one a grant has
+  Verified, Confidence, Past Award Levels, Catholic School Track Record,
+  Funder Outlook, Where It Stands, Who Submits, To Confirm, Fit Coverage
+  (0-100) and Changed Since Matching; the Markdown report adds a row for each one a grant has
   (plus "Giving trend"). The calendar (`ics`) has an
   all-day event on each upcoming due date of your excellent, good and possible
-  matches (and any you shortlisted), with reminders 2 weeks and 3 days before.
+  matches (and any you shortlisted). A posted date checked recently reads "Grant
+  due" with reminders 2 weeks and 3 days before. A usual yearly date is labeled
+  "(estimated, confirm with the funder)", and one not checked lately says so;
+  those get one nudge 30 days ahead to confirm the date, never a due alert.
   Grants no longer in your database and not-eligible matches are left off.
   Each event's id is the grant id plus the date, so importing the file again
   updates the events instead of adding copies. When no grant has an upcoming
@@ -254,8 +275,10 @@ deploys, and each user clicks **Update my grants**.
   is right whenever the results are opened. Each match also shows its grant's
   current deadline, amount, link, status and grant facts, the removed and
   ruled-out matches described above (`grant_removed`, and `score_before` for a
-  match ruled out on read), and tier counts recomputed to match
-  (`withGrantDetails` and `currentMatchResults` in `routes/processing.ts`), so
+  match ruled out on read), its `eligibility` decision, `stale` with
+  `stale_reason`, and counts recomputed to match, plus `lanes`,
+  `stale_matches` and `grants_added_since` (`withGrantDetails` and
+  `currentMatchResults` in `services/matchResults.ts`), so
   a refreshed starter database shows up in saved results and exports without
   matching again. The stored results are never rewritten.
 
@@ -308,12 +331,16 @@ Direct-mode matching settings live in `services/ai.ts`
 
 Code: `frontend/src/server/services/discovery.ts`, `services/excel.ts`,
 `routes/grants.ts`, `routes/discovery.ts`, `handlers/discovery.ts`; the
-starter database in `data/seed_grants.json`; grant facts in `types.ts` and
+starter database in `data/seed_grants.json`; eligibility in
+`services/eligibility.ts` with `grantRules.ts`, `geographyRule.ts`, `grantTiming.ts`
+and `places.ts`; the fit index in `services/fitIndex.ts`; saved results as they stand
+today in `services/matchResults.ts`; grant facts in `types.ts` and
 `grantDetails.ts`; profile building and matching in `services/ai.ts`,
 `routes/processing.ts`, `handlers/processing.ts`; exports in
 `services/exportResults.ts` and `routes/export.ts`; the Results page in
-`frontend/src/app/dashboard/page.tsx`.
-Tests: `tests/engine/grants.test.mts` (132 checks),
+`frontend/src/app/dashboard/page.tsx` and `MatchCards.tsx`.
+Tests: `tests/engine/eligibility.test.mts` (73 checks: every rule, lanes, the fit
+index, results that changed since matching, older results, the calendar), `tests/engine/grants.test.mts` (132 checks),
 `tests/engine/processing.test.mts` (140 checks: website scan, questionnaire,
 documents, matching, and the deadline fields computed when results are read), `tests/engine/direct-processing.test.mts` (20
 checks: matching in parts, and the scan, Grants.gov, web discovery, documents
