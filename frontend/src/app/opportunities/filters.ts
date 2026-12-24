@@ -75,8 +75,9 @@ const KEYS: Record<string, (row: OpportunityRow) => Key> = {
 
 /** '' keeps the order the engine recommends. Rows without a value always go last, whichever way it sorts. */
 export function sortRows(rows: OpportunityRow[], sort: string): OpportunityRow[] {
-  const key = KEYS[sort.replace(/^-/, '')];
-  if (!key) return rows;
+  const name = sort.replace(/^-/, '');
+  if (!Object.hasOwn(KEYS, name)) return rows;
+  const key = KEYS[name];
   const direction = sort.startsWith('-') ? -1 : 1;
   return [...rows].sort((a, b) => {
     const [x, y] = [key(a), key(b)];

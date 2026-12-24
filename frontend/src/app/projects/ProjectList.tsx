@@ -57,7 +57,7 @@ export function ProjectList({ projects, applicants, pursuits, onOpen }: Props) {
             <th scope="col" className="font-medium px-4 py-2 w-[23%]">Project</th>
             <th scope="col" className="font-medium px-3 py-2 w-[15%]">Who applies</th>
             {MONEY.map(({ label }) => <th key={label} scope="col" className="font-medium px-2 py-2 text-right">{label}</th>)}
-            <th scope="col" className="font-medium px-4 py-2 w-[8%] text-right">Pursuits</th>
+            <th scope="col" className="font-medium px-4 py-2 w-[8%] text-right">Open pursuits</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-[var(--card-border)]">

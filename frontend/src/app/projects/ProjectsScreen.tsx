@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { linkClass, useUndo } from '@/components/workspace/extras';
 import { useRefreshOnReturn, useUrlParams } from '@/components/workspace/hooks';
 import { isClosedStage } from '@/components/workspace/labels';
+import { PursuitItem } from '@/components/workspace/PursuitItem';
 import { Button, Empty, ErrorNote, Modal, useLoad } from '@/components/workspace/ui';
 import { workspace, type Applicant, type ProjectView, type Pursuit } from '@/lib/workspaceApi';
 import { Applicants } from './Applicants';
@@ -14,7 +15,6 @@ import { Backup } from './Backup';
 import { NewProject } from './NewProject';
 import { ProjectList } from './ProjectList';
 import { ProjectPanel } from './ProjectPanel';
-import { PursuitItem } from './PursuitItem';
 
 const loadAll = async () => {
   const [projects, applicants, pursuits] = await Promise.all([workspace.projects.list(), workspace.applicants.list(), workspace.pursuits.list()]);

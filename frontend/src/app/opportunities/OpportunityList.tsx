@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { linkClass } from '@/components/workspace/extras';
 import { TABLE_WIDTH, useMedia } from '@/components/workspace/hooks';
 import { AWARD_TYPES, isClosedStage, stageLabel, stageTone } from '@/components/workspace/labels';
-import { Chip, formatDate } from '@/components/workspace/ui';
+import { Chip, formatDate, plainDates } from '@/components/workspace/ui';
 import type { OpportunityRow } from '@/lib/workspaceApi';
 
 const PAGE = 60;
@@ -74,7 +74,7 @@ function Table({ rows, sort, onSort, onOpen }: { rows: OpportunityRow[]; sort: s
               <td className="px-3 py-2.5 break-words"><Clamp text={row.amount || 'Not posted'} /></td>
               <td className="px-3 py-2.5"><Deadline row={row} /></td>
               <td className="px-3 py-2.5"><Fit row={row} /></td>
-              <td className="px-3 py-2.5 break-words"><Clamp text={row.next_action} /></td>
+              <td className="px-3 py-2.5 break-words"><Clamp text={plainDates(row.next_action)} /></td>
             </tr>
           ))}
         </tbody>
@@ -95,7 +95,7 @@ function Cards({ rows, onOpen }: { rows: OpportunityRow[]; onOpen: (row: Opportu
             <Cell label="Amount"><Clamp text={row.amount || 'Not posted'} /></Cell>
             <Cell label="Who applies">{row.decision.route}</Cell>
           </dl>
-          <p className="mt-2 pt-2 border-t border-[var(--card-border)] break-words"><span className="text-[var(--muted)]">Next: </span>{row.next_action}</p>
+          <p className="mt-2 pt-2 border-t border-[var(--card-border)] break-words"><span className="text-[var(--muted)]">Next: </span>{plainDates(row.next_action)}</p>
         </li>
       ))}
     </ul>

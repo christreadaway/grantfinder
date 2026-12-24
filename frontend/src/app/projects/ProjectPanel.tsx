@@ -5,12 +5,11 @@ import { useState } from 'react';
 
 import { Facts, SidePanel, linkClass } from '@/components/workspace/extras';
 import { PROJECT_STATUS, PURPOSES, READINESS, READINESS_SHORT, tagLabel } from '@/components/workspace/labels';
+import { PursuitItem } from '@/components/workspace/PursuitItem';
 import { Button, Chip, ErrorNote, formatCents, formatDate, useAction } from '@/components/workspace/ui';
 import { workspace, type Applicant, type Project, type ProjectView, type Pursuit } from '@/lib/workspaceApi';
 import { Funding } from './Funding';
 import { ProjectForm } from './ProjectForm';
-import { PursuitItem } from './PursuitItem';
-import { TEMPLATES } from './templates';
 
 export function ProjectPanel({ project, applicants, projects, pursuits, highlight, onClose, onProject, onPursuit, onDeleted }: {
   project: ProjectView;
@@ -32,8 +31,6 @@ export function ProjectPanel({ project, applicants, projects, pursuits, highligh
     return found;
   };
   const save = async (changes: Partial<Project>) => onProject(await workspace.projects.update(project.id, changes));
-  /** Double-counted money or a gap that can't be right yet, when the engine reports it. */
-  const warnings = (project as ProjectView & { warnings?: string[] }).warnings ?? [];
 
   const remove = () => {
     if (!window.confirm(`Delete "${project.name}"? This can't be undone. To keep its history, set its status to Archived instead.`)) return;
@@ -50,7 +47,7 @@ export function ProjectPanel({ project, applicants, projects, pursuits, highligh
         <Chip>{PROJECT_STATUS[project.status]}</Chip>
       </div>
       <Money project={project} />
-      {warnings.length > 0 && <ul className="mt-3 rounded-lg border border-amber-500/50 bg-amber-500/10 px-4 py-3 text-sm space-y-1">{warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>}
+      {project.warnings.length > 0 && <ul className="mt-3 rounded-lg border border-amber-500/50 bg-amber-500/10 px-4 py-3 text-sm space-y-1">{project.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>}
 
       <Section title={`Pursuits (${pursuits.length})`} action={<Link href={`/opportunities?project=${encodeURIComponent(project.id)}`} className={`text-sm ${linkClass}`}>Find grants for this project</Link>}>
         {pursuits.length > 0 ? (
@@ -72,7 +69,6 @@ export function ProjectPanel({ project, applicants, projects, pursuits, highligh
             <ProjectForm
               project={project}
               applicants={applicants}
-              prompts={TEMPLATES.find((template) => template.tags.length > 0 && template.tags.every((tag) => project.tags.includes(tag)))}
               submitLabel="Save details"
               save={async (changes) => {
                 await save(changes);

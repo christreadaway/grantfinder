@@ -340,7 +340,7 @@ function setup(snap: TodaySnapshot): TodayView['setup'] {
   const steps = [
     { title: "Enter your parish or school's name, city and state", done: Boolean(profile?.organization_name.trim() && profile.city.trim() && profile.state.trim()), href: '/dashboard' },
     { title: 'Load the starter grant list, or add your own grants', done: snap.grants.length > 0, href: '/dashboard' },
-    { title: 'Confirm who can apply and their tax status', done: snap.applicants.some((applicant) => !applicant.derived && applicant.tax_status !== 'unknown'), href: '/projects' },
+    { title: 'Confirm who can apply and their tax status', done: snap.applicants.some((applicant) => !applicant.derived && applicant.tax_status !== 'unknown'), href: '/projects#applicants' },
     { title: 'Add your first project, so grants are checked against a real need', done: snap.projects.length > 0, href: '/projects' },
   ];
   return steps.every((step) => step.done) ? [] : steps;

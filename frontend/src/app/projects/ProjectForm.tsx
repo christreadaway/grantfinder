@@ -8,7 +8,6 @@ import { useDraft } from '@/components/workspace/hooks';
 import { PROJECT_STATUS, PURPOSES, READINESS, TAGS, tagLabel } from '@/components/workspace/labels';
 import { Button, Field, MoneyInput, Select, TextArea, TextInput } from '@/components/workspace/ui';
 import type { Applicant, Project } from '@/lib/workspaceApi';
-import type { Template } from './templates';
 
 const LABELS: Record<string, string> = {
   name: 'Name', applicant_id: 'Who applies', description: 'What the money pays for', tags: 'Topics', purpose: 'Use of the money', beneficiaries: 'Who benefits', need: 'The need',
@@ -20,7 +19,8 @@ const options = (labels: Record<string, string>) => Object.entries(labels).map((
 export function ProjectForm({ project, applicants, prompts, submitLabel, save, latest, onCancel }: {
   project: Project;
   applicants: Applicant[];
-  prompts?: Template | null;
+  /** Questions from the template, to answer in any of the boxes. */
+  prompts?: string[];
   submitLabel: string;
   save: (changes: Partial<Project>) => Promise<unknown>;
   latest: () => Promise<Project | null>;
@@ -48,8 +48,14 @@ export function ProjectForm({ project, applicants, prompts, submitLabel, save, l
   return (
     <form onSubmit={submit} className="space-y-4">
       <DraftNotice form={problem ? { ...form, error: problem, conflict: false } : form} labels={LABELS} />
+      {prompts && prompts.length > 0 && (
+        <div className="rounded-lg border border-[var(--card-border)] bg-[var(--secondary)] px-4 py-3 text-sm">
+          <p className="font-medium">Questions a funder will ask</p>
+          <ul className="mt-1 list-disc pl-5 space-y-0.5">{prompts.map((prompt) => <li key={prompt}>{prompt}</li>)}</ul>
+        </div>
+      )}
       <TextInput label="Name" required maxLength={200} value={values.name} onChange={(event) => set('name', event.target.value)} />
-      <TextArea label="What the money pays for" hint={prompts?.description} rows={3} maxLength={10000} value={values.description} onChange={(event) => set('description', event.target.value)} />
+      <TextArea label="What the money pays for" rows={3} maxLength={10000} value={values.description} onChange={(event) => set('description', event.target.value)} />
       <div className="grid sm:grid-cols-2 gap-4">
         <Select label="Who applies" hint="Funders check the applicant's tax status and location." value={values.applicant_id ?? ''} onChange={(event) => set('applicant_id', event.target.value || null)}
           options={[{ value: '', label: 'Not chosen yet' }, ...applicants.map((applicant) => ({ value: applicant.id, label: applicant.name }))]} />
@@ -62,8 +68,8 @@ export function ProjectForm({ project, applicants, prompts, submitLabel, save, l
         <summary className="cursor-pointer text-sm font-medium rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]">For the application: who benefits, the need, results, dates</summary>
         <div className="mt-4 space-y-4">
           <TextArea rows={2} hint="Totals and descriptions only. No student or donor names." maxLength={5000} {...text('beneficiaries')} />
-          <TextArea rows={3} hint={prompts?.need} maxLength={10000} {...text('need')} />
-          <TextArea rows={3} hint={prompts?.outcomes} maxLength={10000} {...text('outcomes')} />
+          <TextArea rows={3} hint="What is the problem today, and how do you know?" maxLength={10000} {...text('need')} />
+          <TextArea rows={3} hint="What will you count or compare to show it worked?" maxLength={10000} {...text('outcomes')} />
           <div className="grid sm:grid-cols-2 gap-4">
             <TextInput label="Start date" type="date" value={values.start_date ?? ''} onChange={(event) => set('start_date', event.target.value || null)} />
             <TextInput label="End date" type="date" value={values.end_date ?? ''} onChange={(event) => set('end_date', event.target.value || null)} />

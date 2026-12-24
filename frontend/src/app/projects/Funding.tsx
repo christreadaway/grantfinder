@@ -24,6 +24,7 @@ export function Funding({ project, save, latest }: { project: ProjectView; save:
               <span className="flex flex-wrap gap-1">
                 <Chip tone={line.status === 'committed' ? 'good' : 'caution'}>{line.status === 'committed' ? 'Committed' : 'Asked for'}</Chip>
                 {line.counts_as_match && <Chip>Can be match</Chip>}
+                {line.award_id && <Chip title="This is the same money as an award on the Awards screen, so it is counted once.">Counted as the award</Chip>}
               </span>
               <span className="tabular-nums font-medium">{formatCents(line.amount_cents)}</span>
               <Button className="!px-3 !py-1" aria-label={`Edit ${line.source}`} onClick={() => setEditing({ line, isNew: false })}>Edit</Button>

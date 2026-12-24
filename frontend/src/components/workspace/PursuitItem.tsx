@@ -18,7 +18,7 @@ export function cycleText(cycle: string): string {
 
 const LABELS: Record<string, string> = { stage: 'Stage', reason: 'Reason', submitted_on: 'Date submitted', submission_receipt: 'Confirmation', requested_cents: 'Amount requested', decision_on: 'Date of the decision', next_step: 'Next step', next_step_due: 'Due', owner_role: 'Who', project_id: 'Project', applicant_id: 'Who applies', hours_estimate: 'Hours' };
 
-export function PursuitItem({ pursuit, projects, applicants, highlight, onSaved }: { pursuit: Pursuit; projects: ProjectView[]; applicants: Applicant[]; highlight: boolean; onSaved: (pursuit: Pursuit) => void }) {
+export function PursuitItem({ pursuit, projects, applicants, highlight, underGrant, onSaved }: { pursuit: Pursuit; projects: ProjectView[]; applicants: Applicant[]; highlight: boolean; /** Shown inside its own grant's panel: name the project instead of the grant. */ underGrant?: boolean; onSaved: (pursuit: Pursuit) => void }) {
   const [form, setForm] = useState<'stage' | 'plan' | null>(null);
   const item = useRef<HTMLLIElement>(null);
   useEffect(() => {
@@ -28,13 +28,14 @@ export function PursuitItem({ pursuit, projects, applicants, highlight, onSaved 
     onSaved(saved);
     setForm(null);
   };
+  const project = projects.find((entry) => entry.id === pursuit.project_id);
   const applicant = applicants.find((entry) => entry.id === pursuit.applicant_id);
   return (
     <li ref={item} className={clsx('px-4 py-3 text-sm', highlight && 'bg-[var(--secondary)] shadow-[inset_3px_0_0_var(--primary)]')}>
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
         <div className="min-w-0 flex-1 basis-56">
-          <p className="font-medium break-words">{pursuit.grant_name}</p>
-          <p className="text-[var(--muted)] break-words">{pursuit.funder}, {cycleText(pursuit.cycle)}{applicant ? `. ${applicant.name} applies` : ''}</p>
+          <p className="font-medium break-words">{underGrant ? `For ${project?.name ?? 'no project yet'}` : pursuit.grant_name}</p>
+          <p className="text-[var(--muted)] break-words">{underGrant ? cycleText(pursuit.cycle).replace(/^./, (letter) => letter.toUpperCase()) : `${pursuit.funder}, ${cycleText(pursuit.cycle)}`}{applicant ? `. ${applicant.name} applies` : ''}</p>
         </div>
         <Chip tone={stageTone(pursuit.stage)}>{STAGE_LABELS[pursuit.stage] ?? pursuit.stage}</Chip>
       </div>
@@ -48,8 +49,8 @@ export function PursuitItem({ pursuit, projects, applicants, highlight, onSaved 
         <Button className="!px-3 !py-1" aria-expanded={form === 'plan'} aria-label={`Plan next step: ${pursuit.grant_name}`} onClick={() => setForm(form === 'plan' ? null : 'plan')}>Plan next step</Button>
         {pursuit.application_id
           ? <Link href={`/writer?id=${encodeURIComponent(pursuit.application_id)}`} className={linkClass}>Open the application</Link>
-          : <Link href={`/opportunities?grant=${encodeURIComponent(pursuit.grant_id)}`} className={linkClass}>See the grant</Link>}
-        {pursuit.stage === 'awarded' && <Link href={pursuit.award_id ? `/awards?award=${encodeURIComponent(pursuit.award_id)}` : `/awards?pursuit=${encodeURIComponent(pursuit.id)}`} className={linkClass}>{pursuit.award_id ? 'Open the award' : 'Record the award'}</Link>}
+          : !underGrant && <Link href={`/opportunities?grant=${encodeURIComponent(pursuit.grant_id)}`} className={linkClass}>See the grant</Link>}
+        {pursuit.stage === 'awarded' && <Link href={pursuit.award_id ? `/awards?id=${encodeURIComponent(pursuit.award_id)}` : `/awards?pursuit=${encodeURIComponent(pursuit.id)}`} className={linkClass}>{pursuit.award_id ? 'Open the award' : 'Record the award'}</Link>}
       </div>
       {form === 'stage' && <StageForm pursuit={pursuit} onSaved={done} onCancel={() => setForm(null)} />}
       {form === 'plan' && <PlanForm pursuit={pursuit} projects={projects} applicants={applicants} onSaved={done} onCancel={() => setForm(null)} />}

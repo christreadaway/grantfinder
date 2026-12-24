@@ -3,6 +3,7 @@
 import { CircleAlert, CircleCheck, CircleHelp, CircleX } from 'lucide-react';
 
 import { ExternalLink } from '@/components/workspace/extras';
+import { plainDates } from '@/components/workspace/ui';
 import type { OpportunityRow } from '@/lib/workspaceApi';
 
 type Rule = OpportunityRow['decision']['rules'][number];
@@ -40,14 +41,14 @@ export function Rules({ rules }: { rules: Rule[] }) {
             <Icon className={`w-4 h-4 mt-0.5 shrink-0 ${color}`} aria-hidden="true" />
             <div className="min-w-0 flex-1">
               <p><span className="font-medium">{NAMES[rule.rule] ?? String(rule.rule).replace(/_/g, ' ')}</span> <span className={`font-medium ${color}`}>{label}</span></p>
-              <p className="break-words">{rule.reason}</p>
+              <p className="break-words">{plainDates(rule.reason)}</p>
               {rule.evidence?.text && (
                 <p className="mt-1 text-[var(--muted)] break-words">
                   &ldquo;{rule.evidence.text}&rdquo;{' '}
                   {rule.evidence.source_url && <ExternalLink href={rule.evidence.source_url} className="whitespace-nowrap">Source</ExternalLink>}
                 </p>
               )}
-              {rule.task && <p className="mt-1 break-words"><span className="font-medium">To do: </span>{rule.task}</p>}
+              {rule.task && <p className="mt-1 break-words"><span className="font-medium">To do: </span>{plainDates(rule.task)}</p>}
             </div>
           </li>
         );

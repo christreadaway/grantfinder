@@ -8,7 +8,8 @@ import { saveFile } from '@/lib/download';
 import { workspace } from '@/lib/workspaceApi';
 
 type Preview = Awaited<ReturnType<typeof workspace.restore>>;
-const MAX_BYTES = 4 * 1024 * 1024;
+const MAX_BYTES = 4_200_000;
+const PARTS = ['setup', 'workspace', 'correspondence', 'writer'] as const;
 
 /** Download everything as one file, or bring a file back in after seeing what it would add. */
 export function Backup({ onRestored }: { onRestored: () => Promise<void> }) {
@@ -17,12 +18,35 @@ export function Backup({ onRestored }: { onRestored: () => Promise<void> }) {
   const [file, setFile] = useState<{ name: string; backup: unknown; preview: Preview } | null>(null);
   const [message, setMessage] = useState('');
 
+  const save = (backup: Record<string, unknown>, part?: string): string => {
+    const name = `grantfinder-backup-${new Date().toLocaleDateString('en-CA')}${part ? `-${part}` : ''}.json`;
+    // Compact on purpose: a restore can take about 4 MB.
+    saveFile(new Blob([JSON.stringify(backup)], { type: 'application/json' }), name);
+    return name;
+  };
   const download = () =>
     run('download', async () => {
-      const backup = await workspace.backup();
-      const name = `grantfinder-backup-${new Date().toLocaleDateString('en-CA')}.json`;
-      saveFile(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }), name);
-      setMessage(`Saved ${name} to your downloads. Keep it somewhere private: it has your funding details in it.`);
+      setMessage('');
+      const privately = 'Keep it somewhere private, because it has your funding details in it.';
+      try {
+        const backup = await workspace.backup();
+        const notes = Array.isArray(backup.notes) ? backup.notes.filter((note) => typeof note === 'string').join(' ') : '';
+        setMessage(`Saved ${save(backup)} to your downloads. ${privately}${notes ? ` ${notes}` : ''}`);
+        return;
+      } catch (problem) {
+        if ((problem as { response?: { status?: number } }).response?.status !== 413) throw problem;
+      }
+      // Too large for one file: get every part before saving any, so a failure can't leave a set that looks complete.
+      const parts: Array<[string, Record<string, unknown>]> = [];
+      for (const [index, part] of PARTS.entries()) {
+        setMessage(`Your backup is large, so it comes in ${PARTS.length} files. Getting ${index + 1} of ${PARTS.length}...`);
+        parts.push([part, await workspace.backup(part)]);
+      }
+      for (const [part, backup] of parts) {
+        save(backup, part);
+        await new Promise((resolve) => setTimeout(resolve, 400)); // browsers drop downloads started all at once
+      }
+      setMessage(`Saved ${PARTS.length} files to your downloads (${PARTS.join(', ')}). You need all of them to restore, one at a time and in any order. If your browser asks, allow several downloads. Keep them somewhere private.`);
     });
 
   const choose = (chosen: File | undefined) => {
@@ -31,7 +55,7 @@ export function Backup({ onRestored }: { onRestored: () => Promise<void> }) {
     setFile(null);
     setMessage('');
     if (chosen.size > MAX_BYTES) {
-      setError(`${chosen.name} is over 4 MB, which is too big to restore here.`);
+      setError(`${chosen.name} is over 4 MB, which is too big to restore in one go. Download the backup again and restore its parts one at a time.`);
       return;
     }
     void run('preview', async () => {
@@ -49,14 +73,14 @@ export function Backup({ onRestored }: { onRestored: () => Promise<void> }) {
     file && run('restore', async () => {
       const result = await workspace.restore(file.backup, false);
       setFile(null);
-      setMessage(`Restored. ${countText(result.added) || 'Nothing new'} added.`);
+      setMessage(`Restored. ${countText(result.added) || 'Nothing new'} added.${result.problems.length ? ` ${result.problems.length} could not be read and were skipped.` : ''}`);
       await onRestored();
     });
 
   return (
     <section id="backup" aria-labelledby="backup-title" className="scroll-mt-4">
       <h2 id="backup-title" className="text-lg font-bold">Backup and restore</h2>
-      <p className="text-sm text-[var(--muted)] max-w-2xl mb-3">One file with your projects, applicants, pursuits, tasks, messages and awards. Restoring adds what is missing and never overwrites what you have now.</p>
+      <p className="text-sm text-[var(--muted)] max-w-2xl mb-3">Everything you have here except your Claude key: profile, grants, projects, pursuits, tasks, messages, awards and applications. Restoring adds what is missing and never overwrites what you have now.</p>
       <ErrorNote message={error} />
       <div className="flex flex-wrap gap-2">
         <Button busy={busy === 'download'} onClick={download}><Download className="w-4 h-4" aria-hidden="true" /> Download a backup</Button>

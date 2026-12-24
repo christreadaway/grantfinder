@@ -8,7 +8,7 @@ import { workspace } from '@/lib/workspaceApi';
 const BLANK = { grant_name: '', funder: '', url: '', deadline: '', amount: '', description: '' };
 
 /** A grant someone heard about. Closing the form keeps what was typed until the page is left. */
-export function AddOpportunity({ open, onClose, onAdded }: { open: boolean; onClose: () => void; onAdded: (grantId: string) => Promise<void> }) {
+export function AddOpportunity({ open, onClose, onAdded }: { open: boolean; onClose: () => void; onAdded: (grantId: string, existing: boolean, name: string) => Promise<void> }) {
   const [form, setForm] = useState(BLANK);
   const { busy, error, setError, run } = useAction();
   const field = (key: keyof typeof BLANK) => ({ value: form[key], onChange: (event: { target: { value: string } }) => setForm({ ...form, [key]: event.target.value }) });
@@ -22,7 +22,7 @@ export function AddOpportunity({ open, onClose, onAdded }: { open: boolean; onCl
     }
     const url = text.url && !/^[a-z][a-z0-9+.-]*:/i.test(text.url) ? `https://${text.url}` : text.url;
     void run('add', async () => {
-      const { grant_id } = await workspace.addOpportunity({
+      const { grant_id, existing } = await workspace.addOpportunity({
         grant_name: text.grant_name,
         funder: text.funder,
         ...(url && { url }),
@@ -31,7 +31,7 @@ export function AddOpportunity({ open, onClose, onAdded }: { open: boolean; onCl
         ...(text.description && { description: text.description }),
       });
       setForm(BLANK);
-      await onAdded(grant_id);
+      await onAdded(grant_id, existing, text.grant_name);
     });
   };
 

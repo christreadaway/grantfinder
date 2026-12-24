@@ -24,6 +24,7 @@ export function OpportunitiesScreen() {
   const { data, setData, error, loading, reload } = useLoad(load);
   const projects = useLoad(workspace.projects.list);
   const applicants = useLoad(workspace.applicants.list);
+  const pursuits = useLoad(workspace.pursuits.list);
   const undo = useUndo();
   const [adding, setAdding] = useState(false);
   useRefreshOnReturn(reload);
@@ -35,20 +36,28 @@ export function OpportunitiesScreen() {
   }, [data]);
 
   if (!data) {
-    if (error) return <ErrorNote message={error} onRetry={reload} />;
+    if (error) {
+      return (
+        <>
+          <ErrorNote message={error} onRetry={reload} />
+          {project && <Button className="mt-3" onClick={() => url.set({ project: null })}>Show grants for every project</Button>}
+        </>
+      );
+    }
     return <p role="status" className="text-sm text-[var(--muted)]">Checking your grants against the rules...</p>;
   }
 
+  const openId = url.get('grant') || url.get('grant_id');
+  const openRow = openId ? data.rows.find((row) => row.grant_id === openId) ?? null : null;
   const lane = url.get('lane') as Tab;
-  const tab: Tab = lane in byTab ? lane : 'pursue';
+  // A link straight to a grant shows the tab that grant is in.
+  const tab: Tab = Object.hasOwn(byTab, lane) ? lane : openRow ? tabOf(openRow) : 'pursue';
   const inTab = byTab[tab];
   const shown = sortRows(applyFilters(inTab, filters), sort);
   const filtering = FILTER_KEYS.some((key) => filters[key]);
   const clear = () => url.set(Object.fromEntries(FILTER_KEYS.map((key) => [key, null])));
 
-  const openId = url.get('grant') || url.get('grant_id');
-  const openRow = openId ? data.rows.find((row) => row.grant_id === openId) ?? null : null;
-  const close = () => url.set({ grant: null, grant_id: null });
+  const close = () => url.set({ grant: null, grant_id: null, lane: tab === 'pursue' ? null : tab });
   const show = (row: OpportunityRow) => url.set({ grant: row.grant_id, grant_id: null });
 
   const setDismissed = (grantId: string, dismissed: OpportunityRow['dismissed']) =>
@@ -111,8 +120,7 @@ export function OpportunitiesScreen() {
               <p className="text-sm text-[var(--muted)] mb-2" role="status">
                 {filtering ? `${shown.length} of ${inTab.length} shown` : `${inTab.length} ${inTab.length === 1 ? 'grant' : 'grants'}`}
                 {' · '}
-                {/* Only an enormous list is cut short; say so rather than hide it. */}
-                {(data as { omitted?: number }).omitted ? `${(data as { omitted?: number }).omitted} more at the end of the list are left out · ` : null}
+                {data.omitted > 0 && `${data.omitted} more did not fit and are left out · `}
                 {data.matched ? `Fit assessed ${formatDate(data.matched_at, 'earlier')}` : <>Fit not assessed yet. <Link href="/dashboard" className={linkClass}>Run matching</Link></>}
               </p>
               {shown.length > 0 ? (
@@ -136,19 +144,23 @@ export function OpportunitiesScreen() {
           around={{ rows: shown, onOpen: show }}
           projects={projects}
           applicants={applicants}
+          pursuits={pursuits.data ?? []}
           project={project}
           onClose={close}
           onDismiss={(reason) => dismiss(openRow, reason)}
           onRestore={() => restore(openRow)}
-          onChanged={reload}
+          onChanged={async () => {
+            await Promise.all([reload(), pursuits.reload()]);
+          }}
         />
       )}
       <AddOpportunity
         open={adding}
         onClose={() => setAdding(false)}
-        onAdded={async (grantId) => {
+        onAdded={async (grantId, existing, name) => {
           setAdding(false);
           await reload();
+          undo.show(existing ? `${name} was already in your list. Here it is.` : `Added: ${name}`);
           url.set({ grant: grantId });
         }}
       />
@@ -183,6 +195,7 @@ function Confirmations({ view }: { view: OpportunitiesView }) {
   // One grant can wait on several facts, so count grants, not the sum of the per-fact counts.
   const tasks = new Set(items.map((item) => item.task));
   const waiting = view.rows.filter((row) => !row.dismissed && row.lane === 'verify' && row.decision.rules.some((rule) => rule.outcome === 'unknown' && rule.task && tasks.has(rule.task))).length;
+  const aboutApplicant = (task: string) => view.rows.some((row) => row.decision.rules.some((rule) => rule.task === task && (rule.rule === 'tax_status' || rule.rule === 'applicant_type')));
   const total = waiting || Math.max(...items.map((item) => item.grants));
   return (
     <section aria-label="Facts to confirm" className="mb-5 rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-4 py-3">
@@ -190,8 +203,8 @@ function Confirmations({ view }: { view: OpportunitiesView }) {
       <ul className="mt-1 grid xl:grid-cols-3 gap-x-8">
         {(all ? items : items.slice(0, FIRST_CONFIRMATIONS)).map((item) => (
           <li key={item.task} className="flex items-baseline justify-between gap-4 py-1 text-sm">
-            <Link href={item.href} className={`${linkClass} min-w-0 break-words`}>{item.task}</Link>
-            <span className="shrink-0 tabular-nums text-[var(--muted)]">{item.grants} {item.grants === 1 ? 'grant' : 'grants'}</span>
+            <Link href={item.href === '/projects' && aboutApplicant(item.task) ? '/projects#applicants' : item.href} className={`${linkClass} min-w-0 break-words`}>{item.task}</Link>
+            <span className="shrink-0 tabular-nums text-[var(--muted)]">{item.grants} {item.grants === 1 ? 'grant' : 'grants'}{item.unblocks > 0 && item.unblocks < item.grants ? `, ${item.unblocks} need only this` : ''}</span>
           </li>
         ))}
       </ul>

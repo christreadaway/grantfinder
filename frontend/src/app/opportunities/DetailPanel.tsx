@@ -6,10 +6,11 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { ExternalLink, Facts, SidePanel, linkClass } from '@/components/workspace/extras';
-import { AWARD_TYPES, stageLabel, tagLabel } from '@/components/workspace/labels';
-import { Button, Chip, ErrorNote, Select, TextInput, formatDate, useAction } from '@/components/workspace/ui';
+import { AWARD_TYPES, tagLabel } from '@/components/workspace/labels';
+import { PursuitItem } from '@/components/workspace/PursuitItem';
+import { Button, Chip, ErrorNote, Select, TextInput, formatDate, plainDates, useAction } from '@/components/workspace/ui';
 import { api } from '@/lib/api';
-import type { Applicant, OpportunityRow, ProjectView } from '@/lib/workspaceApi';
+import type { Applicant, OpportunityRow, ProjectView, Pursuit } from '@/lib/workspaceApi';
 import { LANES } from './filters';
 import { Rules } from './Rules';
 import { StartPursuit, type Loaded } from './StartPursuit';
@@ -27,6 +28,7 @@ interface Props {
   matched: boolean;
   projects: Loaded<ProjectView>;
   applicants: Loaded<Applicant>;
+  pursuits: Pursuit[];
   project: string;
   onDismiss: (reason: string | null) => Promise<void>;
   onRestore: () => Promise<void>;
@@ -56,7 +58,7 @@ export function DetailPanel({ around, onClose, ...props }: Props & { around: { r
   );
 }
 
-function Body({ row, matched, projects, applicants, project, onDismiss, onRestore, onChanged }: Props) {
+function Body({ row, matched, projects, applicants, pursuits, project, onDismiss, onRestore, onChanged }: Props) {
   const router = useRouter();
   const { busy, error, run } = useAction();
   const [form, setForm] = useState<'pursue' | 'dismiss' | null>(null);
@@ -64,6 +66,7 @@ function Body({ row, matched, projects, applicants, project, onDismiss, onRestor
   const lane = LANES.find((entry) => entry.lane === row.lane)!;
   const failed = row.decision.rules.find((rule) => rule.outcome === 'fail');
   const openPursuits = row.pursuits;
+  const mine = pursuits.filter((pursuit) => row.pursuits.some((entry) => entry.id === pursuit.id));
 
   /** A grant that a rule failed can still be worked on, but only knowingly. */
   const confirmAnyway = (what: string) =>
@@ -90,19 +93,12 @@ function Body({ row, matched, projects, applicants, project, onDismiss, onRestor
           <Button busy={busy === 'restore'} onClick={() => run('restore', onRestore)}>Bring it back</Button>
         </div>
       )}
-      <p className="text-sm"><span className="font-semibold">Next step: </span>{row.next_action}</p>
+      <p className="text-sm"><span className="font-semibold">Next step: </span>{plainDates(row.next_action)}</p>
       {row.award_type !== 'institution' && <p className="mt-2 text-sm text-[var(--muted)]">{award.note}</p>}
 
-      {openPursuits.length > 0 && (
-        <ul className="mt-3 text-sm space-y-1">
-          {openPursuits.map((pursuit) => (
-            <li key={pursuit.id}>
-              <Link href={`/projects?pursuit=${encodeURIComponent(pursuit.id)}`} className={linkClass}>
-                {stageLabel(pursuit.stage)}
-                {` for ${projects.data?.find((entry) => entry.id === pursuit.project_id)?.name ?? 'no project yet'}`}
-              </Link>
-            </li>
-          ))}
+      {mine.length > 0 && (
+        <ul className="mt-4 rounded-lg border border-[var(--card-border)] divide-y divide-[var(--card-border)]" aria-label="Your pursuits of this grant">
+          {mine.map((pursuit) => <PursuitItem key={pursuit.id} pursuit={pursuit} projects={projects.data ?? []} applicants={applicants.data ?? []} highlight={false} underGrant onSaved={() => void onChanged()} />)}
         </ul>
       )}
 
@@ -127,7 +123,7 @@ function Body({ row, matched, projects, applicants, project, onDismiss, onRestor
         <Facts
           items={[
             ['Next deadline', <Dates key="d" row={row} />],
-            ...(row.deadline_text ? [['Funder’s schedule', row.deadline_text] as [string, string]] : []),
+            ...(row.deadline_text && row.deadline_text !== row.next_deadline ? [['Funder’s schedule', plainDates(row.deadline_text)] as [string, string]] : []),
             ['Amount', row.amount || 'Not posted'],
             ['Typical award', row.typical_award || 'Not known'],
             ...(row.tags.length ? [['Funds', row.tags.map(tagLabel).join(', ')] as [string, string]] : []),
@@ -179,7 +175,7 @@ function Dates({ row }: { row: OpportunityRow }) {
   if (row.deadline_kind === 'rolling') return <>Rolling. Apply any time.</>;
   if (row.deadline_kind === 'unknown') return <>No date posted</>;
   const date = formatDate(row.next_deadline, 'No date posted');
-  if (row.deadline_kind === 'passed') return <>{date}, which has passed. No later date is posted.</>;
+  if (row.deadline_kind === 'passed') return row.next_deadline ? <>{date}, which has passed. No later date is posted.</> : <>The program has closed.</>;
   return (
     <>
       {date}{' '}

@@ -7,7 +7,7 @@ import { ExternalLink as ExternalIcon, Undo2, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { errorDetail } from '@/lib/api';
-import { Button, ErrorNote } from './ui';
+import { Button, ErrorNote, useReturnFocus } from './ui';
 
 /** Text links at 4.5:1 or better in both themes. */
 export const linkClass =
@@ -27,6 +27,7 @@ export function ExternalLink({ href, children, className }: { href: string | nul
 
 /** A panel from the right on a computer, the whole screen on a phone. Escape closes it and focus goes back. */
 export function SidePanel({ open, onClose, title, subtitle, bar, contentKey, children, wide }: { open: boolean; onClose: () => void; title: string; subtitle?: ReactNode; bar?: ReactNode; /** Changing it starts the content over, scrolled to the top. */ contentKey?: string; children: ReactNode; wide?: boolean }) {
+  const focus = useReturnFocus();
   return (
     <Dialog.Root open={open} onOpenChange={(next) => !next && onClose()}>
       <Dialog.Portal>
@@ -34,7 +35,9 @@ export function SidePanel({ open, onClose, title, subtitle, bar, contentKey, chi
         <Dialog.Content
           aria-describedby={undefined}
           // Start at the title, not on whichever button happens to be first.
+          onCloseAutoFocus={focus.back}
           onOpenAutoFocus={(event) => {
+            focus.keep();
             event.preventDefault();
             (event.currentTarget as HTMLElement).focus();
           }}

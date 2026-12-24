@@ -5,25 +5,51 @@ import Link from 'next/link';
 import { useCallback, useState } from 'react';
 
 import { linkClass, useUndo } from '@/components/workspace/extras';
-import { useRefreshOnReturn } from '@/components/workspace/hooks';
+import { useRefreshOnReturn, useUrlParams } from '@/components/workspace/hooks';
 import { stageLabel } from '@/components/workspace/labels';
 import { Empty, ErrorNote, formatCents, formatDate, useAction, useLoad } from '@/components/workspace/ui';
-import { workspace, type TodayItem, type TodayView } from '@/lib/workspaceApi';
+import { workspace, type Task, type TodayItem, type TodayView } from '@/lib/workspaceApi';
 import { AddTask } from './AddTask';
 import { TodayRow, taskId } from './TodayRow';
 
-type GroupKey = 'overdue' | 'this_week' | 'next_30_days' | 'no_date';
+type GroupKey = 'overdue' | 'this_week' | 'next_30_days' | 'no_date' | 'later';
+/** Today, plus the open tasks due after the 30 days it covers, so a task added for spring doesn't seem to vanish. */
+const loadToday = async () => {
+  const [view, tasks] = await Promise.all([workspace.today(), workspace.tasks.list()]);
+  const limit = addDays(view.as_of, 30);
+  const later = tasks
+    .filter((task) => task.status === 'open' && task.due_date !== null && task.due_date > limit)
+    .sort((a, b) => a.due_date!.localeCompare(b.due_date!))
+    .map((task): TodayItem => ({
+      id: `task:${task.id}`,
+      kind: 'task',
+      title: task.title,
+      reason: 'Moves up to Next 30 days when it gets close.',
+      due_date: task.due_date,
+      days_left: dayNumber(task.due_date!) - dayNumber(view.as_of),
+      owner_role: task.owner_role,
+      href: '/today',
+      action: '',
+    }));
+  return { ...view, later };
+};
+type Loaded = TodayView & { later: TodayItem[] };
+const dayNumber = (date: string) => Math.round(Date.parse(`${date}T00:00:00Z`) / 86_400_000);
+const addDays = (date: string, days: number) => new Date((dayNumber(date) + days) * 86_400_000).toISOString().slice(0, 10);
+
 const GROUPS: Array<{ key: GroupKey; title: string }> = [
   { key: 'overdue', title: 'Overdue' },
   { key: 'this_week', title: 'This week' },
   { key: 'next_30_days', title: 'Next 30 days' },
   { key: 'no_date', title: 'No date set' },
+  { key: 'later', title: 'Later tasks' },
 ];
 
 export function TodayScreen() {
-  const { data, setData, error, loading, reload } = useLoad(workspace.today);
+  const { data, setData, error, loading, reload } = useLoad(loadToday);
   const action = useAction();
   const undo = useUndo();
+  const wanted = useUrlParams().get('task');
   useRefreshOnReturn(reload);
 
   const complete = useCallback(async (item: TodayItem, id: string) => {
@@ -35,6 +61,14 @@ export function TodayScreen() {
       await reload();
     });
   }, [action, reload, setData, undo]);
+
+  const changed = async (task: Task, what: string, before: Partial<Task>) => {
+    await reload();
+    undo.show(`${what}: ${task.title}`, async () => {
+      await workspace.tasks.update(task.id, before);
+      await reload();
+    });
+  };
 
   if (!data) {
     if (error) return <ErrorNote message={error} onRetry={reload} />;
@@ -70,7 +104,7 @@ export function TodayScreen() {
             Deadlines, replies to funders, reports and payments show up here on their own. Add anything else you want to remember below.
           </Empty>
         ) : (
-          GROUPS.map(({ key, title }) => <Group key={key} title={title} items={data[key]} urgent={key === 'overdue'} busy={action.busy} onComplete={complete} />)
+          GROUPS.map(({ key, title }) => <Group key={key} title={title} items={data[key]} urgent={key === 'overdue'} busy={action.busy} wanted={wanted} onComplete={complete} onChanged={changed} />)
         )}
         {addTask}
       </section>
@@ -81,15 +115,24 @@ export function TodayScreen() {
   );
 }
 
-const dropItem = (view: TodayView, id: string): TodayView => ({
+const dropItem = (view: Loaded, id: string): Loaded => ({
   ...view,
   ...Object.fromEntries(GROUPS.map(({ key }) => [key, view[key].filter((item) => item.id !== id)])),
 });
 
 const FIRST = 12;
 
-function Group({ title, items, urgent, busy, onComplete }: { title: string; items: TodayItem[]; urgent: boolean; busy: string | null; onComplete: (item: TodayItem, id: string) => void }) {
-  const [all, setAll] = useState(false);
+function Group({ title, items, urgent, busy, wanted, onComplete, onChanged }: {
+  title: string;
+  items: TodayItem[];
+  urgent: boolean;
+  busy: string | null;
+  /** The task a link points at (/today?task=...). */
+  wanted: string;
+  onComplete: (item: TodayItem, id: string) => void;
+  onChanged: (task: Task, what: string, before: Partial<Task>) => Promise<void>;
+}) {
+  const [all, setAll] = useState(() => Boolean(wanted) && items.some((item) => taskId(item) === wanted));
   if (!items.length) return null;
   const shown = all ? items : items.slice(0, FIRST);
   return (
@@ -100,7 +143,7 @@ function Group({ title, items, urgent, busy, onComplete }: { title: string; item
       </h2>
       <ul className="rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] divide-y divide-[var(--card-border)]">
         {shown.map((item) => (
-          <TodayRow key={item.id} item={item} busy={busy === item.id} onComplete={taskId(item) ? () => onComplete(item, taskId(item)!) : undefined} />
+          <TodayRow key={item.id} item={item} busy={busy === item.id} highlight={Boolean(wanted) && taskId(item) === wanted} onChanged={onChanged} onComplete={taskId(item) ? () => onComplete(item, taskId(item)!) : undefined} />
         ))}
       </ul>
       {items.length > shown.length && (
