@@ -74,7 +74,7 @@ export function ImportAwards({ onImported, onClose }: { onImported: () => void; 
                     formatCents(row.awarded_cents),
                     STATUSES[row.status as keyof typeof STATUSES]?.label ?? words(row.status || 'unknown'),
                     <div key="result">
-                      {row.duplicate_of ? <Chip>Already here, skipped</Chip> : row.problems.length ? <Chip tone="bad">Fix this row</Chip> : <Chip tone="good">Ready</Chip>}
+                      {row.duplicate_of ? <><Chip>Already here, skipped</Chip><span className="block mt-1 text-xs text-[var(--muted)]">{row.duplicate_of}</span></> : row.problems.length ? <Chip tone="bad">Fix this row</Chip> : <Chip tone="good">Ready</Chip>}
                       {row.problems.map((line, index) => <span key={index} className="block mt-1 text-xs">{line}</span>)}
                     </div>,
                   ],

@@ -82,6 +82,23 @@ export function AwardFields({ values, onChange, saved, choices, quotes = {} }: {
   const money = (key: MoneyKey, label: string, help?: string) => (
     <MoneyInput key={`${key}:${saved?.[key]}`} label={label} hint={hint(key, help)} cents={values[key] ?? null} onCents={(cents) => onChange({ [key]: cents })} />
   );
+  const links = (
+    <div className="grid sm:grid-cols-2 gap-4">
+      <Select label="Project" value={values.project_id} options={withCurrent((choices?.projects ?? []).map((item) => ({ value: item.id, label: item.name })), values.project_id, 'Not linked')} onChange={(event) => onChange({ project_id: event.target.value })} />
+      <Select label="Who holds the grant" value={values.applicant_id} options={withCurrent((choices?.applicants ?? []).map((item) => ({ value: item.id, label: item.name })), values.applicant_id, 'Not recorded')} onChange={(event) => onChange({ applicant_id: event.target.value })} />
+    </div>
+  );
+  const notes = <TextArea label="Notes" rows={2} maxLength={20000} hint="Leave out names of students, donors and staff" value={values.notes} onChange={(event) => onChange({ notes: event.target.value })} />;
+  if (saved?.status === 'closed') {
+    return (
+      <>
+        <p className="text-sm text-[var(--muted)]">This award is closed, so its terms, money and reports are locked. Reopen it to change them.</p>
+        <div className="grid sm:grid-cols-2 gap-4">{text('owner_role', 'Owner', { hint: 'A role, like Business manager', max: 200 })}{text('renewal_on', 'Renewal date', { type: 'date', hint: 'When to ask again' })}</div>
+        {links}
+        {notes}
+      </>
+    );
+  }
   const statuses = saved ? [saved.status, ...NEXT_STATUSES[saved.status]] : (Object.keys(STATUSES) as AwardStatus[]).filter((status) => status !== 'terminated' && status !== 'closed');
   return (
     <>
@@ -106,11 +123,8 @@ export function AwardFields({ values, onChange, saved, choices, quotes = {} }: {
             {text('renewal_on', 'Renewal date', { type: 'date', hint: 'When to ask again' })}
             {text('owner_role', 'Owner', { hint: 'A role, like Business manager', max: 200 })}
           </div>
-          <div className="grid sm:grid-cols-2 gap-4">
-            <Select label="Project" value={values.project_id} options={withCurrent((choices?.projects ?? []).map((item) => ({ value: item.id, label: item.name })), values.project_id, 'Not linked')} onChange={(event) => onChange({ project_id: event.target.value })} />
-            <Select label="Who holds the grant" value={values.applicant_id} options={withCurrent((choices?.applicants ?? []).map((item) => ({ value: item.id, label: item.name })), values.applicant_id, 'Not recorded')} onChange={(event) => onChange({ applicant_id: event.target.value })} />
-          </div>
-          <TextArea label="Notes" rows={2} maxLength={20000} hint="Leave out names of students, donors and staff" value={values.notes} onChange={(event) => onChange({ notes: event.target.value })} />
+          {links}
+          {notes}
         </>
       ) : (
         <button type="button" className="text-sm underline underline-offset-2 rounded focus-visible:outline-2 focus-visible:outline-[var(--primary)]" aria-expanded={false} onClick={() => setMore(true)}>More: amount requested, match, project, owner, notes</button>

@@ -41,7 +41,7 @@ export function Conditions(props: PartProps) {
           {award.conditions.map((condition) => (
             <li key={condition.id} className="flex flex-wrap sm:flex-nowrap items-start gap-x-3 gap-y-2 py-2.5 border-t border-[var(--card-border)] first:border-t-0 first:pt-0 last:pb-0">
               <label className="flex items-start gap-2 min-w-0 flex-1 basis-full sm:basis-auto">
-                <input type="checkbox" className="mt-1 accent-[var(--primary)]" checked={condition.met} disabled={locked || save.busy !== null} onChange={(event) => toggle(condition, event.target.checked)} />
+                <input type="checkbox" className="mt-1 accent-[var(--primary)]" checked={save.busy === condition.id ? !condition.met : condition.met} disabled={locked || save.busy !== null} onChange={(event) => toggle(condition, event.target.checked)} />
                 <span className="min-w-0 break-words"><span className="sr-only">Met: </span>{condition.text}</span>
               </label>
               <Chip tone={condition.met ? 'good' : 'caution'}>{condition.met ? 'Met' : 'Not met yet'}</Chip>

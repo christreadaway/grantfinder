@@ -135,7 +135,8 @@ export function AwardDetail({ id, siblings, onListChanged }: { id: string; sibli
           <p className="mt-1 text-sm text-[var(--muted)] break-words">{award.funder}{locked && award.closed_on ? `. Closed ${formatDate(award.closed_on)}` : ''}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {locked ? <Button className="!py-2" onClick={() => setDialog('reopen')}>Reopen</Button> : <Button className="!py-2" onClick={() => setDialog('edit')}>Edit</Button>}
+          <Button className="!py-2" onClick={() => setDialog('edit')}>Edit</Button>
+          {locked && <Button className="!py-2" onClick={() => setDialog('reopen')}>Reopen</Button>}
           {canRenew && <Button className="!py-2" onClick={() => setDialog('renew')}>Start a renewal</Button>}
           {canClose && <Button className="!py-2" onClick={() => setDialog('close')}>Close</Button>}
           <Button className="!py-2" variant="danger" onClick={() => setDialog('delete')}>Delete</Button>

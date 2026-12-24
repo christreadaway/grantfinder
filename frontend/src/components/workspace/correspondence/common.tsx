@@ -351,6 +351,8 @@ export const claimsToConfirm = (claims: DraftClaim[]) => claims.filter((claim) =
 
 /** Every factual statement and promise in a draft, what backs it, and a confirm box where a person has to decide. */
 export function Claims({ claims, evidence = [], disabled, onConfirm }: { claims: DraftClaim[]; evidence?: DraftEvidence[]; disabled: boolean; onConfirm: (claim: DraftClaim, confirmed: boolean) => void }) {
+  // The box shows the click at once; the saved value takes over when the save ends.
+  const [clicked, setClicked] = useState<{ id: string; confirmed: boolean } | null>(null);
   if (claims.length === 0) return <p className="text-sm text-[var(--muted)]">No claims were listed for this draft. Read it closely before you approve it.</p>;
   const rank = (claim: DraftClaim) => (claim.kind === 'commitment' ? 0 : claim.supported ? 2 : 1);
   return (
@@ -374,7 +376,11 @@ export function Claims({ claims, evidence = [], disabled, onConfirm }: { claims:
             })}
             {decide && (
               <label className="mt-2 flex items-start gap-2">
-                <input type="checkbox" className="mt-1 accent-[var(--primary)]" checked={claim.confirmed} disabled={disabled} onChange={(event) => onConfirm(claim, event.target.checked)} />
+                <input type="checkbox" className="mt-1 accent-[var(--primary)]" checked={disabled && clicked?.id === claim.id ? clicked.confirmed : claim.confirmed} disabled={disabled}
+                  onChange={(event) => {
+                    setClicked({ id: claim.id, confirmed: event.target.checked });
+                    onConfirm(claim, event.target.checked);
+                  }} />
                 <span>{claim.kind === 'commitment' ? 'We agree to do this.' : 'I checked this and it is true.'}</span>
               </label>
             )}
