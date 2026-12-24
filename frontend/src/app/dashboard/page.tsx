@@ -11,6 +11,7 @@ import {
 import api, { blobErrorDetail, errorDetail, isSessionEnded, onJobProgress } from '@/lib/api';
 import { copyText, saveFile } from '@/lib/download';
 import { useStore } from '@/lib/store';
+import { GrantPageTools, sentences, StarterFreshnessLine, type StarterFreshness } from '@/components/DiscoveryExtras';
 import PasteMaterial from '../PasteMaterial';
 
 type SetupStep = 'api-key' | 'grants' | 'website' | 'questionnaire' | 'documents' | 'processing' | 'results';
@@ -801,6 +802,7 @@ export default function Dashboard() {
   const [discoveryStatus, setDiscoveryStatus] = useState<string | null>(null);
   /** The newer starter database's date (YYYY-MM-DD) when one is out and this user's grants are from an older one. */
   const [starterUpdate, setStarterUpdate] = useState<string | null>(null);
+  const [starterFreshness, setStarterFreshness] = useState<StarterFreshness | null>(null);
   /** What "Update my grants" did, shown on the results page (other discovery messages belong to the grant step). */
   const [resultsNotice, setResultsNotice] = useState<string | null>(null);
   const [discoveryBusy, setDiscoveryBusy] = useState<DiscoverySource | null>(null);
@@ -940,7 +942,7 @@ export default function Dashboard() {
         read<{ is_set?: boolean } | null>('whether your Claude key is saved', api.getApiKeyStatus(), null),
         optional<JobSummary[]>('steps still running from before', api.listJobs(), []),
         optional<unknown>('the saved questions', api.getSavedQuestionnaire(), null),
-        optional<{ starter?: { updated?: string; update_available?: boolean } } | null>(
+        optional<{ starter?: StarterFreshness & { updated?: string; update_available?: boolean } } | null>(
           'whether the starter database was updated',
           api.getDiscoverySources(),
           null,
@@ -948,6 +950,7 @@ export default function Dashboard() {
       ]);
       if (!active) return;
       setStarterUpdate(sources?.starter?.update_available && sources.starter.updated ? sources.starter.updated : null);
+      setStarterFreshness(sources?.starter ?? null);
       if (failures.some((failure) => isSessionEnded(failure.error))) {
         // /api/auth/api-key/status is an auth route, so lib/api leaves its 401 to the page.
         endSession();
@@ -1174,7 +1177,7 @@ export default function Dashboard() {
         result = await api.webDiscovery(discoveryFocus.trim() || undefined);
         summary = `AI web discovery: found ${countOf(result.found ?? result.added, 'grant')}, added ${result.added} new (${result.total_grants} total).`;
       }
-      const notes = Array.isArray(result.notes) ? result.notes.join(' ') : '';
+      const notes = sentences(result.notes);
       setDiscoveryStatus(notes ? `${summary} ${notes}` : summary);
       if (currentStep === 'results') setResultsNotice(notes ? `${summary} ${notes}` : summary);
       // Every place that shows the database's size (the Continue button, the Website step) shows the new total.
@@ -1694,6 +1697,7 @@ export default function Dashboard() {
                 Discover grants automatically, upload your own Excel file, or both.
                 Everything merges into one database with duplicates removed.
               </p>
+              <StarterFreshnessLine freshness={starterFreshness} />
               {starterUpdate && (
                 <div className="mb-6">
                   <StarterUpdateNotice updated={starterUpdate} busy={discoveryBusy !== null} onUpdate={() => runDiscovery('seed')} results={false} />
@@ -1752,6 +1756,15 @@ export default function Dashboard() {
                 placeholder="Optional focus for AI web discovery, e.g. teacher training in AI, playground equipment"
                 aria-label="Optional focus for AI web discovery"
                 className="input mb-6 text-sm"
+              />
+
+              <GrantPageTools
+                disabled={discoveryBusy !== null || Boolean(busy)}
+                hasGrants={discoveredTotal > 0}
+                onTotal={(total) => {
+                  setDiscoveredTotal(total);
+                  setGrantStats((prev) => ({ ...(prev || {}), total_grants: total }));
+                }}
               />
 
               {discoveryBusy && (

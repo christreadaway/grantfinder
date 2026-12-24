@@ -9,7 +9,7 @@
  * Answers come from tests/mock-claude/fixtures/*.json:
  *
  *   { "grant_spec_v1": "{...json text...}" }                       plain answer
- *   { "web_discovery_v1": { "turns": [ {...}, {...} ] } }          pause_turn, then answer
+ *   { "web_discovery_v2": { "turns": [ {...}, {...} ] } }          pause_turn, then answer
  *   { "x": { "text": "...", "stop_reason": "max_tokens" } }        custom stop reason
  *
  * Every answer is streamed (SSE) with a thinking block FIRST, like newer

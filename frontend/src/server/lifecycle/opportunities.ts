@@ -12,7 +12,7 @@ import { NOT_AI_SCORED, tierFor } from '../services/ai';
 import { cleanUrl, makeGrant } from '../services/discovery';
 import { bestEligibility, ELIGIBILITY_VERSION } from '../services/eligibility';
 import type { EligibilityDecision, EligibilityRuleId, Grant, GrantMatch, OpportunityLane } from '../types';
-import { clearDismissals, saveDismissal } from './dismissals';
+import { clearDismissals, loadDismissals, saveDismissal } from './dismissals';
 import { nameField, textField, type Body } from './fields';
 import { awardTypeOf, cycleOf, deadlineInfo, freshnessOf, programKey } from './grantFacts';
 import { PREPARING_STAGES, pursuitsByGrant } from './pursuits';
@@ -271,6 +271,7 @@ export async function undismiss(userId: string, grantId: string): Promise<void> 
   const { grants } = await opportunitySnapshot(userId);
   const grant = grants.find((item) => item.id === grantId);
   const key = grant ? programKey(grant.grant_name, grant.funder) : null;
+  if (!grants.some((item) => item.id === grantId) && !Object.hasOwn(await loadDismissals(userId), grantId)) throw new HttpError(404, 'Grant not found');
   await clearDismissals(userId, [grantId, ...grants.filter((item) => programKey(item.grant_name, item.funder) === key).map((item) => item.id)]);
   logger.info('opportunity_undismissed', { user_id: userId, grant_id: grantId });
 }

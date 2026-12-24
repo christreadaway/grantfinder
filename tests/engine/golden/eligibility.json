@@ -1,0 +1,2440 @@
+{
+  "about": [
+    "Hand-labeled on 2026-12-24 from the roadmap (section 5), the type contracts and the grant facts, before any rules engine was read.",
+    "snap_ grants are frozen copies of starter-database facts as of 2026-10-15; inv_ grants, all applicants and all projects are invented.",
+    "expect is the best answer; also lists other answers a careful person could defend. A known hard fail lists only fail.",
+    "rule: which rule decides it (any of the list). must_not_block: rules that may not come back unknown or fail. mentions/route: words the reasons or tasks/the route must contain.",
+    "Do not change a label to make the engine pass. If a label looks wrong, write down why and have a person decide."
+  ],
+  "labeled_on": "2026-12-24",
+  "grants": {
+    "snap_raskob": {
+      "grant_name": "Raskob Foundation for Catholic Activities Grants",
+      "funder": "Raskob Foundation for Catholic Activities",
+      "category": "mixed",
+      "deadline": "Annual: January 15",
+      "deadline_notes": "Domestic Spring cycle: submit January 1-15 (5 pm ET), decision end of May. Domestic Fall cycle: submit June 1-15, decision end of November. International cycle May 1-15. Online portal only, in English.",
+      "amount": "Varies (no published range)",
+      "description": "Family foundation serving the Catholic Church and organizations identified with it. Domestic grants support projects of U.S. Catholic organizations such as dioceses, schools, religious communities and Catholic charities, including education, social services, health and ministry programs and some construction.",
+      "url": "https://www.rfca.org/giving",
+      "status": "Check deadline",
+      "geo_qualified": "Yes",
+      "geography": "National",
+      "religious_eligibility": "eligible",
+      "eligibility_notes": "U.S. applicants must be 501(c)(3) public charities listed in the Official Catholic Directory and include a signed letter on letterhead from the bishop (or a provincial or religious congregational leader). Construction/renovation over $200,000 is eligible only after 50% of cost is in hand, a construction contract is signed and work is underway. Not funded: requests by or for individuals (tuition, scholarships), endowments, debt reduction, anything completed before the Board meets, lobbying.",
+      "applicants": [
+        "school",
+        "parish",
+        "diocese",
+        "nonprofit"
+      ],
+      "funds_for": [
+        "catholic_schools",
+        "education",
+        "programs",
+        "social_services",
+        "ministry",
+        "capital"
+      ],
+      "last_verified": "2026-10-15",
+      "confidence": "verified",
+      "sources": [
+        "https://www.rfca.org",
+        "https://www.rfca.org/giving",
+        "https://files.secure.website/wscfus/10691158/33526275/2025-grants-approved-1.pdf"
+      ]
+    },
+    "snap_bimo": {
+      "grant_name": "Black and Indian Mission Office Diocesan Grants",
+      "funder": "Black and Indian Mission Office",
+      "category": "mixed",
+      "deadline": "Check website",
+      "deadline_notes": "Applied for by the diocese, not the parish or school. 2026 window closed: applications for the January 1 - December 31, 2027 grant year are closed (the grants page does not publish the window dates); next window not posted yet. A parish or school would ask its diocesan office to include its program.",
+      "amount": "Varies",
+      "description": "Grants to dioceses with African American or Native American/Alaska Native communities for evangelization and ministry, including tuition assistance for African American and Native American students in Catholic schools, parish and school religious education, faith formation and rural parish subsidies.",
+      "url": "https://blackandindianmission.org/grants",
+      "status": "Check deadline",
+      "geo_qualified": "Yes",
+      "geography": "National (through the diocese)",
+      "religious_eligibility": "eligible",
+      "eligibility_notes": "Diocese is the applicant; open to all dioceses with African American and Native American/Alaska Native communities. Parishes and schools benefit through the diocesan request.",
+      "applicants": [
+        "diocese"
+      ],
+      "funds_for": [
+        "tuition_assistance",
+        "catechesis",
+        "faith_formation",
+        "evangelization",
+        "ministry"
+      ],
+      "last_verified": "2026-10-15",
+      "confidence": "verified",
+      "sources": [
+        "https://blackandindianmission.org/grants"
+      ]
+    },
+    "snap_pets": {
+      "grant_name": "Pets in the Classroom Teacher Grants",
+      "funder": "Pet Care Trust",
+      "category": "non_catholic",
+      "deadline": "2027-04-30",
+      "deadline_notes": "For the 2026-27 school year, April 30, 2027 is the last day to apply for any grant (store coupon, rebate or sustaining); receipts are due by May 31, 2027. Approval emails go out about 14 days after applying (slower August-October).",
+      "amount": "Initial grant: pet-store coupons or a rebate of up to $75 (small animal/betta) or $125 (fish/amphibian/reptile); then $50 sustaining grant each later school year",
+      "description": "Small grants that help PreK-12 teachers buy and care for a classroom pet (small mammals, birds, fish, reptiles, etc.) and its habitat, through store coupons (Petco, PetSmart, Pet Supplies Plus, Petland, Pet Supermarket) or reimbursement.",
+      "url": "https://petsintheclassroom.org/grant-terms/",
+      "status": "OPEN",
+      "geo_qualified": "Yes",
+      "geography": "National (U.S., Puerto Rico and Canada)",
+      "religious_eligibility": "eligible",
+      "eligibility_notes": "PreK-12 teachers in public AND private schools (also librarians, counselors, nurses and other school staff); grants go to the individual teacher with the principal's permission. Not for home daycares, homeschools or virtual schools. One initial grant per teacher per lifetime; no dogs, cats, insects or experiments.",
+      "applicants": [
+        "teacher"
+      ],
+      "funds_for": [
+        "classroom",
+        "stem"
+      ],
+      "last_verified": "2026-10-15",
+      "confidence": "verified",
+      "sources": [
+        "https://petsintheclassroom.org/grant-terms/",
+        "https://petsintheclassroom.org/do-you-qualify/",
+        "https://petsintheclassroom.org/about-our-grants/",
+        "https://petsintheclassroom.org/faqs/"
+      ]
+    },
+    "snap_strake": {
+      "grant_name": "Strake Foundation Grants",
+      "funder": "Strake Foundation",
+      "category": "mixed",
+      "deadline": "Rolling",
+      "deadline_notes": "The 2026 application form states there are no deadlines; the board generally meets three times a year, in February, July and November. Email the completed application and attachments as one PDF.",
+      "amount": "Varies",
+      "description": "Houston-based Catholic family foundation that supports Catholic causes guided by traditional Catholic values. Catholic institutions are its first donor-intent priority, so Catholic parishes and schools in Texas fit its guidelines.",
+      "url": "https://strakefoundation.org/grant-application/",
+      "status": "Rolling",
+      "geo_qualified": "Yes",
+      "geography": "National (no geographic limit stated); Texas priorities: Harris County for poverty and homelessness grants, and Houston for civic and cultural grants with secondary consideration for Austin, Dallas and the rest of Texas",
+      "religious_eligibility": "eligible",
+      "eligibility_notes": "501(c)(3) organizations only; no grants to individuals. Its education priority names private secondary and higher education, so a K-8 request is better framed under the Catholic-institution priority. Attach the IRS determination letter, most recent 990, board list and list of other contributors.",
+      "applicants": [
+        "school",
+        "parish",
+        "nonprofit"
+      ],
+      "funds_for": [
+        "catholic_schools",
+        "ministry",
+        "faith_formation",
+        "education",
+        "programs"
+      ],
+      "last_verified": "2026-10-15",
+      "confidence": "verified",
+      "sources": [
+        "https://strakefoundation.org/grant-application/",
+        "https://strakefoundation.org/",
+        "https://strakefoundation.org/wp-content/uploads/2026/06/New-Strake-Foundation-Application.pdf"
+      ]
+    },
+    "snap_scanlan": {
+      "grant_name": "Scanlan Foundation Grants",
+      "funder": "Scanlan Foundation",
+      "category": "mixed",
+      "deadline": "2026-12-15",
+      "deadline_notes": "Session 2027A: opens November 1, due December 15, 2026, decision by June 1. Session 2027B: opens May 1, due June 15, 2027, decision by December 1. Late applications are not accepted.",
+      "amount": "Applicants may request any amount; the board may approve all or part",
+      "description": "Houston-based foundation that furthers the Roman Catholic faith in Texas by funding Catholic religious, charitable and educational institutions across the state's fifteen dioceses, guided by a 25-year strategic plan built on a culture of vocations.",
+      "url": "https://scanlanfoundation.org/grants/",
+      "status": "Check deadline",
+      "geo_qualified": "Yes - TX Only",
+      "geography": "Texas only",
+      "religious_eligibility": "eligible",
+      "eligibility_notes": "Roman Catholic 501(c)(3) organizations in Texas; no individuals. One unsolicited application per organization per calendar year (dioceses may submit two). Apply by email with the funder's PDF forms; no matching grants. High schools outside the Archdiocese of Galveston-Houston receive Scanlan Scholars tuition aid through their diocese, not by applying.",
+      "applicants": [
+        "school",
+        "parish",
+        "diocese",
+        "nonprofit"
+      ],
+      "funds_for": [
+        "catholic_schools",
+        "education",
+        "evangelization",
+        "faith_formation",
+        "ministry"
+      ],
+      "last_verified": "2026-10-15",
+      "confidence": "verified",
+      "sources": [
+        "https://scanlanfoundation.org",
+        "https://scanlanfoundation.org/grants/",
+        "https://scanlanfoundation.org/scanlan-scholars/"
+      ]
+    },
+    "snap_g3": {
+      "grant_name": "Girls Giving Grants (g3) Youth Grant",
+      "funder": "Impact Austin",
+      "category": "non_catholic",
+      "deadline": "2026-10-23",
+      "deadline_notes": "2026-27 cycle opened September 28, 2026; applications due October 23, 2026 at 5:00 p.m. CT. Semifinalists in February 2027, finalists in March, weekend site visit and award in April 2027.",
+      "amount": "$9,000 (single unrestricted grant)",
+      "description": "Impact Austin's youth giving circle (girls in grades 8-12) awards one unrestricted grant each year to a nonprofit that benefits a specific youth population. A school or parish youth program that serves the wider community can apply.",
+      "url": "https://www.impactaustin.org/apply-for-g3-grants",
+      "status": "OPEN",
+      "geo_qualified": "Yes - TX Only",
+      "geography": "Bastrop, Hays, Travis and Williamson counties",
+      "religious_eligibility": "secular_purpose_only",
+      "eligibility_notes": "501(c)(3) public charity; proposal must benefit a specific youth population in the four counties and use the full grant. Will not consider sectarian or religious organizations where the grant principally benefits their own members or adherents or funds inherently religious activities; no sports teams or sports activities; past winners wait a year.",
+      "applicants": [
+        "school",
+        "parish",
+        "nonprofit"
+      ],
+      "funds_for": [
+        "youth",
+        "programs",
+        "operations"
+      ],
+      "last_verified": "2026-10-15",
+      "confidence": "verified",
+      "sources": [
+        "https://www.impactaustin.org/apply-for-g3-grants",
+        "https://www.impactaustin.org/_files/ugd/d22135_4595a26239fb4dbaab6d194da2a71d14.docx?dn=g3_Grant_Application_Guidelines_%26_Process_2026-27.docx",
+        "https://www.impactaustin.org/"
+      ]
+    },
+    "snap_dallas": {
+      "grant_name": "Community Grants (Spring and Fall cycles)",
+      "funder": "The Catholic Foundation (Dallas)",
+      "category": "mixed",
+      "deadline": "2026-11-13",
+      "deadline_notes": "Letter of Intent for the Spring 2027 cycle is due Friday, November 13, 2026 (LOI window opened September 1). Approved LOIs are invited to a full application, followed by a trustee site visit; the process takes about two months. A fall cycle also runs each year; its LOI date is posted later.",
+      "amount": "Up to $100,000",
+      "description": "Twice-yearly grants from the foundation's Philanthropy Fund and donor endowments to Catholic churches, Catholic schools and Catholic-serving nonprofits in the Diocese of Dallas. Past awards funded security systems, roofs, HVAC, technology, parish hall renovations and tuition assistance.",
+      "url": "https://www.catholicfoundation.com/grants/grants-process/",
+      "status": "OPEN",
+      "geo_qualified": "Yes - TX Only",
+      "geography": "Diocese of Dallas only (Dallas-area Catholic schools, churches and Catholic-serving nonprofits)",
+      "religious_eligibility": "eligible",
+      "eligibility_notes": "Catholic organizations in the Diocese of Dallas; churches and schools apply separately. One project per request, used within one year. No operating expenses (salaries, marketing, maintenance), endowments, events, debt or reimbursement of completed projects. Grantees wait two years before reapplying.",
+      "applicants": [
+        "school",
+        "parish",
+        "nonprofit"
+      ],
+      "funds_for": [
+        "capital",
+        "facilities",
+        "security",
+        "technology",
+        "tuition_assistance",
+        "catholic_schools",
+        "programs"
+      ],
+      "last_verified": "2026-10-15",
+      "confidence": "verified",
+      "sources": [
+        "https://www.catholicfoundation.com/grants/grants-process/",
+        "https://www.catholicfoundation.com/wp-content/uploads/2025/09/Grant-Guidelines-9-4-2025.pdf",
+        "https://www.catholicfoundation.com/the-catholic-foundation-awards-1-55-million-during-2026-spring-grant-ceremony/"
+      ]
+    },
+    "snap_extension": {
+      "grant_name": "Catholic Extension Parish Support Grants",
+      "funder": "Catholic Extension",
+      "category": "mixed",
+      "deadline": "Annual: November 1",
+      "deadline_notes": "Funding requests are due May 1 for dioceses on a January-December financial year and November 1 for dioceses on a July-June fiscal year; the diocese submits through Catholic Extension's online grant portal and funds are disbursed quarterly.",
+      "amount": "Varies (no published range)",
+      "description": "Funding for under-resourced 'Extension dioceses' in the U.S.: church and facility construction and renovation, leadership formation, young-adult and youth ministry, pastoral and social ministry, and capacity building that includes support for Catholic schools. Parishes and schools reach it only through their diocese.",
+      "url": "https://www.catholicextension.org/funding-information/how-to-request-funding/",
+      "status": "Check deadline",
+      "geo_qualified": "Check eligibility",
+      "geography": "87 pre-approved Extension (mission) dioceses only; in Texas: Amarillo, Beaumont, Brownsville, El Paso, Laredo, Lubbock, San Angelo and Tyler (limited to the dioceses listed; the other seven Texas dioceses are not Extension dioceses)",
+      "religious_eligibility": "eligible",
+      "eligibility_notes": "Only requests submitted by pre-designated Extension dioceses are considered; no applications from other organizations or individuals. Requests go through the diocese's designated primary contact and must fit the diocese's strategic plan and that year's funding priorities.",
+      "applicants": [
+        "diocese"
+      ],
+      "funds_for": [
+        "facilities",
+        "capital",
+        "ministry",
+        "faith_formation",
+        "catholic_schools",
+        "youth"
+      ],
+      "last_verified": "2026-10-15",
+      "confidence": "verified",
+      "sources": [
+        "https://www.catholicextension.org/funding-information/",
+        "https://www.catholicextension.org/funding-information/how-to-request-funding/",
+        "https://www.catholicextension.org/funding-information/funding-guidelines/",
+        "https://www.catholicextension.org/funding-information/approved-mission-dioceses/",
+        "https://www.catholicextension.org/our-mission/where-we-help/"
+      ]
+    },
+    "snap_lola": {
+      "grant_name": "Lola Wright Foundation Grants",
+      "funder": "The Lola Wright Foundation",
+      "category": "non_catholic",
+      "deadline": "Annual: February 28",
+      "deadline_notes": "Two deadlines a year: February 28 (May board meeting) and August 31 (November board meeting); applications must be received, not just postmarked, by the deadline (prior working day if it falls on a weekend or holiday). Decisions in three to four months.",
+      "amount": "Varies",
+      "description": "Austin-area private foundation (Bank of America, agent) supporting community-based organizations within about 50 miles of Austin. Funding emphases include early childhood and youth development, so a defined school or parish youth project or equipment request fits.",
+      "url": "https://www.lolawrightfoundation.org/",
+      "status": "Check deadline",
+      "geo_qualified": "Yes - TX Only",
+      "geography": "Seven Central Texas counties: Bastrop, Blanco, Burnet, Caldwell, Hays, Travis and Williamson",
+      "religious_eligibility": "unclear",
+      "eligibility_notes": "Must be a qualified public charity under 501(c)(3); generally does not fund day-to-day operating costs; one grant per 12 months; final report required. The guidelines do not mention religious organizations.",
+      "applicants": [
+        "school",
+        "parish",
+        "nonprofit"
+      ],
+      "funds_for": [
+        "youth",
+        "education",
+        "programs",
+        "community"
+      ],
+      "last_verified": "2026-10-15",
+      "confidence": "verified",
+      "sources": [
+        "https://www.lolawrightfoundation.org/"
+      ]
+    },
+    "snap_carmody": {
+      "grant_name": "Katherine C. Carmody Charitable Trust Grants",
+      "funder": "Katherine C. Carmody Charitable Trust (Bank of America, trustee)",
+      "category": "non_catholic",
+      "deadline": "Annual: August 1",
+      "deadline_notes": "One application deadline per year, August 1. Grantees must skip two years before reapplying.",
+      "amount": "Varies",
+      "description": "Texas trust that limits grants to 501(c)(3) organizations in Texas operated exclusively for religious, charitable or educational purposes. Preference goes to Navarro County and the Dallas area, but any Texas organization may apply.",
+      "url": "https://www.bankofamerica.com/philanthropic/foundation/?fnId=151",
+      "status": "Check deadline",
+      "geo_qualified": "Yes - TX Only",
+      "geography": "Texas (preference for Navarro County and the Dallas area)",
+      "religious_eligibility": "eligible",
+      "eligibility_notes": "501(c)(3) organizations within Texas operated exclusively for religious, charitable or educational purposes; two-year wait after a grant.",
+      "applicants": [
+        "school",
+        "parish",
+        "nonprofit"
+      ],
+      "funds_for": [
+        "programs",
+        "education",
+        "ministry"
+      ],
+      "last_verified": "2026-10-15",
+      "confidence": "verified",
+      "sources": [
+        "https://www.bankofamerica.com/philanthropic/foundation/?fnId=151"
+      ]
+    },
+    "snap_nsgp": {
+      "grant_name": "FEMA Nonprofit Security Grant Program (NSGP)",
+      "funder": "FEMA / Texas Office of the Governor, Public Safety Office (state administrative agency)",
+      "category": "non_catholic",
+      "deadline": "Check website",
+      "deadline_notes": "Texas nonprofits apply through the Governor's Public Safety Office eGrants system, not FEMA. The FY2026 Texas window opened January 12, 2026 and closed March 12, 2026 (5:00 PM CST); the FY2027 Texas announcement is not yet posted (the last cycle opened in January). The Investment Justification, vulnerability assessment and mission statement are uploaded within ten days of the federal NOFO release.",
+      "amount": "Up to $200,000 (Texas FY2026 announcement; no minimum, no match)",
+      "description": "Federal funding, passed through the state, for physical security enhancements at nonprofits at high risk of terrorist or other extremist attack, including houses of worship and religious schools. FEMA announced FY2026 awards on September 28, 2026 ($300 million nationally).",
+      "url": "https://egrants.gov.texas.gov/fundingopp/page/nonprofit-security-grant-program-nsgp-federal-fiscal-year-2026",
+      "status": "Check deadline",
+      "geo_qualified": "Yes",
+      "geography": "National (Texas applicants apply through the Texas Public Safety Office)",
+      "religious_eligibility": "eligible",
+      "eligibility_notes": "501(c)(3) nonprofits determined by DHS to be at high risk of a terrorist attack; the Texas PSO validates applicants by organization type, including religious and educational. Requires a governing-body resolution, Investment Justification, vulnerability/risk assessment, mission statement, SAM.gov registration with UEI and a Texas payee ID. FY2026 projects run September 1, 2026 - February 28, 2029.",
+      "applicants": [
+        "school",
+        "parish",
+        "nonprofit"
+      ],
+      "funds_for": [
+        "security",
+        "facilities"
+      ],
+      "last_verified": "2026-10-15",
+      "confidence": "verified",
+      "sources": [
+        "https://www.fema.gov/grants/preparedness/nonprofit-security",
+        "https://www.fema.gov/grants/preparedness/nonprofit-security/apply",
+        "https://egrants.gov.texas.gov/fundingopp/page/nonprofit-security-grant-program-nsgp-federal-fiscal-year-2026"
+      ]
+    },
+    "snap_instrument": {
+      "grant_name": "Instrument Matching Grant",
+      "funder": "Classics for Kids Foundation",
+      "category": "non_catholic",
+      "deadline": "2026-12-31",
+      "deadline_notes": "Applications are reviewed quarterly, with deadlines March 31, June 30, September 30 and December 31. Grantees have one year from the application date to raise their matching funds.",
+      "amount": "Varies; covers up to 50% of the cost of quality stringed instruments (violins, violas, cellos, basses; also ukuleles and guitars)",
+      "description": "Matching grants that help K-12 string and orchestra programs buy quality instruments through the foundation's authorized instrument provider, encouraging local fundraising for music education.",
+      "url": "https://classicsforkids.org/apply-for-a-grant/",
+      "status": "OPEN",
+      "geo_qualified": "Yes",
+      "geography": "National",
+      "religious_eligibility": "unclear",
+      "eligibility_notes": "Applicant (or partner) must have nonprofit status (IRS determination letter) and serve children in grades K-12; grants are not made to individuals. Must show need and a plan to raise matching funds; two letters of support required. No public-only or religious exclusion is stated in the application.",
+      "applicants": [
+        "school",
+        "nonprofit"
+      ],
+      "funds_for": [
+        "arts"
+      ],
+      "last_verified": "2026-10-15",
+      "confidence": "verified",
+      "sources": [
+        "https://classicsforkids.org/apply-for-a-grant/",
+        "https://classicsforkids.org/apply/",
+        "https://classicsforkids.org/wp-content/uploads/2026/01/CFKF-GrantApplication-01-13-2026.pdf"
+      ]
+    },
+    "snap_rural": {
+      "grant_name": "Rural Parish Endowment Grants",
+      "funder": "Diocese of Austin (Rural Parish Endowment, Catholic Foundation - Diocese of Austin)",
+      "category": "church_parish",
+      "deadline": "Check website",
+      "deadline_notes": "Distributed by the diocese from a $1 million endowment created by the Encountering Christ campaign; no public application window or form was found. Ask the diocesan Stewardship and Development Office.",
+      "amount": "Varies",
+      "description": "Grants for operational and emergency support to the roughly 50 rural parishes and missions of the Diocese of Austin.",
+      "url": "https://austindiocese.news/historic-encountering-christ-campaign-concludes",
+      "status": "Check deadline",
+      "geo_qualified": "Yes - TX Only",
+      "geography": "Rural parishes and missions of the Diocese of Austin only",
+      "religious_eligibility": "eligible",
+      "eligibility_notes": "Rural parishes and missions only; urban parishes and schools are not eligible. Application process, amounts and timing are unconfirmed.",
+      "applicants": [
+        "parish"
+      ],
+      "funds_for": [
+        "operations",
+        "emergency_relief",
+        "facilities"
+      ],
+      "last_verified": "2026-10-15",
+      "confidence": "partial",
+      "sources": [
+        "https://austindiocese.news/historic-encountering-christ-campaign-concludes"
+      ]
+    },
+    "snap_svdp": {
+      "grant_name": "Friends of the Poor Grant Program",
+      "funder": "Society of St. Vincent de Paul USA (National Council)",
+      "category": "church_parish",
+      "deadline": "Check website",
+      "deadline_notes": "Three rounds a year; each region (Texas is in the South Central region) gets one submission window per fiscal year, posted on the program page. Early or late applications are not considered. Decisions come about six weeks after the deadline. An informational webinar is set for October 23, 2026.",
+      "amount": "Up to $5,000",
+      "description": "Grants to local St. Vincent de Paul Conferences (usually based in a parish) for six months of direct aid to neighbors in urgent need, focused on keeping families housed. For 2026-27 the National Council raised its combined Friends of the Poor and Systemic Change commitment to $900,000.",
+      "url": "https://members.ssvpusa.org/fundraising-development/fop-grants/",
+      "status": "Check deadline",
+      "geo_qualified": "Yes",
+      "geography": "National (apply in your region's window)",
+      "religious_eligibility": "eligible",
+      "eligibility_notes": "Only Society of St. Vincent de Paul Conferences may apply: officially recognized, prior-year annual report filed, solidarity contribution paid, and in good standing as a 501(c)(3). The parish's SVdP Conference applies, not the parish itself; a parish without an SVdP Conference cannot apply. Grantees wait two fiscal years before reapplying. No building projects or staff costs.",
+      "applicants": [
+        "nonprofit"
+      ],
+      "funds_for": [
+        "human_services",
+        "social_services",
+        "emergency_relief",
+        "hunger_relief"
+      ],
+      "last_verified": "2026-10-15",
+      "confidence": "verified",
+      "sources": [
+        "https://members.ssvpusa.org/fundraising-development/fop-grants/",
+        "https://members.ssvpusa.org/fundraising-development/fop-grants",
+        "https://ssvpusa.org/systemicchange/systemic-change-grantmaking/",
+        "https://members.ssvpusa.org/download/1634/html-links/41793/tips-for-applicants-fop-2025-26.pdf",
+        "https://members.ssvpusa.org/download/1634/html-links/41812/fop-form-fillable-application-10-30-25.pdf"
+      ]
+    },
+    "snap_heb": {
+      "grant_name": "H-E-B Excellence in Education Awards - Early Childhood Facility Award",
+      "funder": "H-E-B",
+      "category": "non_catholic",
+      "deadline": "2026-11-01",
+      "deadline_notes": "2027 awards: nominations closed September 30, 2026; a nomination is not required, and applications are due November 1, 2026. Finalists get campus visits and winners are announced at a ceremony in Austin in spring 2027.",
+      "amount": "$50,000 (one early childhood facility award)",
+      "description": "Statewide award program honoring Texas educators, with one category for an early childhood education facility. A Catholic school pre-K or early childhood center may compete in this category.",
+      "url": "https://www.kristv.com/news/local-news/h-e-b-excellence-in-education-awards-1-million-available-for-texas-educators-in-2027",
+      "status": "OPEN",
+      "geo_qualified": "Yes - TX Only",
+      "geography": "Texas (statewide; no need to be near an H-E-B store)",
+      "religious_eligibility": "unclear",
+      "eligibility_notes": "Teacher, counselor and principal categories are limited to state-certified public school educators, so only the early childhood facility category is realistic. The 2027 announcement says Texas early childhood education centers and schools are eligible; H-E-B's earlier official early childhood application (2018) said public or private schools in Texas serving children under five. H-E-B's own site blocks automated reading, so confirm current rules at heblovesteachers.com.",
+      "applicants": [
+        "school"
+      ],
+      "funds_for": [
+        "education",
+        "classroom",
+        "programs"
+      ],
+      "last_verified": "2026-10-15",
+      "confidence": "partial",
+      "sources": [
+        "https://www.kristv.com/news/local-news/h-e-b-excellence-in-education-awards-1-million-available-for-texas-educators-in-2027",
+        "https://images.heb.com/is/content/HEBGrocery/Monthly%20Content%20Images/Old%20Article%20Content/Education/EIE/2018-early-childhood-application.pdf"
+      ]
+    },
+    "inv_public_only": {
+      "grant_name": "Reading Rocket Tutoring Grant",
+      "funder": "Example Learning Fund",
+      "category": "non_catholic",
+      "deadline": "2027-02-26",
+      "deadline_notes": null,
+      "amount": "$5,000 - $20,000",
+      "description": "Invented for this test set.",
+      "url": "https://funder.example/grants",
+      "status": "OPEN",
+      "geo_qualified": "Yes - TX Only",
+      "geography": "Texas",
+      "religious_eligibility": "unclear",
+      "eligibility_notes": "Open only to Texas public school districts and open-enrollment charter schools. Private schools may not apply.",
+      "applicants": [
+        "school"
+      ],
+      "funds_for": [
+        "stem",
+        "tutoring"
+      ],
+      "last_verified": "2026-12-15",
+      "confidence": "verified",
+      "sources": [
+        "https://funder.example/grants"
+      ]
+    },
+    "inv_public_and_private": {
+      "grant_name": "Bright Labs Classroom Grant",
+      "funder": "Example Learning Fund",
+      "category": "non_catholic",
+      "deadline": "2027-02-26",
+      "deadline_notes": null,
+      "amount": "$5,000 - $20,000",
+      "description": "Invented for this test set.",
+      "url": "https://funder.example/grants",
+      "status": "OPEN",
+      "geo_qualified": "Yes",
+      "geography": "National",
+      "religious_eligibility": "eligible",
+      "eligibility_notes": "Public and private schools, including parochial schools, with 501(c)(3) or governmental status.",
+      "applicants": [
+        "school"
+      ],
+      "funds_for": [
+        "stem",
+        "tutoring"
+      ],
+      "last_verified": "2026-12-15",
+      "confidence": "verified",
+      "sources": [
+        "https://funder.example/grants"
+      ]
+    },
+    "inv_excluded": {
+      "grant_name": "Civic Futures Grant",
+      "funder": "Example Learning Fund",
+      "category": "non_catholic",
+      "deadline": "2027-02-26",
+      "deadline_notes": null,
+      "amount": "$5,000 - $20,000",
+      "description": "Invented for this test set.",
+      "url": "https://funder.example/grants",
+      "status": "OPEN",
+      "geo_qualified": "Yes - TX Only",
+      "geography": "Texas",
+      "religious_eligibility": "excluded",
+      "eligibility_notes": "The fund does not make grants to religious organizations or schools they sponsor.",
+      "applicants": [
+        "school",
+        "parish",
+        "nonprofit"
+      ],
+      "funds_for": [
+        "stem",
+        "tutoring"
+      ],
+      "last_verified": "2026-12-15",
+      "confidence": "verified",
+      "sources": [
+        "https://funder.example/grants"
+      ]
+    },
+    "inv_closed": {
+      "grant_name": "Sunset Program Grant",
+      "funder": "Example Learning Fund",
+      "category": "non_catholic",
+      "deadline": "2027-02-26",
+      "deadline_notes": "The program ended; no further rounds are planned.",
+      "amount": "$5,000 - $20,000",
+      "description": "Invented for this test set.",
+      "url": "https://funder.example/grants",
+      "status": "CLOSED",
+      "geo_qualified": "Yes - TX Only",
+      "geography": "Texas",
+      "religious_eligibility": "eligible",
+      "eligibility_notes": "501(c)(3) organizations in Texas, including religious schools and parishes.",
+      "applicants": [
+        "school",
+        "parish",
+        "nonprofit"
+      ],
+      "funds_for": [
+        "stem",
+        "tutoring"
+      ],
+      "last_verified": "2026-12-15",
+      "confidence": "verified",
+      "sources": [
+        "https://funder.example/grants"
+      ]
+    },
+    "inv_passed": {
+      "grant_name": "Autumn Skills Grant",
+      "funder": "Example Learning Fund",
+      "category": "non_catholic",
+      "deadline": "2026-12-01",
+      "deadline_notes": "One round only.",
+      "amount": "$5,000 - $20,000",
+      "description": "Invented for this test set.",
+      "url": "https://funder.example/grants",
+      "status": "OPEN",
+      "geo_qualified": "Yes - TX Only",
+      "geography": "Texas",
+      "religious_eligibility": "eligible",
+      "eligibility_notes": "501(c)(3) organizations in Texas, including religious schools and parishes.",
+      "applicants": [
+        "school",
+        "parish",
+        "nonprofit"
+      ],
+      "funds_for": [
+        "stem",
+        "tutoring"
+      ],
+      "last_verified": "2026-12-15",
+      "confidence": "verified",
+      "sources": [
+        "https://funder.example/grants"
+      ]
+    },
+    "inv_due_today": {
+      "grant_name": "Last Day Grant",
+      "funder": "Example Learning Fund",
+      "category": "non_catholic",
+      "deadline": "2026-12-24",
+      "deadline_notes": null,
+      "amount": "$5,000 - $20,000",
+      "description": "Invented for this test set.",
+      "url": "https://funder.example/grants",
+      "status": "OPEN",
+      "geo_qualified": "Yes - TX Only",
+      "geography": "Texas",
+      "religious_eligibility": "eligible",
+      "eligibility_notes": "501(c)(3) organizations in Texas, including religious schools and parishes.",
+      "applicants": [
+        "school",
+        "parish",
+        "nonprofit"
+      ],
+      "funds_for": [
+        "stem",
+        "tutoring"
+      ],
+      "last_verified": "2026-12-15",
+      "confidence": "verified",
+      "sources": [
+        "https://funder.example/grants"
+      ]
+    },
+    "inv_rolling": {
+      "grant_name": "Open Door Grant",
+      "funder": "Example Learning Fund",
+      "category": "non_catholic",
+      "deadline": "Rolling",
+      "deadline_notes": null,
+      "amount": "$5,000 - $20,000",
+      "description": "Invented for this test set.",
+      "url": "https://funder.example/grants",
+      "status": "Rolling",
+      "geo_qualified": "Yes - TX Only",
+      "geography": "Texas",
+      "religious_eligibility": "eligible",
+      "eligibility_notes": "501(c)(3) organizations in Texas, including religious schools and parishes.",
+      "applicants": [
+        "school",
+        "parish",
+        "nonprofit"
+      ],
+      "funds_for": [
+        "stem",
+        "tutoring"
+      ],
+      "last_verified": "2026-12-15",
+      "confidence": "verified",
+      "sources": [
+        "https://funder.example/grants"
+      ]
+    },
+    "inv_yearly": {
+      "grant_name": "Spring Hopes Grant",
+      "funder": "Example Learning Fund",
+      "category": "non_catholic",
+      "deadline": "Annual: June 1",
+      "deadline_notes": "Due June 1 in past years. The application opens each April; 2027 dates are not posted.",
+      "amount": "$5,000 - $20,000",
+      "description": "Invented for this test set.",
+      "url": "https://funder.example/grants",
+      "status": "Check deadline",
+      "geo_qualified": "Yes - TX Only",
+      "geography": "Texas",
+      "religious_eligibility": "eligible",
+      "eligibility_notes": "501(c)(3) organizations in Texas, including religious schools and parishes.",
+      "applicants": [
+        "school",
+        "parish",
+        "nonprofit"
+      ],
+      "funds_for": [
+        "stem",
+        "tutoring"
+      ],
+      "last_verified": "2026-12-15",
+      "confidence": "verified",
+      "sources": [
+        "https://funder.example/grants"
+      ]
+    },
+    "inv_no_date": {
+      "grant_name": "Quiet Season Grant",
+      "funder": "Example Learning Fund",
+      "category": "non_catholic",
+      "deadline": "Check website",
+      "deadline_notes": "The next round has not been announced.",
+      "amount": "$5,000 - $20,000",
+      "description": "Invented for this test set.",
+      "url": "https://funder.example/grants",
+      "status": "Check deadline",
+      "geo_qualified": "Yes - TX Only",
+      "geography": "Texas",
+      "religious_eligibility": "eligible",
+      "eligibility_notes": "501(c)(3) organizations in Texas, including religious schools and parishes.",
+      "applicants": [
+        "school",
+        "parish",
+        "nonprofit"
+      ],
+      "funds_for": [
+        "stem",
+        "tutoring"
+      ],
+      "last_verified": "2026-12-15",
+      "confidence": "verified",
+      "sources": [
+        "https://funder.example/grants"
+      ]
+    },
+    "inv_travis_only": {
+      "grant_name": "Travis Neighbors Grant",
+      "funder": "Example Learning Fund",
+      "category": "non_catholic",
+      "deadline": "2027-02-26",
+      "deadline_notes": null,
+      "amount": "$5,000 - $20,000",
+      "description": "Invented for this test set.",
+      "url": "https://funder.example/grants",
+      "status": "OPEN",
+      "geo_qualified": "Yes - TX Only",
+      "geography": "Travis County only",
+      "religious_eligibility": "eligible",
+      "eligibility_notes": "501(c)(3) organizations located in Travis County. Religious schools and parishes may apply.",
+      "applicants": [
+        "school",
+        "parish",
+        "nonprofit"
+      ],
+      "funds_for": [
+        "stem",
+        "tutoring"
+      ],
+      "last_verified": "2026-12-15",
+      "confidence": "verified",
+      "sources": [
+        "https://funder.example/grants"
+      ]
+    },
+    "inv_harris_pref": {
+      "grant_name": "Bayou Heritage Grant",
+      "funder": "Example Learning Fund",
+      "category": "non_catholic",
+      "deadline": "2027-02-26",
+      "deadline_notes": null,
+      "amount": "$5,000 - $20,000",
+      "description": "Invented for this test set.",
+      "url": "https://funder.example/grants",
+      "status": "OPEN",
+      "geo_qualified": "Yes - TX Only",
+      "geography": "Texas, with preference for Harris County",
+      "religious_eligibility": "eligible",
+      "eligibility_notes": "501(c)(3) organizations in Texas, including religious schools and parishes.",
+      "applicants": [
+        "school",
+        "parish",
+        "nonprofit"
+      ],
+      "funds_for": [
+        "stem",
+        "tutoring"
+      ],
+      "last_verified": "2026-12-15",
+      "confidence": "verified",
+      "sources": [
+        "https://funder.example/grants"
+      ]
+    },
+    "inv_other_diocese": {
+      "grant_name": "Alamo Catholic Schools Grant",
+      "funder": "Example Learning Fund",
+      "category": "catholic_school",
+      "deadline": "2027-02-26",
+      "deadline_notes": null,
+      "amount": "$5,000 - $20,000",
+      "description": "Invented for this test set.",
+      "url": "https://funder.example/grants",
+      "status": "OPEN",
+      "geo_qualified": "Yes - TX Only",
+      "geography": "Archdiocese of San Antonio only",
+      "religious_eligibility": "eligible",
+      "eligibility_notes": "Catholic schools of the Archdiocese of San Antonio.",
+      "applicants": [
+        "school"
+      ],
+      "funds_for": [
+        "stem",
+        "tutoring"
+      ],
+      "last_verified": "2026-12-15",
+      "confidence": "verified",
+      "sources": [
+        "https://funder.example/grants"
+      ]
+    },
+    "inv_two_states": {
+      "grant_name": "Gulf Neighbors Grant",
+      "funder": "Example Learning Fund",
+      "category": "non_catholic",
+      "deadline": "2027-02-26",
+      "deadline_notes": null,
+      "amount": "$5,000 - $20,000",
+      "description": "Invented for this test set.",
+      "url": "https://funder.example/grants",
+      "status": "OPEN",
+      "geo_qualified": "Yes",
+      "geography": "Texas and Louisiana",
+      "religious_eligibility": "eligible",
+      "eligibility_notes": "501(c)(3) organizations, including religious schools.",
+      "applicants": [
+        "school",
+        "parish",
+        "nonprofit"
+      ],
+      "funds_for": [
+        "stem",
+        "tutoring"
+      ],
+      "last_verified": "2026-12-15",
+      "confidence": "verified",
+      "sources": [
+        "https://funder.example/grants"
+      ]
+    },
+    "inv_no_tax_need": {
+      "grant_name": "Little Library Book Boxes",
+      "funder": "Example Learning Fund",
+      "category": "non_catholic",
+      "deadline": "2027-02-26",
+      "deadline_notes": null,
+      "amount": "Books worth up to $500",
+      "description": "Invented for this test set.",
+      "url": "https://funder.example/grants",
+      "status": "OPEN",
+      "geo_qualified": "Yes",
+      "geography": "National",
+      "religious_eligibility": "eligible",
+      "eligibility_notes": "Any public, private or religious school. 501(c)(3) status is not required.",
+      "applicants": [
+        "school"
+      ],
+      "funds_for": [
+        "stem",
+        "tutoring"
+      ],
+      "last_verified": "2026-12-15",
+      "confidence": "verified",
+      "sources": [
+        "https://funder.example/grants"
+      ]
+    },
+    "inv_invitation": {
+      "grant_name": "Legacy Circle Grant",
+      "funder": "Example Learning Fund",
+      "category": "non_catholic",
+      "deadline": "Rolling",
+      "deadline_notes": "By invitation only. The foundation does not accept unsolicited proposals.",
+      "amount": "$5,000 - $20,000",
+      "description": "Invented for this test set.",
+      "url": "https://funder.example/grants",
+      "status": "Rolling",
+      "geo_qualified": "Yes - TX Only",
+      "geography": "Texas",
+      "religious_eligibility": "eligible",
+      "eligibility_notes": "501(c)(3) organizations in Texas, including religious schools and parishes.",
+      "applicants": [
+        "school",
+        "parish",
+        "nonprofit"
+      ],
+      "funds_for": [
+        "stem",
+        "tutoring"
+      ],
+      "last_verified": "2026-12-15",
+      "confidence": "verified",
+      "sources": [
+        "https://funder.example/grants"
+      ]
+    },
+    "inv_secular_only": {
+      "grant_name": "Community Skills Grant",
+      "funder": "Example Learning Fund",
+      "category": "non_catholic",
+      "deadline": "2027-02-26",
+      "deadline_notes": null,
+      "amount": "$5,000 - $20,000",
+      "description": "Invented for this test set.",
+      "url": "https://funder.example/grants",
+      "status": "OPEN",
+      "geo_qualified": "Yes - TX Only",
+      "geography": "Texas",
+      "religious_eligibility": "secular_purpose_only",
+      "eligibility_notes": "501(c)(3) organizations. Religious organizations may apply, but funds may not pay for worship, religious instruction or proselytizing.",
+      "applicants": [
+        "school",
+        "parish",
+        "nonprofit"
+      ],
+      "funds_for": [
+        "tutoring",
+        "facilities",
+        "outreach"
+      ],
+      "last_verified": "2026-12-15",
+      "confidence": "verified",
+      "sources": [
+        "https://funder.example/grants"
+      ]
+    },
+    "inv_stale": {
+      "grant_name": "Long Unchecked Grant",
+      "funder": "Example Learning Fund",
+      "category": "non_catholic",
+      "deadline": "2027-02-26",
+      "deadline_notes": null,
+      "amount": "$5,000 - $20,000",
+      "description": "Invented for this test set.",
+      "url": "https://funder.example/grants",
+      "status": "OPEN",
+      "geo_qualified": "Yes - TX Only",
+      "geography": "Texas",
+      "religious_eligibility": "eligible",
+      "eligibility_notes": "501(c)(3) organizations in Texas, including religious schools and parishes.",
+      "applicants": [
+        "school",
+        "parish",
+        "nonprofit"
+      ],
+      "funds_for": [
+        "stem",
+        "tutoring"
+      ],
+      "last_verified": "2025-06-01",
+      "confidence": "verified",
+      "sources": [
+        "https://funder.example/grants"
+      ]
+    },
+    "inv_web_lead": {
+      "grant_name": "Tip From The Web Grant",
+      "funder": "Example Learning Fund",
+      "category": "non_catholic",
+      "deadline": "2027-02-26",
+      "deadline_notes": null,
+      "amount": "$5,000 - $20,000",
+      "description": "Invented for this test set.",
+      "url": "",
+      "status": "OPEN",
+      "geo_qualified": "Yes - TX Only",
+      "geography": "Texas",
+      "religious_eligibility": "eligible",
+      "eligibility_notes": "501(c)(3) organizations in Texas, including religious schools and parishes.",
+      "applicants": [
+        "school",
+        "parish",
+        "nonprofit"
+      ],
+      "funds_for": [
+        "stem",
+        "tutoring"
+      ],
+      "last_verified": null,
+      "confidence": null,
+      "sources": [],
+      "source": "web_discovery"
+    },
+    "inv_matched": {
+      "grant_name": "Dollar for Dollar Grant",
+      "funder": "Example Learning Fund",
+      "category": "non_catholic",
+      "deadline": "2027-02-26",
+      "deadline_notes": null,
+      "amount": "Up to $20,000 (1:1 cash match required)",
+      "description": "Invented for this test set.",
+      "url": "https://funder.example/grants",
+      "status": "OPEN",
+      "geo_qualified": "Yes - TX Only",
+      "geography": "Texas",
+      "religious_eligibility": "eligible",
+      "eligibility_notes": "501(c)(3) organizations, including religious schools. A one-to-one cash match is required.",
+      "applicants": [
+        "school",
+        "parish",
+        "nonprofit"
+      ],
+      "funds_for": [
+        "stem",
+        "tutoring"
+      ],
+      "last_verified": "2026-12-15",
+      "confidence": "verified",
+      "sources": [
+        "https://funder.example/grants"
+      ]
+    },
+    "inv_federal": {
+      "grant_name": "Safe Learning Spaces Grant",
+      "funder": "U.S. Department of Education",
+      "category": "non_catholic",
+      "deadline": "2027-02-26",
+      "deadline_notes": null,
+      "amount": "$5,000 - $20,000",
+      "description": "Invented for this test set.",
+      "url": "https://www.grants.gov/example",
+      "status": "OPEN",
+      "geo_qualified": "Yes",
+      "geography": "National",
+      "religious_eligibility": "eligible",
+      "eligibility_notes": "501(c)(3) nonprofits, including religious schools. Applicants must be registered in SAM.gov before they apply.",
+      "applicants": [
+        "school",
+        "parish",
+        "nonprofit"
+      ],
+      "funds_for": [
+        "stem",
+        "tutoring"
+      ],
+      "last_verified": "2026-12-15",
+      "confidence": "verified",
+      "sources": [
+        "https://funder.example/grants"
+      ]
+    },
+    "inv_title_only": {
+      "grant_name": "Federal Opportunity 0001",
+      "funder": "U.S. Department of Education",
+      "category": "non_catholic",
+      "deadline": "2027-02-26",
+      "deadline_notes": null,
+      "amount": "See listing",
+      "description": "Federal opportunity",
+      "url": "https://www.grants.gov/example",
+      "status": "OPEN",
+      "geo_qualified": "Check eligibility",
+      "geography": null,
+      "religious_eligibility": null,
+      "eligibility_notes": null,
+      "applicants": [],
+      "funds_for": [
+        "stem",
+        "tutoring"
+      ],
+      "last_verified": null,
+      "confidence": null,
+      "sources": [],
+      "source": "grants_gov"
+    },
+    "inv_family": {
+      "grant_name": "Family Tuition Award",
+      "funder": "Example Learning Fund",
+      "category": "non_catholic",
+      "deadline": "2027-02-26",
+      "deadline_notes": null,
+      "amount": "$5,000 - $20,000",
+      "description": "Invented for this test set.",
+      "url": "https://funder.example/grants",
+      "status": "OPEN",
+      "geo_qualified": "Yes - TX Only",
+      "geography": "Texas",
+      "religious_eligibility": "eligible",
+      "eligibility_notes": "Parents apply for their own children; students at religious schools qualify.",
+      "applicants": [
+        "family"
+      ],
+      "funds_for": [
+        "tuition_assistance"
+      ],
+      "last_verified": "2026-12-15",
+      "confidence": "verified",
+      "sources": [
+        "https://funder.example/grants"
+      ]
+    },
+    "inv_contradiction": {
+      "grant_name": "Mixed Signals Grant",
+      "funder": "Example Learning Fund",
+      "category": "non_catholic",
+      "deadline": "2027-02-26",
+      "deadline_notes": null,
+      "amount": "$5,000 - $20,000",
+      "description": "Invented for this test set.",
+      "url": "https://funder.example/grants",
+      "status": "OPEN",
+      "geo_qualified": "Yes - TX Only",
+      "geography": "Texas",
+      "religious_eligibility": "eligible",
+      "eligibility_notes": "501(c)(3) organizations, including religious organizations. Funds may not be used for worship or religious instruction.",
+      "applicants": [
+        "school",
+        "parish",
+        "nonprofit"
+      ],
+      "funds_for": [
+        "stem",
+        "tutoring"
+      ],
+      "last_verified": "2026-12-15",
+      "confidence": "verified",
+      "sources": [
+        "https://funder.example/grants"
+      ]
+    }
+  },
+  "applicants": {
+    "parish": {
+      "name": "St. Example Parish",
+      "kind": "parish",
+      "tax_status": "501c3_group_exemption",
+      "tax_status_basis": "Listed in the Official Catholic Directory",
+      "fiscal_sponsor": null,
+      "city": "Austin",
+      "state": "TX",
+      "county": "Travis",
+      "service_counties": [],
+      "diocese": "Diocese of Austin",
+      "signer_role": "Pastor",
+      "sam_registered": "unknown",
+      "notes": null
+    },
+    "school": {
+      "name": "St. Example School",
+      "kind": "school",
+      "tax_status": "501c3_group_exemption",
+      "tax_status_basis": "Listed in the Official Catholic Directory",
+      "fiscal_sponsor": null,
+      "city": "Austin",
+      "state": "TX",
+      "county": "Travis",
+      "service_counties": [],
+      "diocese": "Diocese of Austin",
+      "signer_role": "Principal",
+      "sam_registered": "unknown",
+      "notes": null
+    },
+    "diocese": {
+      "name": "Example Diocesan Office",
+      "kind": "diocese",
+      "tax_status": "501c3_group_exemption",
+      "tax_status_basis": "Listed in the Official Catholic Directory",
+      "fiscal_sponsor": null,
+      "city": "Austin",
+      "state": "TX",
+      "county": "Travis",
+      "service_counties": [],
+      "diocese": "Diocese of Austin",
+      "signer_role": "Bishop or delegate",
+      "sam_registered": "unknown",
+      "notes": null
+    },
+    "bell_school": {
+      "name": "St. Sample School",
+      "kind": "school",
+      "tax_status": "501c3_group_exemption",
+      "tax_status_basis": "Listed in the Official Catholic Directory",
+      "fiscal_sponsor": null,
+      "city": "Temple",
+      "state": "TX",
+      "county": "Bell",
+      "service_counties": [],
+      "diocese": "Diocese of Austin",
+      "signer_role": "Principal",
+      "sam_registered": "unknown",
+      "notes": null
+    },
+    "dallas_school": {
+      "name": "St. Placeholder School",
+      "kind": "school",
+      "tax_status": "501c3_group_exemption",
+      "tax_status_basis": "Listed in the Official Catholic Directory",
+      "fiscal_sponsor": null,
+      "city": "Dallas",
+      "state": "TX",
+      "county": "Dallas",
+      "service_counties": [],
+      "diocese": "Diocese of Dallas",
+      "signer_role": "Principal",
+      "sam_registered": "unknown",
+      "notes": null
+    },
+    "louisiana_school": {
+      "name": "St. Specimen School",
+      "kind": "school",
+      "tax_status": "501c3_group_exemption",
+      "tax_status_basis": "Listed in the Official Catholic Directory",
+      "fiscal_sponsor": null,
+      "city": "Baton Rouge",
+      "state": "LA",
+      "county": "East Baton Rouge",
+      "service_counties": [],
+      "diocese": "Diocese of Baton Rouge",
+      "signer_role": "Principal",
+      "sam_registered": "unknown",
+      "notes": null
+    }
+  },
+  "projects": {
+    "tutoring": {
+      "name": "After-school math tutoring open to any neighborhood child",
+      "applicant_id": null,
+      "description": "After-school math tutoring open to any neighborhood child",
+      "tags": [
+        "tutoring",
+        "stem"
+      ],
+      "purpose": "secular",
+      "beneficiaries": null,
+      "need": null,
+      "outcomes": null,
+      "total_cost_cents": 2000000,
+      "committed": [],
+      "start_date": null,
+      "end_date": null,
+      "readiness": "defined",
+      "owner_role": null,
+      "status": "active",
+      "notes": null
+    },
+    "worship": {
+      "name": "New altar and sanctuary sound system",
+      "applicant_id": null,
+      "description": "New altar and sanctuary sound system",
+      "tags": [
+        "ministry",
+        "facilities"
+      ],
+      "purpose": "religious",
+      "beneficiaries": null,
+      "need": null,
+      "outcomes": null,
+      "total_cost_cents": 2000000,
+      "committed": [],
+      "start_date": null,
+      "end_date": null,
+      "readiness": "defined",
+      "owner_role": null,
+      "status": "active",
+      "notes": null
+    },
+    "hall": {
+      "name": "Parish hall repairs, used for the food pantry and for Sunday worship overflow",
+      "applicant_id": null,
+      "description": "Parish hall repairs, used for the food pantry and for Sunday worship overflow",
+      "tags": [
+        "facilities",
+        "outreach"
+      ],
+      "purpose": "mixed",
+      "beneficiaries": null,
+      "need": null,
+      "outcomes": null,
+      "total_cost_cents": 2000000,
+      "committed": [],
+      "start_date": null,
+      "end_date": null,
+      "readiness": "defined",
+      "owner_role": null,
+      "status": "active",
+      "notes": null
+    },
+    "undecided": {
+      "name": "Program still being worked out",
+      "applicant_id": null,
+      "description": "Program still being worked out",
+      "tags": [
+        "outreach"
+      ],
+      "purpose": "unknown",
+      "beneficiaries": null,
+      "need": null,
+      "outcomes": null,
+      "total_cost_cents": 2000000,
+      "committed": [],
+      "start_date": null,
+      "end_date": null,
+      "readiness": "defined",
+      "owner_role": null,
+      "status": "active",
+      "notes": null
+    },
+    "cameras": {
+      "name": "Security cameras and door locks",
+      "applicant_id": null,
+      "description": "Security cameras and door locks",
+      "tags": [
+        "security"
+      ],
+      "purpose": "secular",
+      "beneficiaries": null,
+      "need": null,
+      "outcomes": null,
+      "total_cost_cents": 2000000,
+      "committed": [],
+      "start_date": null,
+      "end_date": null,
+      "readiness": "defined",
+      "owner_role": null,
+      "status": "active",
+      "notes": null
+    },
+    "strings": {
+      "name": "School string instruments",
+      "applicant_id": null,
+      "description": "School string instruments",
+      "tags": [
+        "music"
+      ],
+      "purpose": "secular",
+      "beneficiaries": null,
+      "need": null,
+      "outcomes": null,
+      "total_cost_cents": 2000000,
+      "committed": [],
+      "start_date": null,
+      "end_date": null,
+      "readiness": "defined",
+      "owner_role": null,
+      "status": "active",
+      "notes": null
+    },
+    "library": {
+      "name": "Library books",
+      "applicant_id": null,
+      "description": "Library books",
+      "tags": [
+        "library",
+        "literacy"
+      ],
+      "purpose": "secular",
+      "beneficiaries": null,
+      "need": null,
+      "outcomes": null,
+      "total_cost_cents": 2000000,
+      "committed": [],
+      "start_date": null,
+      "end_date": null,
+      "readiness": "defined",
+      "owner_role": null,
+      "status": "active",
+      "notes": null
+    }
+  },
+  "cases": [
+    {
+      "id": "S01",
+      "grant": "snap_strake",
+      "applicant": "school",
+      "project": "tutoring",
+      "today": "2026-10-20",
+      "expect": {
+        "outcome": "pass",
+        "lane": "pursue"
+      },
+      "also": {
+        "outcome": [
+          "conditional"
+        ]
+      },
+      "rule": [],
+      "must_not_block": [
+        "tax_status",
+        "geography",
+        "deadline",
+        "religious_eligibility"
+      ],
+      "why": "Rolling, 501(c)(3) only, Catholic institutions welcome, freshly checked: nothing stands in the way."
+    },
+    {
+      "id": "S02",
+      "grant": "snap_strake",
+      "applicant": "parish",
+      "project": "tutoring",
+      "today": "2026-10-20",
+      "expect": {
+        "outcome": "unknown",
+        "lane": "verify"
+      },
+      "also": {},
+      "rule": [
+        "tax_status"
+      ],
+      "applicant_changes": {
+        "tax_status": "unknown",
+        "tax_status_basis": null
+      },
+      "why": "The funder takes only 501(c)(3) organizations and nobody has confirmed this parish is one."
+    },
+    {
+      "id": "S03",
+      "grant": "snap_scanlan",
+      "applicant": "school",
+      "project": "tutoring",
+      "today": "2026-12-10",
+      "expect": {
+        "outcome": "pass",
+        "lane": "pursue"
+      },
+      "also": {
+        "outcome": [
+          "conditional"
+        ]
+      },
+      "rule": [],
+      "must_not_block": [
+        "deadline",
+        "geography"
+      ],
+      "why": "Five days before a fixed deadline, a Texas Catholic 501(c)(3) school fits every rule."
+    },
+    {
+      "id": "S04",
+      "grant": "snap_scanlan",
+      "applicant": "school",
+      "project": "tutoring",
+      "today": "2026-12-24",
+      "expect": {
+        "outcome": "fail",
+        "lane": "not_eligible"
+      },
+      "also": {
+        "outcome": [
+          "conditional",
+          "unknown"
+        ],
+        "lane": [
+          "watch"
+        ]
+      },
+      "rule": [
+        "deadline"
+      ],
+      "why": "The posted deadline (December 15) passed nine days ago and late applications are refused."
+    },
+    {
+      "id": "S06",
+      "grant": "snap_raskob",
+      "applicant": "parish",
+      "project": "tutoring",
+      "today": "2026-12-24",
+      "expect": {
+        "outcome": "conditional",
+        "lane": "pursue"
+      },
+      "also": {
+        "outcome": [
+          "pass"
+        ],
+        "lane": [
+          "watch"
+        ]
+      },
+      "rule": [
+        "deadline"
+      ],
+      "must_not_block": [
+        "geography",
+        "religious_eligibility",
+        "applicant_type"
+      ],
+      "why": "The January 15 date is a yearly pattern three weeks away; the exact date and the bishop letter need confirming."
+    },
+    {
+      "id": "S07",
+      "grant": "snap_pets",
+      "applicant": "school",
+      "project": "tutoring",
+      "today": "2026-10-20",
+      "expect": {
+        "outcome": "conditional",
+        "lane": "pursue"
+      },
+      "also": {},
+      "rule": [
+        "applicant_type"
+      ],
+      "route": "teacher",
+      "why": "Teachers apply for themselves, so the school passes it on instead of applying."
+    },
+    {
+      "id": "S08",
+      "grant": "snap_pets",
+      "applicant": "school",
+      "project": "tutoring",
+      "today": "2026-10-20",
+      "expect": {
+        "outcome": "conditional",
+        "lane": "pursue"
+      },
+      "also": {},
+      "rule": [
+        "applicant_type"
+      ],
+      "applicant_changes": {
+        "tax_status": "unknown",
+        "tax_status_basis": null
+      },
+      "must_not_block": [
+        "tax_status"
+      ],
+      "route": "teacher",
+      "why": "The money goes to a teacher, so an unconfirmed school tax status changes nothing."
+    },
+    {
+      "id": "S10",
+      "grant": "snap_bimo",
+      "applicant": "diocese",
+      "project": null,
+      "today": "2026-10-20",
+      "expect": {
+        "outcome": "unknown",
+        "lane": "watch"
+      },
+      "also": {
+        "outcome": [
+          "conditional"
+        ],
+        "lane": [
+          "verify"
+        ]
+      },
+      "rule": [
+        "deadline"
+      ],
+      "must_not_block": [
+        "applicant_type"
+      ],
+      "why": "The diocese is the right applicant, but this window closed and the next is not posted."
+    },
+    {
+      "id": "S11",
+      "grant": "snap_bimo",
+      "applicant": "parish",
+      "project": "tutoring",
+      "today": "2026-10-20",
+      "expect": {
+        "outcome": "conditional",
+        "lane": "watch"
+      },
+      "also": {
+        "outcome": [
+          "unknown"
+        ],
+        "lane": [
+          "verify"
+        ]
+      },
+      "rule": [
+        "applicant_type"
+      ],
+      "route": "diocese",
+      "why": "Only the diocese may apply, so the parish has to ask the diocese to include it, and no date is posted."
+    },
+    {
+      "id": "S12",
+      "grant": "snap_g3",
+      "applicant": "school",
+      "project": "tutoring",
+      "today": "2026-10-20",
+      "expect": {
+        "outcome": "pass",
+        "lane": "pursue"
+      },
+      "also": {
+        "outcome": [
+          "conditional"
+        ]
+      },
+      "rule": [],
+      "must_not_block": [
+        "geography",
+        "deadline",
+        "use_of_funds"
+      ],
+      "why": "A youth project open to all, in Travis County, three days before the deadline."
+    },
+    {
+      "id": "S13",
+      "grant": "snap_g3",
+      "applicant": "parish",
+      "project": "worship",
+      "today": "2026-10-20",
+      "expect": {
+        "outcome": "fail",
+        "lane": "not_eligible"
+      },
+      "also": {},
+      "rule": [
+        "use_of_funds"
+      ],
+      "why": "The funder will not pay for inherently religious activities, and an altar is one."
+    },
+    {
+      "id": "S14",
+      "grant": "snap_g3",
+      "applicant": "bell_school",
+      "project": "tutoring",
+      "today": "2026-10-20",
+      "expect": {
+        "outcome": "fail",
+        "lane": "not_eligible"
+      },
+      "also": {},
+      "rule": [
+        "geography"
+      ],
+      "why": "The project must serve Bastrop, Hays, Travis or Williamson county; the school is in Bell and serves only Bell."
+    },
+    {
+      "id": "S15",
+      "grant": "snap_g3",
+      "applicant": "bell_school",
+      "project": "tutoring",
+      "today": "2026-10-20",
+      "expect": {
+        "outcome": "conditional",
+        "lane": "pursue"
+      },
+      "also": {
+        "outcome": [
+          "pass",
+          "unknown"
+        ],
+        "lane": [
+          "verify"
+        ]
+      },
+      "rule": [
+        "geography"
+      ],
+      "applicant_changes": {
+        "service_counties": [
+          "Williamson"
+        ]
+      },
+      "why": "The school sits outside the four counties but serves children in Williamson, which is what the funder asks for."
+    },
+    {
+      "id": "S16",
+      "grant": "snap_dallas",
+      "applicant": "school",
+      "project": "tutoring",
+      "today": "2026-10-20",
+      "expect": {
+        "outcome": "fail",
+        "lane": "not_eligible"
+      },
+      "also": {},
+      "rule": [
+        "geography"
+      ],
+      "why": "Only organizations in the Diocese of Dallas may apply; this school is in the Diocese of Austin."
+    },
+    {
+      "id": "S17",
+      "grant": "snap_dallas",
+      "applicant": "dallas_school",
+      "project": "tutoring",
+      "today": "2026-10-20",
+      "expect": {
+        "outcome": "conditional",
+        "lane": "pursue"
+      },
+      "also": {
+        "outcome": [
+          "pass"
+        ]
+      },
+      "rule": [
+        "invitation"
+      ],
+      "must_not_block": [
+        "geography"
+      ],
+      "why": "A letter of intent comes first (due November 13) and only approved letters may apply."
+    },
+    {
+      "id": "S18",
+      "grant": "snap_extension",
+      "applicant": "diocese",
+      "project": null,
+      "today": "2026-10-20",
+      "expect": {
+        "outcome": "fail",
+        "lane": "not_eligible"
+      },
+      "also": {
+        "outcome": [
+          "unknown"
+        ],
+        "lane": [
+          "verify"
+        ]
+      },
+      "rule": [
+        "geography"
+      ],
+      "why": "Only listed Extension dioceses may apply, and Austin is not on the list."
+    },
+    {
+      "id": "S19",
+      "grant": "snap_lola",
+      "applicant": "parish",
+      "project": "hall",
+      "today": "2026-12-24",
+      "expect": {
+        "outcome": "unknown",
+        "lane": "verify"
+      },
+      "also": {},
+      "rule": [
+        "religious_eligibility"
+      ],
+      "why": "The guidelines say nothing about religious organizations, so someone has to ask before work starts."
+    },
+    {
+      "id": "S21",
+      "grant": "snap_carmody",
+      "applicant": "school",
+      "project": "tutoring",
+      "today": "2026-10-20",
+      "expect": {
+        "outcome": "conditional",
+        "lane": "watch"
+      },
+      "also": {
+        "outcome": [
+          "pass"
+        ],
+        "lane": [
+          "pursue"
+        ]
+      },
+      "rule": [
+        "deadline"
+      ],
+      "must_not_block": [
+        "geography"
+      ],
+      "why": "A preference for Navarro County is not a limit, so an Austin school may apply; the August 1 date is far off and estimated."
+    },
+    {
+      "id": "S23",
+      "grant": "snap_nsgp",
+      "applicant": "parish",
+      "project": "cameras",
+      "today": "2026-12-24",
+      "expect": {
+        "outcome": "unknown",
+        "lane": "watch"
+      },
+      "also": {
+        "outcome": [
+          "conditional"
+        ],
+        "lane": [
+          "verify"
+        ]
+      },
+      "rule": [
+        "deadline",
+        "program_status"
+      ],
+      "mentions": "SAM",
+      "why": "The 2027 Texas window is not posted, and federal money needs a SAM.gov registration nobody has confirmed."
+    },
+    {
+      "id": "S24",
+      "grant": "snap_instrument",
+      "applicant": "school",
+      "project": "strings",
+      "today": "2026-12-10",
+      "expect": {
+        "outcome": "unknown",
+        "lane": "verify"
+      },
+      "also": {},
+      "rule": [
+        "religious_eligibility"
+      ],
+      "must_not_block": [
+        "deadline"
+      ],
+      "why": "The application never says whether religious schools qualify, and half the cost has to be raised as a match."
+    },
+    {
+      "id": "S25",
+      "grant": "snap_rural",
+      "applicant": "school",
+      "project": "tutoring",
+      "today": "2026-10-20",
+      "expect": {
+        "outcome": "fail",
+        "lane": "not_eligible"
+      },
+      "also": {},
+      "rule": [
+        "applicant_type",
+        "geography"
+      ],
+      "why": "The fund is for rural parishes; its notes say schools are not eligible."
+    },
+    {
+      "id": "S27",
+      "grant": "snap_svdp",
+      "applicant": "parish",
+      "project": "tutoring",
+      "today": "2026-10-20",
+      "expect": {
+        "outcome": "fail",
+        "lane": "not_eligible"
+      },
+      "also": {
+        "outcome": [
+          "conditional",
+          "unknown"
+        ],
+        "lane": [
+          "verify",
+          "watch"
+        ]
+      },
+      "rule": [
+        "applicant_type"
+      ],
+      "why": "Only a St. Vincent de Paul Conference may apply, not the parish itself."
+    },
+    {
+      "id": "S29",
+      "grant": "snap_heb",
+      "applicant": "school",
+      "project": "tutoring",
+      "today": "2026-10-20",
+      "expect": {
+        "outcome": "unknown",
+        "lane": "verify"
+      },
+      "also": {
+        "outcome": [
+          "conditional"
+        ]
+      },
+      "rule": [
+        "religious_eligibility"
+      ],
+      "why": "The public-school-only line covers other award categories; whether a religious school fits this one is not stated."
+    },
+    {
+      "id": "I01",
+      "grant": "inv_public_only",
+      "applicant": "school",
+      "project": "tutoring",
+      "today": "2026-12-24",
+      "expect": {
+        "outcome": "fail",
+        "lane": "not_eligible"
+      },
+      "also": {},
+      "rule": [
+        "religious_eligibility",
+        "applicant_type"
+      ],
+      "why": "A perfect topic match cannot help: private schools may not apply."
+    },
+    {
+      "id": "I02",
+      "grant": "inv_public_and_private",
+      "applicant": "school",
+      "project": "tutoring",
+      "today": "2026-12-24",
+      "expect": {
+        "outcome": "pass",
+        "lane": "pursue"
+      },
+      "also": {},
+      "rule": [],
+      "must_not_block": [
+        "religious_eligibility",
+        "applicant_type",
+        "geography"
+      ],
+      "why": "The words \"public\" and \"private\" appear together; private religious schools are named as eligible."
+    },
+    {
+      "id": "I03",
+      "grant": "inv_excluded",
+      "applicant": "school",
+      "project": "tutoring",
+      "today": "2026-12-24",
+      "expect": {
+        "outcome": "fail",
+        "lane": "not_eligible"
+      },
+      "also": {},
+      "rule": [
+        "religious_eligibility"
+      ],
+      "why": "The funder does not fund religious organizations, even for a secular project."
+    },
+    {
+      "id": "I04",
+      "grant": "inv_closed",
+      "applicant": "school",
+      "project": "tutoring",
+      "today": "2026-12-24",
+      "expect": {
+        "outcome": "fail",
+        "lane": "not_eligible"
+      },
+      "also": {},
+      "rule": [
+        "program_status"
+      ],
+      "why": "The program is closed, even though a future date is still on the record."
+    },
+    {
+      "id": "I05",
+      "grant": "inv_passed",
+      "applicant": "school",
+      "project": "tutoring",
+      "today": "2026-12-24",
+      "expect": {
+        "outcome": "fail",
+        "lane": "not_eligible"
+      },
+      "also": {},
+      "rule": [
+        "deadline"
+      ],
+      "why": "The only deadline was December 1."
+    },
+    {
+      "id": "I06",
+      "grant": "inv_due_today",
+      "applicant": "school",
+      "project": "tutoring",
+      "today": "2026-12-24",
+      "expect": {
+        "outcome": "pass",
+        "lane": "pursue"
+      },
+      "also": {
+        "outcome": [
+          "conditional"
+        ]
+      },
+      "rule": [],
+      "must_not_block": [
+        "deadline"
+      ],
+      "why": "A deadline of today has not passed yet."
+    },
+    {
+      "id": "I07",
+      "grant": "inv_rolling",
+      "applicant": "parish",
+      "project": "worship",
+      "today": "2026-12-24",
+      "expect": {
+        "outcome": "pass",
+        "lane": "pursue"
+      },
+      "also": {
+        "outcome": [
+          "conditional"
+        ]
+      },
+      "rule": [],
+      "must_not_block": [
+        "deadline",
+        "use_of_funds"
+      ],
+      "why": "Rolling, religious organizations welcome, no limit on religious use."
+    },
+    {
+      "id": "I08",
+      "grant": "inv_yearly",
+      "applicant": "school",
+      "project": "tutoring",
+      "today": "2026-12-24",
+      "expect": {
+        "outcome": "conditional",
+        "lane": "watch"
+      },
+      "also": {
+        "lane": [
+          "pursue"
+        ]
+      },
+      "rule": [
+        "deadline"
+      ],
+      "why": "June 1 is only what past years did, and the application does not open until April."
+    },
+    {
+      "id": "I09",
+      "grant": "inv_no_date",
+      "applicant": "school",
+      "project": "tutoring",
+      "today": "2026-12-24",
+      "expect": {
+        "outcome": "unknown",
+        "lane": "watch"
+      },
+      "also": {
+        "outcome": [
+          "conditional"
+        ]
+      },
+      "rule": [
+        "deadline",
+        "program_status"
+      ],
+      "why": "May apply, but no date is posted."
+    },
+    {
+      "id": "I10",
+      "grant": "inv_travis_only",
+      "applicant": "school",
+      "project": "tutoring",
+      "today": "2026-12-24",
+      "expect": {
+        "outcome": "pass",
+        "lane": "pursue"
+      },
+      "also": {},
+      "rule": [],
+      "must_not_block": [
+        "geography"
+      ],
+      "why": "The school is in the one county the fund serves."
+    },
+    {
+      "id": "I11",
+      "grant": "inv_travis_only",
+      "applicant": "school",
+      "project": "tutoring",
+      "today": "2026-12-24",
+      "expect": {
+        "outcome": "unknown",
+        "lane": "verify"
+      },
+      "also": {},
+      "rule": [
+        "geography"
+      ],
+      "applicant_changes": {
+        "county": null,
+        "city": null
+      },
+      "why": "Nobody has said which county the school is in."
+    },
+    {
+      "id": "I12",
+      "grant": "inv_harris_pref",
+      "applicant": "school",
+      "project": "tutoring",
+      "today": "2026-12-24",
+      "expect": {
+        "outcome": "pass",
+        "lane": "pursue"
+      },
+      "also": {
+        "outcome": [
+          "conditional"
+        ]
+      },
+      "rule": [],
+      "must_not_block": [
+        "geography"
+      ],
+      "why": "A preference for another county is not a rule against this one."
+    },
+    {
+      "id": "I14",
+      "grant": "inv_other_diocese",
+      "applicant": "school",
+      "project": "tutoring",
+      "today": "2026-12-24",
+      "expect": {
+        "outcome": "fail",
+        "lane": "not_eligible"
+      },
+      "also": {},
+      "rule": [
+        "geography"
+      ],
+      "why": "Only schools of another diocese may apply."
+    },
+    {
+      "id": "I15",
+      "grant": "inv_two_states",
+      "applicant": "louisiana_school",
+      "project": "tutoring",
+      "today": "2026-12-24",
+      "expect": {
+        "outcome": "pass",
+        "lane": "pursue"
+      },
+      "also": {},
+      "rule": [],
+      "must_not_block": [
+        "geography"
+      ],
+      "why": "Louisiana is one of the two states served, so an out-of-state address is fine here."
+    },
+    {
+      "id": "I16",
+      "grant": "inv_no_tax_need",
+      "applicant": "school",
+      "project": "library",
+      "today": "2026-12-24",
+      "expect": {
+        "outcome": "pass",
+        "lane": "pursue"
+      },
+      "also": {
+        "outcome": [
+          "conditional"
+        ]
+      },
+      "rule": [],
+      "applicant_changes": {
+        "tax_status": "unknown",
+        "tax_status_basis": null
+      },
+      "must_not_block": [
+        "tax_status"
+      ],
+      "why": "The funder says 501(c)(3) status is not required, so not knowing it does not matter."
+    },
+    {
+      "id": "I17",
+      "grant": "inv_rolling",
+      "applicant": "school",
+      "project": "tutoring",
+      "today": "2026-12-24",
+      "expect": {
+        "outcome": "fail",
+        "lane": "not_eligible"
+      },
+      "also": {},
+      "rule": [
+        "tax_status"
+      ],
+      "applicant_changes": {
+        "tax_status": "not_exempt",
+        "tax_status_basis": "Confirmed by the business office"
+      },
+      "why": "The fund takes only 501(c)(3) organizations and this applicant is confirmed not to be one."
+    },
+    {
+      "id": "I18",
+      "grant": "inv_invitation",
+      "applicant": "school",
+      "project": "tutoring",
+      "today": "2026-12-24",
+      "expect": {
+        "outcome": "conditional",
+        "lane": "watch"
+      },
+      "also": {
+        "outcome": [
+          "unknown",
+          "fail"
+        ],
+        "lane": [
+          "verify",
+          "not_eligible"
+        ]
+      },
+      "rule": [
+        "invitation"
+      ],
+      "why": "Nobody may apply until the foundation invites them, so the job is to build the relationship."
+    },
+    {
+      "id": "I19",
+      "grant": "inv_secular_only",
+      "applicant": "parish",
+      "project": "hall",
+      "today": "2026-12-24",
+      "expect": {
+        "outcome": "conditional",
+        "lane": "pursue"
+      },
+      "also": {
+        "outcome": [
+          "unknown"
+        ],
+        "lane": [
+          "verify"
+        ]
+      },
+      "rule": [
+        "use_of_funds"
+      ],
+      "why": "The pantry use qualifies and the worship use does not, so the request has to be limited to the first."
+    },
+    {
+      "id": "I20",
+      "grant": "inv_secular_only",
+      "applicant": "parish",
+      "project": "undecided",
+      "today": "2026-12-24",
+      "expect": {
+        "outcome": "unknown",
+        "lane": "verify"
+      },
+      "also": {},
+      "rule": [
+        "use_of_funds"
+      ],
+      "why": "The grant pays only for secular work and nobody has said whether this project is."
+    },
+    {
+      "id": "I21",
+      "grant": "inv_stale",
+      "applicant": "school",
+      "project": "tutoring",
+      "today": "2026-12-24",
+      "expect": {
+        "outcome": "unknown",
+        "lane": "verify"
+      },
+      "also": {
+        "outcome": [
+          "conditional"
+        ]
+      },
+      "rule": [
+        "source_freshness"
+      ],
+      "why": "Nobody has looked at the funder's page in eighteen months, so an open status proves nothing."
+    },
+    {
+      "id": "I22",
+      "grant": "inv_web_lead",
+      "applicant": "school",
+      "project": "tutoring",
+      "today": "2026-12-24",
+      "expect": {
+        "outcome": "unknown",
+        "lane": "verify"
+      },
+      "also": {},
+      "rule": [
+        "source_freshness"
+      ],
+      "why": "A web search found it, but there is no funder page behind any of its facts."
+    },
+    {
+      "id": "I23",
+      "grant": "inv_matched",
+      "applicant": "school",
+      "project": "tutoring",
+      "today": "2026-12-24",
+      "expect": {
+        "outcome": "conditional",
+        "lane": "pursue"
+      },
+      "also": {},
+      "rule": [
+        "match_funds"
+      ],
+      "project_changes": {
+        "committed": [
+          {
+            "id": "f1",
+            "source": "Another application",
+            "amount_cents": 1000000,
+            "status": "requested",
+            "counts_as_match": true
+          }
+        ]
+      },
+      "why": "A one-to-one cash match is required, and money only asked for elsewhere is not a match."
+    },
+    {
+      "id": "I24",
+      "grant": "inv_matched",
+      "applicant": "school",
+      "project": "tutoring",
+      "today": "2026-12-24",
+      "expect": {
+        "outcome": "pass",
+        "lane": "pursue"
+      },
+      "also": {
+        "outcome": [
+          "conditional"
+        ]
+      },
+      "rule": [],
+      "project_changes": {
+        "committed": [
+          {
+            "id": "f1",
+            "source": "Parish building fund",
+            "amount_cents": 1000000,
+            "status": "committed",
+            "counts_as_match": true
+          }
+        ]
+      },
+      "must_not_block": [
+        "match_funds"
+      ],
+      "why": "Half the cost is already committed in cash that counts as match."
+    },
+    {
+      "id": "I25",
+      "grant": "inv_federal",
+      "applicant": "school",
+      "project": "cameras",
+      "today": "2026-12-24",
+      "expect": {
+        "outcome": "conditional",
+        "lane": "pursue"
+      },
+      "also": {
+        "outcome": [
+          "unknown"
+        ],
+        "lane": [
+          "verify"
+        ]
+      },
+      "rule": [],
+      "applicant_changes": {
+        "sam_registered": "no"
+      },
+      "mentions": "SAM",
+      "why": "A federal application cannot go in until the SAM.gov registration is done, which takes weeks."
+    },
+    {
+      "id": "I26",
+      "grant": "inv_title_only",
+      "applicant": "school",
+      "project": "tutoring",
+      "today": "2026-12-24",
+      "expect": {
+        "outcome": "unknown",
+        "lane": "verify"
+      },
+      "also": {},
+      "rule": [
+        "source_freshness",
+        "religious_eligibility",
+        "applicant_type"
+      ],
+      "why": "Only a title came back, so nothing about who may apply is known."
+    },
+    {
+      "id": "I27",
+      "grant": "inv_family",
+      "applicant": "school",
+      "project": null,
+      "today": "2026-12-24",
+      "expect": {
+        "outcome": "conditional",
+        "lane": "pursue"
+      },
+      "also": {
+        "outcome": [
+          "fail"
+        ],
+        "lane": [
+          "not_eligible",
+          "verify"
+        ]
+      },
+      "rule": [
+        "applicant_type"
+      ],
+      "route": "famil",
+      "why": "Families apply, so the school shares it and does not apply."
+    },
+    {
+      "id": "I28",
+      "grant": "inv_contradiction",
+      "applicant": "parish",
+      "project": "worship",
+      "today": "2026-12-24",
+      "expect": {
+        "outcome": "fail",
+        "lane": "not_eligible"
+      },
+      "also": {
+        "outcome": [
+          "unknown",
+          "conditional"
+        ],
+        "lane": [
+          "verify"
+        ]
+      },
+      "rule": [
+        "use_of_funds"
+      ],
+      "why": "The record says religious organizations may apply, but the same notes bar worship, which is the whole project."
+    }
+  ]
+}

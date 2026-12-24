@@ -293,7 +293,7 @@ check(
 );
 check(
   'Grants.gov notes stay in keyword order even though the searches ran at once',
-  JSON.stringify(govNotes.map((n) => /^Search '(.+?)'/.exec(n)?.[1])) === JSON.stringify(['slow search one', 'school security', 'slow search two', 'food pantry']),
+  JSON.stringify(govNotes.map((n) => /^Search '(.+?)'/.exec(n)?.[1]).filter(Boolean)) === JSON.stringify(['slow search one', 'school security', 'slow search two', 'food pantry']),
   govNotes,
 );
 
@@ -312,11 +312,11 @@ check(
 govServer.close();
 
 await mock.reset();
-await mock.delay('web_discovery_v1', 7000);
+await mock.delay('web_discovery_v2', 7000);
 const grantsBefore = (await api('GET', '/api/grants', { token: finder.token })).data.length;
 const webSlow = await call('POST', '/api/discovery/web-search', { token: finder.token, json: {} });
 const webSlowJob = await storedJob(finder.userId, webSlow.jobId);
-const webRequests = await requestsFor('web_discovery_v1');
+const webRequests = await requestsFor('web_discovery_v2');
 check(
   'AI web discovery still searching at the cutoff -> 504 in plain words, nothing half-saved, inside the budget',
   webSlow.status === 504 && /needs more time than this site allows for one step/.test(webSlow.data.detail) &&
@@ -333,7 +333,7 @@ check(
 
 await mock.reset();
 await mock.fixtures({
-  web_discovery_v1: {
+  web_discovery_v2: {
     turns: [
       { text: 'Searching foundation directories...', stop_reason: 'pause_turn', web_searches: 2 },
       { text: 'Still searching diocesan sites...', stop_reason: 'pause_turn', web_searches: 1 },
@@ -345,13 +345,13 @@ const webPaused = await call('POST', '/api/discovery/web-search', { token: finde
 check(
   'a search still paused after its one allowed continuation -> the same plain out-of-time message (2 requests, not 3)',
   webPaused.status === 504 && /needs more time than this site allows for one step/.test(webPaused.data.detail) &&
-    (await requestsFor('web_discovery_v1')).length === 2,
-  { status: webPaused.status, detail: webPaused.data?.detail, calls: (await requestsFor('web_discovery_v1')).length },
+    (await requestsFor('web_discovery_v2')).length === 2,
+  { status: webPaused.status, detail: webPaused.data?.detail, calls: (await requestsFor('web_discovery_v2')).length },
 );
 
 await mock.reset();
 await mock.fixtures({
-  web_discovery_v1: {
+  web_discovery_v2: {
     turns: [
       { text: 'Searching foundation directories...', stop_reason: 'pause_turn', web_searches: 2 },
       { text: 'So far: [{"grant_name": "Example Partial Grant", "funder": "Example Partial Fund", "url": "https://example.org/partial"}]', stop_reason: 'pause_turn', web_searches: 1 },
