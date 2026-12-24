@@ -10,6 +10,7 @@
  * anything to a funder: emails are copy-paste and export is a download.
  */
 import { Suspense, useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   AlertCircle, Bug, CheckCircle, ChevronLeft, Copy, Download, FileText, Globe, History,
@@ -1175,6 +1176,7 @@ function WriterInner({ appId }: { appId: string | null }) {
           <button onClick={() => router.push('/dashboard')} className="text-sm text-gray-500 hover:underline flex items-center gap-1">
             <ChevronLeft className="w-4 h-4" /> Back to dashboard
           </button>
+          <Link href="/today" className="mr-auto ml-2 text-sm text-gray-500 hover:underline">Workspace</Link>
           <button onClick={() => void copyDebugBundle()} disabled={busy !== null}
             className={`text-sm text-gray-500 hover:text-white flex items-center gap-1 ${OFF}`}
             title="Copy this application's AI call log and errors to paste into Claude Code">
@@ -1706,9 +1708,10 @@ function WriterInner({ appId }: { appId: string | null }) {
   );
 }
 
-/** A different ?id= is a different application: start fresh (with that application's kept text). */
+/** A different ?id= (or ?app=, used by workspace links) is a different application: start fresh (with that application's kept text). */
 function WriterRoute() {
-  const appId = useSearchParams().get('id');
+  const params = useSearchParams();
+  const appId = params.get('id') ?? params.get('app');
   return <WriterInner key={appId ?? ''} appId={appId} />;
 }
 

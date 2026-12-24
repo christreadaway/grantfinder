@@ -2474,8 +2474,10 @@ async function persist(browser) {
 
   await step('Browser: the saved session opens the dashboard where the user left off', async () => {
     await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
-    await page.waitForURL(/\/dashboard$/, { timeout: 30000 });
-    check('landing forwards a signed-in user to the dashboard', true);
+    await page.waitForURL(/\/today$/, { timeout: 30000 });
+    check('landing forwards a signed-in user with a profile to Today', true);
+    await page.getByRole('heading', { name: 'Today', exact: true }).waitFor({ timeout: 20000 });
+    await page.goto(`${BASE}/dashboard`, { waitUntil: 'domcontentloaded' });
     await page.getByText('Guest', { exact: true }).first().waitFor({ timeout: 20000 });
     await waitForDashboard(page);
     check('a returning user with results lands on Results', await onStep(page, 'results'));

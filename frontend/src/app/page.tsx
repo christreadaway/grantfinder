@@ -40,7 +40,7 @@ type RestoreOutcome =
   | { kind: 'none' }
   | { kind: 'ended' }
   | { kind: 'failed' }
-  | { kind: 'ok'; user: SignedInUser };
+  | { kind: 'ok'; user: SignedInUser; start: '/today' | '/dashboard' };
 
 // Values only the browser knows. React reads them again on every render and once
 // more right after mounting, so no subscription is needed (and the server render,
@@ -138,7 +138,8 @@ async function reopenSavedSession(): Promise<RestoreOutcome> {
   }
   if (!token) return { kind: 'none' };
   try {
-    return { kind: 'ok', user: await withTimeout(api.getMe(), RESTORE_TIMEOUT_MS) };
+    const user = await withTimeout(api.getMe(), RESTORE_TIMEOUT_MS);
+    return { kind: 'ok', user, start: await startPage() };
   } catch (error) {
     if (isSessionEnded(error)) {
       console.warn('[GrantFinder] The saved session has ended; showing sign-in.');
@@ -154,6 +155,19 @@ async function reopenSavedSession(): Promise<RestoreOutcome> {
   }
 }
 
+/** How long to wait to learn whether someone has a profile before just opening setup. */
+const PROFILE_TIMEOUT_MS = 10_000;
+
+/** Where a signed-in person starts: the day's work once they have a profile, setup until then (or when it can't be told). */
+async function startPage(): Promise<'/today' | '/dashboard'> {
+  try {
+    return (await withTimeout(api.getProfile(), PROFILE_TIMEOUT_MS)) ? '/today' : '/dashboard';
+  } catch (error) {
+    console.warn('[GrantFinder] Could not check for a saved profile; opening setup.', error);
+    return '/dashboard';
+  }
+}
+
 export default function Home() {
   const router = useRouter();
   const { setUser } = useStore();
@@ -163,12 +177,13 @@ export default function Home() {
   const [restore, setRestore] = useState<RestoreStatus>('checking');
   const [signInError, setSignInError] = useState<string | null>(null);
   const [guestBusy, setGuestBusy] = useState(false);
+  const [opening, setOpening] = useState(false);
 
   const finishRestore = useCallback((outcome: RestoreOutcome) => {
     if (outcome.kind === 'ok') {
       setUser(outcome.user);
-      router.push('/dashboard');
-      return; // keep "Opening your saved work..." until the dashboard shows
+      router.push(outcome.start);
+      return; // keep "Opening your saved work..." until the next page shows
     }
     setRestore(outcome.kind);
   }, [router, setUser]);
@@ -211,7 +226,8 @@ export default function Home() {
     try {
       const data = await api.googleAuth(credentialResponse.credential);
       setUser(data.user);
-      router.push('/dashboard');
+      setOpening(true); // "Opening your saved work..." until the next page shows
+      router.push(await startPage());
     } catch (error) {
       console.error('[GrantFinder] Google sign-in failed:', error);
       setSignInError(`Google sign-in failed: ${signInProblem(error)}`);
@@ -240,8 +256,8 @@ export default function Home() {
     }
   };
 
-  const restoring = hasStoredToken && restore === 'checking';
-  const restoreFailed = hasStoredToken && restore === 'failed';
+  const restoring = opening || (hasStoredToken && restore === 'checking');
+  const restoreFailed = !opening && hasStoredToken && restore === 'failed';
 
   // NEXT_PUBLIC_GOOGLE_CLIENT_ID serves both the button and the engine's check.
   const showGoogle = !restoring && Boolean(GOOGLE_CLIENT_ID) && engine.state === 'ready' && engine.google;
@@ -260,8 +276,8 @@ export default function Home() {
     },
     {
       icon: <BarChart3 className="w-6 h-6" />,
-      title: 'Probability Scoring',
-      description: 'Every grant scored 0-100% based on your fit with eligibility criteria',
+      title: 'Eligibility and Fit',
+      description: 'Every grant checked against its eligibility rules, then rated 0 to 100 for how well it lines up with you. It is not your odds of winning',
     },
     {
       icon: <Download className="w-6 h-6" />,
@@ -300,7 +316,7 @@ export default function Home() {
 
             {/* Sign In */}
             <div className="flex flex-col items-center gap-4 mb-12">
-              {((expired && !hasStoredToken) || restore === 'ended') && (
+              {!opening && ((expired && !hasStoredToken) || restore === 'ended') && (
                 <p className="text-sm text-amber-400 max-w-md">{EXPIRED_NOTICE}</p>
               )}
 

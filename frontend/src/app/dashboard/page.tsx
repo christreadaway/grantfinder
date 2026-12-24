@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   Search, Upload, Globe, FileText, MessageSquare, Play,
@@ -1500,6 +1501,7 @@ export default function Dashboard() {
             <span className="text-lg sm:text-xl font-bold truncate">GrantFinder AI</span>
           </div>
           <div className="flex items-center gap-3 sm:gap-4 shrink-0">
+            <Link href="/today" className="text-sm text-gray-400 hover:text-white">Workspace</Link>
             <button
               type="button"
               onClick={copyDebugReport}
