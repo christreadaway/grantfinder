@@ -97,9 +97,10 @@ for (const line of ['We will send the budget.', 'The school accepts these terms.
 check('a courtesy or a plain fact is not a promise', !text.isCommitment('We will be happy to answer any questions.') && !text.isCommitment('The lab serves grades 3 to 5.'));
 check('"St. Example School" stays in one sentence', text.sentencesOf('St. Example School has a lab. It opened late.').length === 2);
 const long = `${'We will send [ '.repeat(3000)}${'9,'.repeat(20000)}`;
-const began = Date.now();
+const began = process.cpuUsage();
 text.figuresIn(long); text.placeholdersIn(long); text.sentencesOf(long).filter(text.isCommitment);
-check('hostile text is checked quickly', Date.now() - began < 3000, Date.now() - began);
+const spent = process.cpuUsage(began); // processor time, so a busy machine can't fail it
+check('hostile text is checked quickly', spent.user + spent.system < 3_000_000, spent);
 
 // ---------------------------------------------------------------------------
 // By hand, with no API key

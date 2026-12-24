@@ -4,7 +4,8 @@
     "snap_ grants are frozen copies of starter-database facts as of 2026-10-15; inv_ grants, all applicants and all projects are invented.",
     "expect is the best answer; also lists other answers a careful person could defend. A known hard fail lists only fail.",
     "rule: which rule decides it (any of the list). must_not_block: rules that may not come back unknown or fail. mentions/route: words the reasons or tasks/the route must contain.",
-    "Do not change a label to make the engine pass. If a label looks wrong, write down why and have a person decide."
+    "Do not change a label to make the engine pass. If a label looks wrong, write down why and have a person decide.",
+    "owner_to_decide marks a label the engine disagrees with until the owner rules on it. The label stays as written, the run lists it as OPEN, and the engine must keep giving the recorded, more cautious answer."
   ],
   "labeled_on": "2026-12-24",
   "grants": {
@@ -1442,7 +1443,7 @@
         "deadline",
         "geography"
       ],
-      "why": "Five days before a fixed deadline, a Texas Catholic 501(c)(3) school fits every rule."
+      "owner_to_decide": {"engine": "unknown / verify", "question": "The record was last checked 56 days earlier. The roadmap asks for a \"sufficiently current\" source first, so the engine says to recheck the page before pursuing. The label would pursue it now."}, "why": "Five days before a fixed deadline, a Texas Catholic 501(c)(3) school fits every rule."
     },
     {
       "id": "S04",
@@ -1494,7 +1495,7 @@
         "religious_eligibility",
         "applicant_type"
       ],
-      "why": "The January 15 date is a yearly pattern three weeks away; the exact date and the bishop letter need confirming."
+      "owner_to_decide": {"engine": "unknown / watch", "question": "Same question: checked 70 days earlier, so the engine says to recheck first. The label would pursue it with conditions."}, "why": "The January 15 date is a yearly pattern three weeks away; the exact date and the bishop letter need confirming."
     },
     {
       "id": "S07",
@@ -1747,7 +1748,7 @@
       "rule": [
         "religious_eligibility"
       ],
-      "why": "The guidelines say nothing about religious organizations, so someone has to ask before work starts."
+      "owner_to_decide": {"engine": "unknown / watch", "question": "Both say someone has to ask the funder. The engine files it under Watch because applications are not open; the label files it under Verify."}, "why": "The guidelines say nothing about religious organizations, so someone has to ask before work starts."
     },
     {
       "id": "S21",

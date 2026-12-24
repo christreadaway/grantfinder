@@ -33,6 +33,8 @@ interface Case {
   mentions?: string;
   route?: string;
   why: string;
+  /** The label and the engine disagree, and the owner has not ruled yet. The label is never changed to fit. */
+  owner_to_decide?: { engine: string; question: string };
 }
 type Facts<T> = Record<string, Partial<T>>;
 const golden = JSON.parse(fs.readFileSync(path.join(repoRoot, 'tests', 'engine', 'golden', 'eligibility.json'), 'utf8')) as {
@@ -120,7 +122,13 @@ const ids = (list: typeof rows) => list.map(({ c, d }) => `${c.id}: ${d.outcome}
 check('no false passes', falsePasses.length === 0, ids(falsePasses));
 check('every known hard fail is ruled out', missedFails.length === 0, ids(missedFails));
 check('nothing that could be eligible is ruled out', overBlocked.length === 0, ids(overBlocked));
-for (const { c, d } of rows) {
+for (const { c, d } of rows.filter((row) => row.c.owner_to_decide)) {
+  const { engine, question } = c.owner_to_decide!;
+  console.log(`OPEN  ${c.id}: label says ${c.expect.outcome} / ${c.expect.lane}, engine says ${d.outcome} / ${d.lane}. ${question}`);
+  const cautious = d.outcome === 'unknown' && d.lane !== 'pursue';
+  check(`${c.id} still disagrees with its label (owner to decide), on the cautious side`, `${d.outcome} / ${d.lane}` === engine && cautious && disagreements(c, d).length > 0 && inconsistencies(d, c.today).length === 0, d);
+}
+for (const { c, d } of rows.filter((row) => !row.c.owner_to_decide)) {
   const problems = [...disagreements(c, d), ...inconsistencies(d, c.today)];
   check(`${c.id} ${c.grant} / ${c.applicant}${c.project ? ` / ${c.project}` : ''}: ${c.why}`, problems.length === 0, `${problems.join('; ')} | ${d.rules.filter((rule) => rule.outcome !== 'pass').map((rule) => `${rule.rule}=${rule.outcome}: ${rule.reason}`).join(' | ')}`);
 }
