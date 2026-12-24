@@ -90,7 +90,7 @@ export function buildMarkdown(kind: WriterExportKind, app: Application, spec: Gr
     const cells = (row: string[]) => `| ${row.map((cell) => cell.replace(/\|/g, '\\|')).join(' | ')} |`;
     lines.push('## Budget', '', cells(BUDGET_HEAD), '|---|---:|---:|---:|---:|', ...budgetRows(extras.budget).map(cells), '');
   }
-  const checklist = submissionChecklist(spec, extras.attachments);
+  const checklist = isDraft(kind) ? submissionChecklist(spec, extras.attachments) : []; // our own list, not for the funder
   if (checklist.length) {
     lines.push('---', '## Submission Checklist', ...checklist.map((item) => `- [ ] ${item}`));
   }
@@ -209,7 +209,7 @@ export async function buildDocx(kind: WriterExportKind, app: Application, spec: 
       }),
     );
   }
-  const checklist = submissionChecklist(spec, extras.attachments);
+  const checklist = isDraft(kind) ? submissionChecklist(spec, extras.attachments) : []; // our own list, not for the funder
   if (checklist.length) {
     children.push(new Paragraph({ children: [new PageBreak()] }));
     children.push(new Paragraph({ text: 'Submission Checklist', heading: HeadingLevel.HEADING_1 }));

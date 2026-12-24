@@ -8,20 +8,23 @@ import crypto from 'node:crypto';
 import { deadlinePassed, parseDeadline } from '../deadlines';
 import { applicantsFor } from '../lifecycle/applicants';
 import type {
-  Application, AttachmentItem, BudgetView, EligibilityDecision, Gap, Grant, GrantSpec, Preflight, PreflightCheck, SectionDraft,
+  Application, AttachmentItem, BudgetView, EligibilityDecision, Gap, Grant, GrantSpec, OrganizationProfile, Preflight, PreflightCheck, SectionDraft,
 } from '../types';
 import { getGrantOrFoundation } from './ai';
-import { attachmentList, attachmentProblem, longDate } from './attachments';
+import { attachmentProblem, longDate } from './attachments';
 import { budgetView, emptyBudget } from './budget';
 import { bestEligibility } from './eligibility';
 import { blockingGaps, draftsVsSpec, findPlaceholders, limitsFor, overLimitLabel } from './writer';
-import { getAttachments, getBudget } from './writerRepo';
-import { loadLiveSections } from './writerState';
+import { getBudget } from './writerRepo';
+import { loadAttachments, loadLiveSections } from './writerState';
 
 export interface PackageData {
   app: Application;
+  profile: OrganizationProfile | null;
   spec: GrantSpec | null;
   gaps: Gap[];
+  /** Every saved section, live. */
+  sections: SectionDraft[];
   /** Live sections that answer the current requirements, and those that no longer do. */
   current: SectionDraft[];
   stale: SectionDraft[];
@@ -34,20 +37,22 @@ export interface PackageData {
 }
 
 export async function loadPackage(userId: string, app: Application, today: string): Promise<PackageData> {
-  const [{ profile, spec, gaps, sections }, budget, attachments, grant] = await Promise.all([
+  const [{ profile, spec, gaps, sections }, budget, grant] = await Promise.all([
     loadLiveSections(userId, app),
     getBudget(userId, app.id),
-    getAttachments(userId, app.id),
     getGrantOrFoundation(userId, app.grant_id),
   ]);
+  const attachments = await loadAttachments(userId, app, spec);
   const coverage = spec ? draftsVsSpec(sections, spec) : { current: [], stale: sections, missing: [] };
   return {
     app,
+    profile,
     spec,
     gaps,
+    sections,
     ...coverage,
     budget: budgetView(budget ?? emptyBudget(app.id)),
-    attachments: attachmentList(spec, attachments?.items ?? []),
+    attachments,
     grant,
     eligibility: grant ? bestEligibility(grant, await applicantsFor(userId, profile), null, today) : null,
     today,
@@ -97,9 +102,9 @@ export function buildPreflight(data: PackageData): Preflight {
   });
   inSections('claims_supported', 'Every claim is backed or confirmed', claims, 'Every claim is backed by a fact or confirmed by a person, and no text changed since it was checked.', `${plural(claims.length, 'section')} still ${claims.length === 1 ? 'has' : 'have'} claims to settle.`);
 
-  check('strategy_confirmed', 'The strategy is confirmed', app.strategy_confirmed ? [] : ['Not confirmed.'], 'A person confirmed the strategy.', 'Review the strategy and confirm it.', 'writer-strategy', 'Go to the strategy');
+  check('strategy_confirmed', 'The strategy is confirmed', app.strategy_confirmed ? [] : ['Not confirmed.'], 'A person confirmed the strategy.', 'Review the strategy and confirm it.', 'writer-fit', 'Go to the strategy');
   const gaps = blockingGaps(data.gaps).map((gap) => gap.description);
-  check('gaps_settled', 'No serious gap is open', gaps, 'No serious gap is open.', `${plural(gaps.length, 'serious gap')} still open. Answer, confirm or set aside each one.`, 'writer-gaps', 'Go to the gaps');
+  check('gaps_settled', 'No serious gap is open', gaps, 'No serious gap is open.', `${plural(gaps.length, 'serious gap')} still open. Answer, confirm or set aside each one.`, 'missing-info', 'Go to the gaps');
 
   // Old drafts carry no date, so nothing shows they were written after the requirements were last read.
   const readAt = (d: SectionDraft) => [d.text_updated_at, d.claims_review?.by === 'person' ? d.claims_review.at : null].filter(Boolean).sort().pop() ?? '';
@@ -113,12 +118,12 @@ export function buildPreflight(data: PackageData): Preflight {
 
   const due = parseDeadline(app.deadline, today);
   const late = deadlinePassed(app.deadline, today);
-  check('deadline_open', 'The deadline has not passed', late ? [`The deadline was ${app.deadline}.`] : [], due ? `Due ${longDate(due)}.` : 'No exact deadline is recorded. Check the date with the funder.', `The deadline (${app.deadline}) has passed. If the funder set a new date, update it on the grant.`, 'writer-top', 'Go to the top');
+  check('deadline_open', 'The deadline has not passed', late ? [`The deadline was ${app.deadline}.`] : [], due ? `Due ${longDate(due)}.` : 'No exact deadline is recorded. Check the date with the funder.', `The deadline (${app.deadline}) has passed. If the funder set a new date, update it on the grant.`, 'writer-header', 'Go to the top');
 
   const failed = data.eligibility?.outcome === 'fail' ? data.eligibility.rules.filter((rule) => rule.outcome === 'fail').map((rule) => rule.reason) : [];
   const excluded = data.grant?.religious_eligibility === 'excluded';
   const barred = failed.length ? failed : excluded || data.eligibility?.outcome === 'fail' ? ['This funder does not fund religious schools or parishes, or another eligibility rule was not met.'] : [];
-  check('eligible', 'No eligibility rule fails', barred, data.eligibility?.outcome === 'pass' ? 'The eligibility rules pass.' : 'No eligibility rule fails, but not everything could be confirmed. Check the funder\'s rules yourself.', 'Your organization does not meet a rule for this grant.', 'writer-top', 'Go to the top');
+  check('eligible', 'No eligibility rule fails', barred, data.eligibility?.outcome === 'pass' ? 'The eligibility rules pass.' : 'No eligibility rule fails, but not everything could be confirmed. Check the funder\'s rules yourself.', 'Your organization does not meet a rule for this grant.', 'writer-header', 'Go to the top');
 
   const canApprove = checks.every((item) => item.passed);
   const fingerprint = packageFingerprint(data);

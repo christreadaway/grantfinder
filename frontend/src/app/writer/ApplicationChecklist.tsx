@@ -18,7 +18,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { AlertTriangle, ArrowRight, CheckCircle, Circle, ListChecks, Loader2 } from 'lucide-react';
 import api, { errorDetail } from '@/lib/api';
-import type { Application, Gap, GrantSpec, RequiredSection, Scorecard, SectionDraft } from '@/server/types';
+import { itemKey } from '@/server/services/checklistKey';
+import type { Application, AttachmentItem, Gap, GrantSpec, RequiredSection, Scorecard, SectionDraft } from '@/server/types';
 
 // =============================================================================
 // Contract
@@ -32,10 +33,11 @@ import type { Application, Gap, GrantSpec, RequiredSection, Scorecard, SectionDr
  *                         approval gate: the person confirms it, never the page)
  *   draft-missing         step 4: draft the sections with no draft yet (all of them when none is)
  *   score                 step 5: score the draft
- *   export                step 6: export (the person still picks the format and clicks)
+ *   export                step 7: final checks, approval and the submission package (the person clicks)
  *   scroll:<anchor>       bring something into view: "missing-info" (step 3),
  *                         "section-<section id>" (that section's draft; the page marks it
- *                         with data-section-id), "checklist-attachments" (this card's list)
+ *                         with data-section-id), "writer-attachments" (the documents to send),
+ *                         "checklist-attachments" (this card's format rules)
  */
 export type ChecklistAction =
   | 'analyze-requirements'
@@ -57,6 +59,7 @@ export interface ChecklistAppState {
   sections?: Array<Partial<SectionDraft>> | null;
   missing_sections?: Array<{ id?: string; title?: string }> | null;
   stale_section_ids?: string[] | null;
+  attachments?: AttachmentItem[] | null;
   scorecard?: Partial<Scorecard> | null;
   /** Funder History stage: { profile: { process_requirements: string[], exclusions: string[], ... } | null, ... } | null */
   funder_profile?: unknown;
@@ -90,9 +93,6 @@ const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December',
 ];
-
-/** Longest slug kept whole in an item key; a longer text ends in a short hash instead. */
-const SLUG_MAX = 80;
 
 const isMap = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -160,34 +160,6 @@ export function formatDate(iso: string): string {
   return `${MONTH_NAMES[month - 1]} ${Number(match[3])}, ${match[1]}`;
 }
 
-/** A short, stable hash (FNV-1a), to tell long texts apart inside a key. */
-function shortHash(text: string): string {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) {
-    hash ^= text.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return (hash >>> 0).toString(36);
-}
-
-/**
- * The stable key for one checklist item: a prefix ("deliverable", "format",
- * "process") and a slug of its text, so the same requirement keeps its tick
- * when the requirements are re-analyzed with the same wording. A long text
- * keeps 80 characters and gets a short hash, so two long items never share a key.
- */
-export function itemKey(prefix: string, text: string): string {
-  const slug = text
-    .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-  if (slug && slug.length <= SLUG_MAX) return `${prefix}:${slug}`;
-  const base = slug ? slug.slice(0, SLUG_MAX).replace(/-+$/, '') : 'item';
-  return `${prefix}:${base}-${shortHash(slug || text.trim().toLowerCase())}`;
-}
-
 /** The checklist record from the engine, with anything malformed dropped. */
 export function cleanChecklist(value: unknown): ChecklistData {
   const data = isMap(value) ? value : {};
@@ -234,7 +206,7 @@ export interface ChecklistItem {
   label: string;
 }
 
-/** One checkbox per deliverable, format rule and funder process requirement (same key = same item, shown once). */
+/** One checkbox per format rule and funder process requirement (same key = same item, shown once). Documents have their own card. */
 export function checklistItems(spec: ChecklistAppState['grant_spec'], funderProfile: unknown): ChecklistItem[] {
   const items: ChecklistItem[] = [];
   const seen = new Set<string>();
@@ -244,7 +216,6 @@ export function checklistItems(spec: ChecklistAppState['grant_spec'], funderProf
     seen.add(key);
     items.push({ key, label });
   };
-  for (const text of texts(spec?.deliverables)) add('deliverable', text, text);
   for (const text of texts(spec?.format_constraints)) add('format', text, `Format: ${text}`);
   for (const text of funderLists(funderProfile).process) add('process', text, `Funder process: ${text}`);
   return items;
@@ -262,15 +233,14 @@ export interface SectionRow {
   banned: string[];
   /** [NEEDS INPUT] placeholders still in the text. */
   placeholders: number;
-  flaggedClaims: string[];
-  /** Key for "I checked these claims"; it changes when the flagged claims do (a redraft asks again). */
-  claimsKey: string | null;
-  claimsChecked: boolean;
+  /** Claims and numbers a person still has to settle, and whether the text changed since they were checked. */
+  toSettle: number;
+  claimsOutdated: boolean;
   ready: boolean;
 }
 
 /** Each required section in the requirements' order, plus titles of drafts no longer required. */
-export function sectionRows(state: ChecklistAppState, isDone: (key: string) => boolean): { rows: SectionRow[]; stale: string[] } {
+export function sectionRows(state: ChecklistAppState): { rows: SectionRow[]; stale: string[] } {
   const requiredIds = new Set<string>();
   const required = list<Partial<RequiredSection>>(state.grant_spec?.required_sections).filter(
     (section): section is Partial<RequiredSection> & { id: string } => {
@@ -296,7 +266,7 @@ export function sectionRows(state: ChecklistAppState, isDone: (key: string) => b
     if (!draft) {
       return {
         id: section.id, title, drafted: false, words: 0, chars: 0, wordLimit, charLimit, over: false, banned: [],
-        placeholders: 0, flaggedClaims: [], claimsKey: null, claimsChecked: false, ready: false,
+        placeholders: 0, toSettle: 0, claimsOutdated: false, ready: false,
       };
     }
     const text = typeof draft.current_draft === 'string' ? draft.current_draft : '';
@@ -305,15 +275,12 @@ export function sectionRows(state: ChecklistAppState, isDone: (key: string) => b
     const over = draft.over_limit === true || (wordLimit !== null && words > wordLimit) || (charLimit !== null && chars > charLimit);
     const banned = texts(draft.banned_phrase_hits);
     const placeholders = (text.match(NEEDS_INPUT) ?? []).length;
-    const flaggedClaims = list(draft.claims)
-      .filter((claim) => isMap(claim) && claim.flagged === true)
-      .map((claim) => (typeof claim.claim === 'string' ? claim.claim : ''));
-    const claimsKey = flaggedClaims.length ? `claims:${section.id.slice(0, 60)}:${shortHash(flaggedClaims.join('\n'))}` : null;
-    const claimsChecked = claimsKey !== null && isDone(claimsKey);
+    const check = isMap(draft.claim_check) ? draft.claim_check : null;
+    const toSettle = check ? (check.open || 0) + list(check.uncovered).length : list(draft.claims).filter((claim) => isMap(claim) && claim.flagged === true).length;
+    const claimsOutdated = check?.current !== true;
     return {
-      id: section.id, title, drafted: true, words, chars, wordLimit, charLimit, over, banned, placeholders, flaggedClaims, claimsKey,
-      claimsChecked,
-      ready: !over && banned.length === 0 && placeholders === 0 && (flaggedClaims.length === 0 || claimsChecked),
+      id: section.id, title, drafted: true, words, chars, wordLimit, charLimit, over, banned, placeholders, toSettle, claimsOutdated,
+      ready: !over && banned.length === 0 && placeholders === 0 && toSettle === 0 && !claimsOutdated,
     };
   });
 
@@ -350,13 +317,8 @@ export function sectionChips(row: SectionRow): Array<{ text: string; tone: ChipT
   if (row.over) chips.push({ text: 'Over limit', tone: 'red', title: overText(row) || undefined });
   if (row.placeholders) chips.push({ text: `${num(row.placeholders)} to fill in`, tone: 'amber', title: '[NEEDS INPUT] placeholders to replace' });
   if (row.banned.length) chips.push({ text: 'Banned phrases', tone: 'red', title: row.banned.join(', ') });
-  if (row.flaggedClaims.length) {
-    chips.push(
-      row.claimsChecked
-        ? { text: `${plural(row.flaggedClaims.length, 'claim')} checked`, tone: 'gray' }
-        : { text: plural(row.flaggedClaims.length, 'unsupported claim'), tone: 'yellow', title: row.flaggedClaims.join('; ') },
-    );
-  }
+  if (row.toSettle) chips.push({ text: `${plural(row.toSettle, 'claim')} to settle`, tone: 'yellow' });
+  else if (row.claimsOutdated) chips.push({ text: 'Claims to check', tone: 'yellow', title: 'The text changed after its claims were checked' });
   if (row.ready) chips.push({ text: 'Ready', tone: 'green' });
   return chips;
 }
@@ -419,7 +381,7 @@ function someOf(names: string[], max = 3, separator = ', '): string {
 
 /**
  * The single most important next action, in the order an application has to go.
- * From the claims check on, the answer depends on what was ticked off, so
+ * The format rules depend on what was ticked off, so
  * until that record has loaded (`ticks`) the step says so instead of guessing.
  */
 export function nextStep(
@@ -428,6 +390,7 @@ export function nextStep(
   items: ChecklistItem[],
   gaps: GapSummary,
   isDone: (key: string) => boolean,
+  attachments: AttachmentItem[],
   ticks: 'loading' | 'loaded' | 'failed' = 'loaded',
 ): NextStep {
   if (!isMap(state.grant_spec)) {
@@ -500,23 +463,29 @@ export function nextStep(
   if (ticks === 'loading') return { text: 'Checking what you have already ticked off...', action: null };
   if (ticks === 'failed') {
     return {
-      text: "Couldn't load what you have ticked off, so the rest of this list is unknown. Click Try again under Attachments and requirements.",
+      text: "Couldn't load what you have ticked off, so the rest of this list is unknown. Click Try again under Format rules and requirements.",
       action: null,
     };
   }
-  const toCheck = rows.filter((row) => row.flaggedClaims.length > 0 && !row.claimsChecked);
+  const toCheck = rows.filter((row) => row.toSettle > 0 || row.claimsOutdated);
   if (toCheck.length) {
-    const total = toCheck.reduce((sum, row) => sum + row.flaggedClaims.length, 0);
     return {
-      text: `Check ${plural(total, 'unsupported claim')}: ${someOf(toCheck.map((row) => `${row.title} (${num(row.flaggedClaims.length)})`), 4)}. Add the evidence or take the claim out, then tick "I checked these claims" under Sections.`,
+      text: `Settle the claims in ${someOf(toCheck.map((row) => (row.toSettle ? `${row.title} (${num(row.toSettle)})` : row.title)), 4)}. Under each section, confirm what is true, fix what is not, and check claims again after you change the text.`,
       action: { id: `scroll:section-${toCheck[0].id}`, label: 'Go to section' },
+    };
+  }
+  const waiting = attachments.filter((item) => !item.no_longer_required && item.status === 'needed');
+  if (waiting.length) {
+    return {
+      text: `Gather the documents to send (${num(waiting.length)} still needed): ${someOf(waiting.map((item) => clip(item.name, 60)), 3, '; ')}.`,
+      action: { id: 'scroll:writer-attachments', label: 'Go to attachments' },
     };
   }
   const left = items.filter((item) => !isDone(item.key));
   if (left.length) {
     return {
-      text: `Gather and tick off the attachments and requirements still open (${num(left.length)} of ${num(items.length)}): ${someOf(left.map((item) => clip(item.label, 60)), 3, '; ')}.`,
-      action: { id: 'scroll:checklist-attachments', label: 'Go to attachments' },
+      text: `Check off the format rules and requirements still open (${num(left.length)} of ${num(items.length)}): ${someOf(left.map((item) => clip(item.label, 60)), 3, '; ')}.`,
+      action: { id: 'scroll:checklist-attachments', label: 'Go to the list' },
     };
   }
   if (!isMap(state.scorecard)) {
@@ -525,15 +494,18 @@ export function nextStep(
       action: { id: 'score', label: 'Get a reviewer score' },
     };
   }
+  if (state.application?.status === 'submitted') {
+    return { text: 'Submitted, and recorded here. Watch for a reply from the funder.', action: { id: 'export', label: 'See the record' } };
+  }
   if (state.application?.status === 'export') {
     return {
-      text: "Exported. Read the file through once, then submit it through the funder's own process: nothing is sent automatically.",
-      action: { id: 'export', label: 'Go to export' },
+      text: "The submission package is downloaded. Read the file through once, submit it through the funder's own process, then record the date in step 7. Nothing is sent automatically.",
+      action: { id: 'export', label: 'Go to the final checks' },
     };
   }
   return {
-    text: 'Everything on this checklist is ready. Export the application (step 6), read it through once, and submit it yourself: nothing is sent to the funder automatically.',
-    action: { id: 'export', label: 'Go to export' },
+    text: 'Everything on this checklist is ready. Run the final checks and approve the application (step 7), then submit it yourself. Nothing is sent to the funder automatically.',
+    action: { id: 'export', label: 'Go to the final checks' },
   };
 }
 
@@ -654,21 +626,22 @@ export default function ApplicationChecklist({ appId, state, busy, onAction }: A
 
   const act = (action: ChecklistAction) => onAction?.(action);
   const spec = isMap(state.grant_spec) ? state.grant_spec : null;
-  const { rows, stale } = sectionRows(state, isDone);
+  const { rows, stale } = sectionRows(state);
   const items = checklistItems(spec, state.funder_profile);
   const gaps = gapSummary(state);
-  const step = nextStep(state, rows, items, gaps, isDone, data ? 'loaded' : loadMessage ? 'failed' : 'loading');
+  const attachments = list(state.attachments).filter((item) => isMap(item) && !item.no_longer_required);
+  const step = nextStep(state, rows, items, gaps, isDone, attachments, data ? 'loaded' : loadMessage ? 'failed' : 'loading');
   const stepAction = onAction ? step.action : null;
   const deadline = deadlineLine(data, rawDeadline);
-  const total = rows.length + items.length;
-  const readyCount = rows.filter((row) => row.ready).length + items.filter((item) => isDone(item.key)).length;
+  const total = rows.length + items.length + attachments.length;
+  const readyCount = rows.filter((row) => row.ready).length + items.filter((item) => isDone(item.key)).length + attachments.filter((item) => item.status !== 'needed').length;
   // The count needs the ticked-off record: none while it loads, and none (the error says why) if it could not load.
   const readiness =
     total === 0 ? 'Nothing to check off yet' : data ? `${num(readyCount)} of ${num(total)} ready` : loadMessage ? null : 'Counting what is ready...';
   const exclusions = funderLists(state.funder_profile).exclusions;
   const scorecard = isMap(state.scorecard) ? state.scorecard : null;
   const score = scorecard && typeof scorecard.overall_score === 'number' ? Math.round(scorecard.overall_score) : null;
-  const exported = state.application?.status === 'export';
+  const status = state.application?.status;
 
   /** The checkbox for one ticked-off item, with its inline save error. */
   const checkbox = (key: string, label: string, text: ReactNode, className: string) => {
@@ -741,12 +714,6 @@ export default function ApplicationChecklist({ appId, state, busy, onAction }: A
                       <Chip key={chip.text} tone={chip.tone} title={chip.title}>{chip.text}</Chip>
                     ))}
                   </div>
-                  {row.claimsKey && checkbox(
-                    row.claimsKey,
-                    `I checked these claims (${row.title})`,
-                    <>I checked these claims<span className="sr-only"> in {row.title}</span></>,
-                    'mt-1 text-xs text-gray-400',
-                  )}
                 </li>
               ))}
             </ul>
@@ -757,12 +724,20 @@ export default function ApplicationChecklist({ appId, state, busy, onAction }: A
         </div>
 
         <div id="checklist-attachments">
-          <h3 className="text-sm font-semibold mb-2">Attachments and requirements</h3>
+          <h3 className="text-sm font-semibold mb-2">Attachments, format rules and requirements</h3>
+          {attachments.length > 0 && (
+            <p className="mb-2 text-sm text-gray-200">
+              {num(attachments.filter((item) => item.status !== 'needed').length)} of {plural(attachments.length, 'attachment')} settled.{' '}
+              {onAction && (
+                <button type="button" className={LINK_BUTTON} disabled={busy} onClick={() => act('scroll:writer-attachments')}>Go to attachments</button>
+              )}
+            </p>
+          )}
           {!spec ? (
             <p className="text-xs text-gray-500">The attachments and format rules appear once the requirements are analyzed.</p>
           ) : items.length === 0 ? (
             <p className="text-xs text-gray-500">
-              The requirements list no attachments or format rules. Check the funder&apos;s guidelines for anything else to send.
+              The requirements list no format rules. Check the funder&apos;s guidelines for anything else to send.
             </p>
           ) : (
             <ul className="space-y-1.5">
@@ -844,8 +819,8 @@ export default function ApplicationChecklist({ appId, state, busy, onAction }: A
             <GateLine ok={scorecard !== null}>
               {scorecard ? (score !== null ? `Scored ${num(score)}/100` : 'Scored') : 'Not scored yet'}
             </GateLine>
-            <GateLine ok={exported}>
-              {exported ? 'Exported' : 'Not exported yet (you export and submit it yourself)'}
+            <GateLine ok={status === 'export' || status === 'submitted'}>
+              {status === 'submitted' ? 'Submitted by you' : status === 'export' ? 'Submission package downloaded (you submit it yourself)' : 'Not submitted yet (you approve, download and submit it yourself)'}
             </GateLine>
           </ul>
           {exclusions.length > 0 && (

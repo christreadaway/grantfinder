@@ -52,7 +52,6 @@ import {
   newId,
   normalizeLineBreaks,
   draftFitsSection,
-  draftsVsSpec,
   openGapsByCoverage,
   overLimitLabel,
   replacedQuestionMessage,
@@ -190,22 +189,17 @@ async function listUserApplications(ctx: RequestContext): Promise<Application[]>
 async function getApplicationState(ctx: RequestContext): Promise<Record<string, unknown>> {
   const user = await ctx.user();
   const app = await loadApplication(user.id, ctx.params.appId);
-  const [gaps, profile, spec, analysis, intake, drafts, scorecard, funder] = await Promise.all([
-    getGaps(user.id, app.id),
-    getProfile(user.id),
-    getGrantSpec(user.id, app.grant_id),
+  // Sections are re-checked on every read against the CURRENT requirements, banned phrases and
+  // facts, and so are the final checks (nothing is saved).
+  const [data, analysis, intake, scorecard, funder] = await Promise.all([
+    loadPackage(user.id, app, todayIso()),
     getFitAnalysis(user.id, app.id),
     getIntakeRequests(user.id, app.id),
-    listSectionDrafts(user.id, app.id),
     getScorecard(user.id, app.id),
     getFunderRecord(user.id, app.grant_id),
   ]);
+  const { gaps, profile, spec, sections } = data;
   const voice = profile?.voice_profile ?? null;
-  const coverage = spec ? draftsVsSpec(drafts, spec) : null;
-  // Over-limit flags, counts and banned phrases re-checked against the CURRENT
-  // requirements and banned phrases, and claims against the CURRENT facts, on every read (copies; nothing is saved).
-  const evidence = await loadEvidence(user.id, app.id, profile, gaps);
-  const sections = liveSections(drafts, spec, profile, evidence);
   return {
     application: app,
     has_voice_profile: Boolean(voice && voice.style_guidelines),
@@ -217,12 +211,15 @@ async function getApplicationState(ctx: RequestContext): Promise<Record<string, 
     intake_requests: intake,
     sections,
     // Required sections with no draft yet, and drafts the current requirements no longer ask for.
-    missing_sections: coverage ? coverage.missing.map((section) => ({ id: section.id, title: section.title })) : [],
-    stale_section_ids: coverage ? coverage.stale.map((draft) => draft.section_id) : [],
+    missing_sections: data.missing.map((section) => ({ id: section.id, title: section.title })),
+    stale_section_ids: spec ? data.stale.map((draft) => draft.section_id) : [],
+    budget: data.budget,
+    attachments: data.attachments,
+    preflight: buildPreflight(data),
     // The pass/fail checklist describes the text as it is now (a hand edit after scoring
     // can go over a limit), from the same live check export uses. The score itself is kept.
     scorecard: scorecard
-      ? { ...scorecard, compliance_results: complianceResults(spec ? draftsVsSpec(sections, spec).current : sections) }
+      ? { ...scorecard, compliance_results: complianceResults(spec ? data.current : sections) }
       : null,
     // What this funder has actually funded (notes, files, web research and the profile built from them).
     funder_profile: funderRecordView(funder),

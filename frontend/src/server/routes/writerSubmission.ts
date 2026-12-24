@@ -26,8 +26,8 @@ import { decide, liveClaims, locateSentence, personClaim, reviewOf, sentencesOf,
 import { evidenceMap } from '../services/evidence';
 import { buildPreflight, loadPackage, packageFingerprint, refusal } from '../services/submission';
 import { loadApplication, loadWriterProfile, sectionsJobKey, withUrgency, WRITER_MESSAGES } from '../services/writer';
-import { getAttachments, getBudget, getGrantSpec, getSectionDraft, touchApplication, updateAttachments, updateBudget, updateSectionDraft } from '../services/writerRepo';
-import { liveSection, loadEvidence } from '../services/writerState';
+import { getBudget, getGrantSpec, getSectionDraft, touchApplication, updateAttachments, updateBudget, updateSectionDraft } from '../services/writerRepo';
+import { liveSection, loadAttachments, loadEvidence } from '../services/writerState';
 import type { Application, AttachmentItem, BudgetView, ClaimFlag, Preflight, SectionDraft } from '../types';
 
 async function context(ctx: RequestContext): Promise<{ userId: string; app: Application }> {
@@ -160,8 +160,7 @@ async function saveBudget(ctx: RequestContext): Promise<BudgetView> {
 // --- Attachments -----------------------------------------------------------
 
 async function attachmentsNow(userId: string, app: Application, saved?: AttachmentItem[]): Promise<{ items: AttachmentItem[] }> {
-  const [spec, record] = await Promise.all([getGrantSpec(userId, app.grant_id), saved ? null : getAttachments(userId, app.id)]);
-  return { items: attachmentList(spec, saved ?? record?.items ?? []) };
+  return { items: await loadAttachments(userId, app, await getGrantSpec(userId, app.grant_id), saved) };
 }
 
 async function readAttachments(ctx: RequestContext) {
@@ -196,10 +195,10 @@ async function addAttachment(ctx: RequestContext) {
 async function saveAttachment(ctx: RequestContext) {
   const { userId, app } = await context(ctx);
   const body = await ctx.json();
-  const spec = await getGrantSpec(userId, app.grant_id);
+  // From the merged list, so a requirement nobody has touched yet can be saved for the first time.
+  const shown = (await attachmentsNow(userId, app)).items.find((item) => item.id === ctx.params.attachmentId);
   return writeAttachments(userId, app, 'attachment_updated', (items) => {
-    // From the merged list, so a requirement nobody has touched yet can be saved for the first time.
-    const item = attachmentList(spec, items).find((other) => other.id === ctx.params.attachmentId);
+    const item = items.find((other) => other.id === ctx.params.attachmentId) ?? (shown?.version === 0 ? shown : undefined);
     if (!item) throw new HttpError(404, 'That attachment is not on the list any more. Reload the page.');
     if (body.version !== undefined && body.version !== item.version) throw new HttpError(409, SAVED_ELSEWHERE);
     const next = changeAttachment(item, body);

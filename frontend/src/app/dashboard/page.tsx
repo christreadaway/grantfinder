@@ -140,7 +140,8 @@ const APPLICATION_STATUS_LABELS: Record<string, string> = {
   intake: 'Gathering information',
   drafting: 'Drafting',
   review: 'Reviewing the draft',
-  export: 'Ready to export',
+  export: 'Ready to submit',
+  submitted: 'Submitted',
 };
 
 /** Keyboard focus ring for a "Browse Files" label that sits right after its (visually hidden) file input. */

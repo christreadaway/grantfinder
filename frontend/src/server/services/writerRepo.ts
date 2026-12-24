@@ -38,6 +38,8 @@ export const sectionDraftKey = (userId: string, appId: string, sectionId: string
 export const scorecardKey = (userId: string, appId: string) => `${appBase(userId, appId)}/scorecard`;
 export const budgetKey = (userId: string, appId: string) => `${appBase(userId, appId)}/budget`;
 export const attachmentsKey = (userId: string, appId: string) => `${appBase(userId, appId)}/attachments`;
+/** The Application Checklist's ticks (routes/checklist.ts). */
+export const checklistKey = (userId: string, appId: string) => `${userBase(userId)}/checklist/${keyPart(appId)}`;
 export const funderKey = (userId: string, grantId: string) => `${userBase(userId)}/funder/${keyPart(grantId)}`;
 
 // =============================================================================

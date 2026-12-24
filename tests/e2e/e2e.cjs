@@ -1180,7 +1180,7 @@ async function journey(browser) {
     await shot('back-from-writer');
     const appsText = await apps.innerText();
     check('"Your applications" lists the Kenedy application', appsText.includes(KENEDY), appsText);
-    check('application row shows the funder and status', /Kenedy Memorial Foundation/.test(appsText) && /·\s*(Ready to export|Reviewing the draft|Drafting|Gathering information|Reading requirements|Getting started)/i.test(appsText), appsText);
+    check('application row shows the funder and status', /Kenedy Memorial Foundation/.test(appsText) && /·\s*(Ready to submit|Submitted|Reviewing the draft|Drafting|Gathering information|Reading requirements|Getting started)/i.test(appsText), appsText);
     if (urgency.urgent) check('application row says "deadline soon"', /deadline soon/i.test(appsText), appsText);
 
     // Pretend this guest loaded an older starter database, so the reload shows the update notice.
@@ -1464,7 +1464,7 @@ async function writerFlow(page, S, urgency) {
     check('banned phrase ("We are thrilled") was rewritten by Enforce', !/we are thrilled/i.test(sectionTexts) && sectionTexts.includes(FX.MARKERS.enforced), sectionTexts.slice(0, 600));
     check('the section notes that Enforce rewrote a banned phrase', /Voice enforcement rewrote banned phrases/i.test(text), text.slice(0, 600));
     check('no "Banned phrases present" warnings', !/Banned phrases present/.test(text));
-    check('unsupported claim flagged for review', /Unsupported claims: .*Enrollment grew 12 percent/.test(text), text.slice(0, 900));
+    check('a claim with no fact behind it is listed to settle', /Claims to back up[\s\S]*Enrollment grew 12 percent/.test(text) && /This is true/.test(text), text.slice(0, 900));
     const drafts = await promptsFor('section_draft_v2', before);
     const enforces = await promptsFor('voice_enforce_v1', before);
     check('one section_draft_v2 call per section', drafts.length === FX.SECTIONS.length, drafts.length);
@@ -1582,7 +1582,85 @@ async function writerFlow(page, S, urgency) {
     check('form map has every section', FX.SECTIONS.every((s) => flat.includes(s.title)), flat.slice(0, 300));
     check('form map carries limits for portal fields', /1000/.test(flat) && /300/.test(flat), flat.slice(0, 400));
     const app = await appApi();
-    check('application status becomes "export"', app.application?.status === 'export', app.application?.status);
+    check('a working draft does not change the application status', app.application?.status === 'review', app.application?.status);
+    check('every working draft says so first', wordText.includes('WORKING DRAFT') && /^> \*\*WORKING DRAFT/.test(mdText) && /^WORKING DRAFT/.test(txtText) && /^WORKING DRAFT/.test(parsed?.document || ''), mdText.slice(0, 200));
+    check('the file names say working draft', [docx, md, txt, map].every((f) => /WORKING_DRAFT/.test(f.name)), docx.name);
+  });
+
+  await step('Writer 11b: settle claims, budget, attachments, final checks, approval, submission', async () => {
+    const errorBox = alertBox(page);
+    const base = `/api/writer/applications/${S.appId}`;
+    const submitCard = page.locator('#writer-submit');
+    const idle = () => page.locator('[role="status"]').waitFor({ state: 'detached', timeout: 30000 });
+    check('the final checks list what is left, and the package cannot be downloaded yet',
+      /checks still to pass/.test(await submitCard.innerText()) && (await submitCard.getByRole('button', { name: 'Final Word file' }).isDisabled()), (await submitCard.innerText()).slice(0, 400));
+
+    // One claim by hand in the browser; the rest the same way through the API.
+    const need = page.locator('[data-claims-for]').first();
+    const before = await need.getByRole('button', { name: 'This is true' }).count();
+    await need.getByRole('button', { name: 'This is true' }).first().click();
+    await waitUntil(async () => (await need.getByRole('button', { name: 'This is true' }).count()) < before, 30000, 'the confirmed claim to leave the list');
+    check('"This is true" settles a claim', true);
+    for (let pass = 0; pass < 3; pass++) {
+      for (const section of (await appApi()).sections) {
+        const path = `${base}/sections/${section.section_id}`;
+        let now = section;
+        if (!now.claim_check.current) now = (await api('PUT', `${path}/claims-review`, { token: S.token, json: { text_hash: now.claim_check.text_hash } })).data;
+        for (const claim of now.claims.filter((c) => c.flagged)) await api('PUT', `${path}/claims/${claim.id}`, { token: S.token, json: { decision: 'confirmed' } });
+        for (const text of new Set(now.claim_check.uncovered.map((u) => u.sentence))) await api('POST', `${path}/claims`, { token: S.token, json: { sentence: text, decision: 'confirmed' } });
+      }
+    }
+    await page.reload();
+    await page.locator('#writer-budget').waitFor({ timeout: 30000 });
+    const budget = page.locator('#writer-budget');
+    await budget.getByRole('button', { name: 'Add a line' }).click();
+    await budget.getByLabel(/what it pays for/).fill('Gym roof repair');
+    await budget.getByLabel('Requested').fill('12,500.50');
+    await budget.getByLabel('Most the funder gives').fill('10,000');
+    await budget.getByRole('button', { name: 'Save the budget' }).click();
+    await budget.getByText(/over the funder's limit/).waitFor({ timeout: 30000 });
+    check('the budget adds up in code and says it is over the cap', /\$12,500\.50 in all/.test(await budget.innerText()) && /\$2,500\.50 over/.test(await budget.innerText()), (await budget.innerText()).slice(0, 500));
+    await budget.getByLabel('Most the funder gives').fill('50,000');
+    await budget.getByRole('button', { name: 'Save the budget' }).click();
+    await budget.getByText('The budget adds up.').waitFor({ timeout: 30000 });
+
+    const documents = page.locator('#writer-attachments');
+    const total = await documents.locator('li').count();
+    check('the documents the funder asks for are listed', total > 0, total);
+    for (let i = 0; i < total; i++) {
+      const item = documents.locator('li').nth(i);
+      await item.getByLabel('Status').selectOption('ready');
+      await item.getByLabel('Where it is kept').fill('Office drive, Grants folder');
+      await item.getByRole('button', { name: 'Save' }).click();
+      await item.getByRole('button', { name: 'Save' }).waitFor({ state: 'detached', timeout: 30000 });
+      await idle();
+    }
+    const left = (await appApi()).preflight.checks.filter((c) => !c.passed).map((c) => `${c.id}: ${c.message} ${c.details.join(' ')}`);
+    check('only the approval is left', left.length === 1 && left[0].startsWith('approved'), left);
+
+    await page.setViewportSize({ width: 375, height: 800 });
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    check('the writer page fits a phone (no sideways scrolling)', wide <= 1, `${wide}px too wide`);
+    await page.locator('#writer-submit').screenshot({ path: path.join(ARTIFACTS, 'writer-submit-phone.png') });
+    await page.locator('#writer-budget').screenshot({ path: path.join(ARTIFACTS, 'writer-budget-phone.png') });
+    await page.locator('[data-section-id]').first().screenshot({ path: path.join(ARTIFACTS, 'writer-section-phone.png') });
+    await page.setViewportSize({ width: 1280, height: 900 });
+
+    await submitCard.getByLabel(/I read the whole application/).check();
+    await submitCard.getByLabel('Your role').fill('Principal');
+    await submitCard.getByRole('button', { name: 'Approve this version' }).click();
+    await submitCard.getByText(/Approved .* by Principal/).waitFor({ timeout: 30000 });
+    const final = await downloadFrom(page, () => submitCard.getByRole('button', { name: 'Final Markdown file' }).click(), errorBox);
+    check('the submission package downloads without the draft label', /_submission_/.test(final.name) && !/WORKING DRAFT/.test(final.buf.toString('utf8')) && /Gym roof repair/.test(final.buf.toString('utf8')), final.name);
+    await submitCard.getByLabel('Date you sent it').fill(new Date(Date.now() - 86400000).toISOString().slice(0, 10));
+    await submitCard.getByLabel(/Receipt/).fill('Confirmation 12345');
+    await submitCard.getByRole('button', { name: 'Record that it was submitted' }).click();
+    await submitCard.getByText(/Receipt: Confirmation 12345/).waitFor({ timeout: 30000 });
+    check('recording the submission sets the status', (await appApi()).application.status === 'submitted');
+    // The draft that the restart check compares with is the one saved now.
+    const md = await api('POST', `${base}/export`, { token: S.token, json: { format: 'md' } });
+    S.mdExport = md.text;
+    writeState({ mdExportSha: mdHash(md.text) });
   });
 
   await step('Writer 12: Copy debug bundle', async () => {

@@ -15,7 +15,7 @@ import crypto from 'node:crypto';
 import { asRecord, asString, asStringList } from '../json';
 import type { ClaimCheckView, ClaimFlag, ClaimsReview, ClaimState, SectionDraft, UncoveredFigure } from '../types';
 import type { EvidenceItem } from './evidence';
-import { findFigures, hasFigure } from './figures';
+import { findFigures, hasFigure, type Figure } from './figures';
 
 const FACT_ID = /fact_[0-9a-f]{10}/g;
 /** More claims than this in one section is a broken answer, not a section. */
@@ -37,7 +37,8 @@ export function sentencesOf(text: string): string[] {
   const out: string[] = [];
   for (const line of text.split(/\n+/)) {
     let current = '';
-    for (const piece of line.trim().split(/(?<=[.!?]["'\u201D\u2019)\]]*)\s+/)) {
+    const pieces = line.trim().replace(/([.!?]["'\u201D\u2019)\]]*)\s+/g, '$1\n').split('\n');
+    for (const piece of pieces) {
       current = current ? `${current} ${piece}` : piece;
       if (ABBREVIATION.test(current)) continue;
       if (current.trim()) out.push(oneLine(current));
@@ -59,11 +60,17 @@ function stems(text: string): Set<string> {
   return new Set(words.filter((word) => !STOP.has(word)).map((word) => word.slice(0, 5)));
 }
 
-function overlap(claim: string, text: string): number {
-  const wanted = stems(claim);
+function overlap(claim: string, text: string, wanted = stems(claim), have = stems(text)): number {
   if (!wanted.size) return 1;
-  const have = stems(text);
   return [...wanted].filter((stem) => have.has(stem)).length / wanted.size;
+}
+
+/** Each sentence read once, however many claims are compared with it. */
+const readings = new WeakMap<string[], Array<{ sentence: string; figures: Figure[]; stems: Set<string> }>>();
+function read(sentences: string[]) {
+  const known = readings.get(sentences) ?? sentences.map((sentence) => ({ sentence, figures: findFigures(sentence, true), stems: stems(sentence) }));
+  readings.set(sentences, known);
+  return known;
 }
 
 /** The sentence of the text a claim is about: the one given if it is there word for word, else the closest. Null when none is. */
@@ -76,9 +83,10 @@ export function locateSentence(claim: string, given: string | null, sentences: s
     if (near.length) return near.sort((a, b) => overlap(claim, b) - overlap(claim, a))[0];
   }
   const figures = findFigures(claim);
-  const best = sentences
-    .filter((sentence) => figures.every((figure) => hasFigure(figure, sentence)))
-    .map((sentence) => ({ sentence, score: overlap(claim, sentence) }))
+  const words = stems(claim);
+  const best = read(sentences)
+    .filter((item) => figures.every((figure) => hasFigure(figure, item.sentence, item.figures)))
+    .map((item) => ({ sentence: item.sentence, score: overlap(claim, item.sentence, words, item.stems) }))
     .sort((a, b) => b.score - a.score)[0];
   return best && best.score >= 0.6 ? best.sentence : null;
 }
@@ -118,6 +126,9 @@ export function verifyClaim(claim: string, sentence: string | null, cited: Evide
   }
   if (findFigures(claim).some((figure) => !hasFigure(figure, sentence))) {
     return { state: 'needs_review', reason: 'The numbers in this claim are not the ones in its sentence.' };
+  }
+  if (overlap(claim, sentence) < 0.34 || NEGATIVE.test(claim) !== NEGATIVE.test(sentence)) {
+    return { state: 'needs_review', reason: 'This claim is worded differently from its sentence. Check the sentence itself.' };
   }
   if (NEGATIVE.test(claim) !== NEGATIVE.test(facts)) {
     return { state: 'needs_review', reason: 'One of these says "no" or "not" and the other does not. Check that the fact really says this.' };

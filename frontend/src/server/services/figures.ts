@@ -21,7 +21,7 @@ const NOT_FIGURES = [
   /\b(?:pre-?k|p?k|tk)(?:indergarten)?\s*(?:-|\u2013|\u2014|to|through)\s*(?:grades?\s*)?\d{1,2}(?:th)?\b/gi,
   /\bcovid-?19\b/gi,
   /\b24\s*\/\s*7\b/g,
-  /^\s*\d{1,2}[.)]\s/gm,
+  /^[ \t]{0,20}\d{1,2}[.)]\s/gm,
 ];
 
 const UNITS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
@@ -82,8 +82,8 @@ export function findFigures(text: string, all = false): Figure[] {
 const ABOUT_MONEY = /budget|cost|dollar|amount|income|revenue|expense|tuition|price|fund|gift|grant|donat|spen[dt]|paid|\$/i;
 
 /** The figure is in this text, as the same kind of thing: 38% is not 38, and $5,000 is not 5,000 students. */
-export function hasFigure(figure: Figure, text: string): boolean {
-  return findFigures(text, true).some(
+export function hasFigure(figure: Figure, text: string, figures = findFigures(text, true)): boolean {
+  return figures.some(
     (other) =>
       other.value === figure.value &&
       (other.kind === figure.kind || (other.kind !== 'percent' && figure.kind !== 'percent' && ABOUT_MONEY.test(other.kind === 'money' ? '' : text) && figure.kind === 'money')),

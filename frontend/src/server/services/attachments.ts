@@ -6,6 +6,7 @@
 import crypto from 'node:crypto';
 
 import { HttpError } from '../errors';
+import { itemKey } from './checklistKey';
 import type { AttachmentItem, AttachmentStatus, GrantSpec } from '../types';
 
 export const MAX_ATTACHMENTS = 100;
@@ -17,8 +18,11 @@ export function requirementId(name: string): string {
   return `att_${crypto.createHash('sha256').update(key).digest('hex').slice(0, 12)}`;
 }
 
-/** The full list: requirements first, in their order, then what the person added, then saved work on requirements that went away. */
-export function attachmentList(spec: GrantSpec | null, saved: AttachmentItem[]): AttachmentItem[] {
+/**
+ * The full list: requirements first, in their order, then what the person added, then saved work on
+ * requirements that went away. `ticked` holds the checklist's own ticks from before this list existed.
+ */
+export function attachmentList(spec: GrantSpec | null, saved: AttachmentItem[], ticked: Record<string, boolean> = {}): AttachmentItem[] {
   const byId = new Map(saved.map((item) => [item.id, item]));
   const required = new Map<string, AttachmentItem>();
   for (const name of spec?.deliverables ?? []) {
@@ -26,7 +30,7 @@ export function attachmentList(spec: GrantSpec | null, saved: AttachmentItem[]):
     const id = requirementId(name);
     const known = byId.get(id);
     required.set(id, {
-      ...(known ?? { status: 'needed' as const, location: null, expires_on: null, note: null, version: 0 }),
+      ...(known ?? { status: ticked[itemKey('deliverable', name)] === true ? ('ready' as const) : ('needed' as const), location: null, expires_on: null, note: null, version: 0 }),
       id,
       name: name.trim(),
       source: 'requirements',
