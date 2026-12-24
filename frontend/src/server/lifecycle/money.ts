@@ -31,3 +31,10 @@ export function centsField(value: unknown, field: string): number | null {
   }
   return value;
 }
+
+/** 2027-01-15 -> "Jan 15, 2027", for sentences people read. Anything else comes back as it is. */
+export function readableDay(iso: string | null): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso ?? '');
+  const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(match?.[2]) - 1];
+  return match && month ? `${month} ${Number(match[3])}, ${match[1]}` : (iso ?? '');
+}
