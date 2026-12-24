@@ -109,7 +109,7 @@ async function runInParts(path: string, body: Record<string, unknown>) {
 }
 
 const draftPrompts = async (before: number) =>
-  (await mock.requests()).slice(before).filter((r) => r.prompt_id === 'section_draft_v1').map((r) => (/SECTION: (.*)/.exec(r.prompt) || [])[1]);
+  (await mock.requests()).slice(before).filter((r) => r.prompt_id === 'section_draft_v2').map((r) => (/SECTION: (.*)/.exec(r.prompt) || [])[1]);
 const sectionsNow = async (): Promise<SectionState[]> => (await api('GET', base, { token })).data.sections;
 
 // --- Setup: requirements, fit analysis (high gaps waived), confirmed strategy
@@ -126,7 +126,7 @@ await api('POST', `${base}/confirm-strategy`, { token, json: { strategy: 'Lead w
 
 // --- 1. A first draft of four sections continues in a second part (budget 45 s, each section ~6 s:
 // three start at once; when the first finishes there is less than the 40 s a section needs)
-await mock.delay('section_draft_v1', 6000);
+await mock.delay('section_draft_v2', 6000);
 let before = (await mock.requests()).length;
 const first = await runInParts(`${base}/draft`, {});
 const firstCalls = await draftPrompts(before);
@@ -172,7 +172,7 @@ check(
 check('Redraft All progress also reads "of 4" across parts', redraft.parts[1].progress.some((line) => /^Drafting section 4 of 4: /.test(line)), redraft.parts.map((p) => p.progress));
 
 // --- 3. An explicit list: validated, duplicates dropped, only those sections drafted
-await mock.delay('section_draft_v1', 0);
+await mock.delay('section_draft_v2', 0);
 const notAList = await api('POST', `${base}/draft`, { token, json: { section_ids: 's2' } });
 const emptyList = await api('POST', `${base}/draft`, { token, json: { section_ids: [] } });
 const unknownId = await api('POST', `${base}/draft`, { token, json: { section_ids: ['s2', 'nope'] } });
@@ -194,7 +194,7 @@ check(
 
 // --- 4. Too little time left for the voice rewrite: the section is saved flagged, with a note (budget 20 s, draft ~6 s)
 process.env.GRANTFINDER_DIRECT_JOB_BUDGET_MS = '20000';
-await mock.delay('section_draft_v1', 6000);
+await mock.delay('section_draft_v2', 6000);
 before = (await mock.requests()).length;
 const noTimeForEnforce = await runInParts(`${base}/draft`, { section_id: 's1' });
 const enforceCalls = (await mock.requests()).slice(before).filter((r) => r.prompt_id === 'voice_enforce_v1').length;
@@ -211,7 +211,7 @@ const blockedExport = await api('POST', `${base}/export`, { token, json: { forma
 check('...and export stays blocked until it is fixed', blockedExport.status === 409 && /banned phrases remain in: Organization Background/.test(blockedExport.data.detail), blockedExport.data);
 
 // --- 5. Too little time left for the automatic tightening after an over-limit revision (refine ~6 s)
-await mock.delay('section_draft_v1', 0);
+await mock.delay('section_draft_v2', 0);
 const LONG = Array.from({ length: 60 }, () => 'Our families pray, learn, and serve together every day.').join(' ');
 await mock.fixtures({ section_refine_v1: JSON.stringify({ draft: LONG }) });
 await mock.delay('section_refine_v1', 6000);

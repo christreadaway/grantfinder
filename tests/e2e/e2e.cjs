@@ -671,7 +671,7 @@ async function journey(browser) {
 
   await mock.reset();
   await mock.fixtures(FX.journeyFixtures());
-  await mock.latency({ default: 250, website_scan_v1: 1200, grant_match_batch_v1: 4000, section_draft_v1: 1600, voice_enforce_v1: 400, self_score_v1: 1200 });
+  await mock.latency({ default: 250, website_scan_v1: 1200, grant_match_batch_v1: 4000, section_draft_v2: 1600, voice_enforce_v1: 400, self_score_v1: 1200 });
   await site.reset();
 
   const context = await newContext(browser);
@@ -1465,9 +1465,9 @@ async function writerFlow(page, S, urgency) {
     check('the section notes that Enforce rewrote a banned phrase', /Voice enforcement rewrote banned phrases/i.test(text), text.slice(0, 600));
     check('no "Banned phrases present" warnings', !/Banned phrases present/.test(text));
     check('unsupported claim flagged for review', /Unsupported claims: .*Enrollment grew 12 percent/.test(text), text.slice(0, 900));
-    const drafts = await promptsFor('section_draft_v1', before);
+    const drafts = await promptsFor('section_draft_v2', before);
     const enforces = await promptsFor('voice_enforce_v1', before);
-    check('one section_draft_v1 call per section', drafts.length === FX.SECTIONS.length, drafts.length);
+    check('one section_draft_v2 call per section', drafts.length === FX.SECTIONS.length, drafts.length);
     check('Enforce ran for the banned phrase', enforces.length >= 1, enforces.length);
     check('draft prompts carry the confirmed (edited) strategy', drafts.every((d) => d.prompt.includes('EDITED-STRATEGY-MARKER')), drafts.length);
     check('a strategy edited after confirming is either locked or used (never silently ignored)',
@@ -1594,7 +1594,7 @@ async function writerFlow(page, S, urgency) {
     const clip = await page.evaluate(() => navigator.clipboard.readText()).catch((e) => `clipboard error: ${e.message}`);
     check('clipboard has the GrantFinder Debug Bundle', clip.includes('GrantFinder Debug Bundle'), clip.slice(0, 200));
     check('bundle names the application and correlation id', clip.includes(S.appId) && /corr_/.test(clip), clip.slice(0, 400));
-    for (const id of ['grant_spec_v1', 'fit_gap_v1', 'intake_packets_v1', 'section_draft_v1', 'voice_enforce_v1', 'section_refine_v1', 'self_score_v1']) {
+    for (const id of ['grant_spec_v1', 'fit_gap_v1', 'intake_packets_v1', 'section_draft_v2', 'voice_enforce_v1', 'section_refine_v1', 'self_score_v1']) {
       check(`bundle AI timeline includes ${id}`, clip.includes(id), clip.slice(0, 200));
     }
     check('bundle never contains the API key', !KEY_RE.test(clip));
@@ -2035,7 +2035,7 @@ async function basics(browser) {
 async function errors(browser) {
   await mock.reset();
   await mock.fixtures(FX.journeyFixtures());
-  await mock.latency({ default: 150, section_draft_v1: 300 });
+  await mock.latency({ default: 150, section_draft_v2: 300 });
   const failNext = (promptId, times, status = 529, type = 'overloaded_error') =>
     http('POST', `${MOCK}/__fail`, { json: { prompt_id: promptId, status, type, times } });
   const clearFailures = async () => {
@@ -2161,7 +2161,7 @@ async function errors(browser) {
     // Each section call is tried 3 times (client retries), then failed sections get one more
     // pass. 15 failures: all 4 sections fail the first pass (12), the first one retried fails
     // again (3), the other 3 succeed -> "Drafted and saved 3 of 4 sections".
-    await failNext('section_draft_v1', 15);
+    await failNext('section_draft_v2', 15);
     try {
       await expectingErrors([{ text: /writer\.draft failed|writer step "draft" failed/ }], async () => {
         await page.getByRole('button', { name: /Draft All Sections/ }).click();
@@ -2194,7 +2194,7 @@ async function errors(browser) {
     await waitUntil(async () => ((await api('GET', `/api/writer/applications/${appId}`, { token })).data?.sections || []).length === 4, JOB_TIMEOUT, 'all 4 sections');
     await waitUntil(async () => (await page.locator('[role=status]').count()) === 0, JOB_TIMEOUT, 'drafting to finish');
     check('drafting again fills in the missing sections (4 of 4)', (await card(page, /4 · Draft/).locator('[data-section-id]').count()) === 4);
-    const finishCalls = await promptsFor('section_draft_v1', beforeFinish);
+    const finishCalls = await promptsFor('section_draft_v2', beforeFinish);
     check('"Draft missing sections" drafts only the unfinished section(s)', finishCalls.length === 4 - saved, `${finishCalls.length} draft call(s) for ${4 - saved} missing section(s)`);
 
     check('no error left on the page', (await alertBox(page).count()) === 0, (await alertBox(page).allInnerTexts()).join(' '));
@@ -2251,7 +2251,7 @@ async function errors(browser) {
 
   await step('Reloading the page while drafting', async () => {
     if (!appId) throw new Error('no application from the previous step');
-    await mock.latency({ default: 150, section_draft_v1: 5000 });
+    await mock.latency({ default: 150, section_draft_v2: 5000 });
     const portalBefore = (((await api('GET', `/api/writer/applications/${appId}`, { token })).data || {}).sections || []).find((x) => x.title === 'Portal Summary');
     const jobsBefore = (((await api('GET', '/api/jobs', { token })).data || {}).jobs || []).map((job) => job.id);
     let redraftAsked = '';
@@ -2303,9 +2303,9 @@ async function errors(browser) {
     if (await oneSection.getByRole('button', { name: /^Redraft$/ }).count()) {
       const before = await requestCount();
       await oneSection.getByRole('button', { name: /^Redraft$/ }).click();
-      await waitUntil(async () => (await promptsFor('section_draft_v1', before)).length >= 1, JOB_TIMEOUT, 'the one-section draft call');
+      await waitUntil(async () => (await promptsFor('section_draft_v2', before)).length >= 1, JOB_TIMEOUT, 'the one-section draft call');
       await waitUntil(async () => (await page.locator('[role=status]').count()) === 0, JOB_TIMEOUT, 'the one-section draft to finish');
-      const calls = await promptsFor('section_draft_v1', before);
+      const calls = await promptsFor('section_draft_v2', before);
       check('one-section "Redraft" drafts only that section', calls.length === 1 && calls[0].prompt.includes('SECTION: Project Description'), calls.map((c) => (/SECTION: (.*)/.exec(c.prompt) || [])[1]));
     } else {
       info('(no per-section Redraft button on this build)');
@@ -2529,7 +2529,7 @@ async function persist(browser) {
     await page.getByRole('button', { name: /Copy debug bundle/ }).click();
     await page.getByText(/Debug bundle copied|Could not copy/).first().waitFor({ timeout: 20000 });
     const clip = await page.evaluate(() => navigator.clipboard.readText()).catch(() => '');
-    check('debug bundle still has the AI calls from before the restart', clip.includes('section_draft_v1') && clip.includes('grant_spec_v1'), clip.slice(0, 300));
+    check('debug bundle still has the AI calls from before the restart', clip.includes('section_draft_v2') && clip.includes('grant_spec_v1'), clip.slice(0, 300));
   });
   await step('Writer: a wrong or missing application id shows a clear message', async () => {
     await expectingErrors([{ url: /\/api\/writer\/applications\/app_doesnotexist$/, text: /status of 404/ }], async () => {

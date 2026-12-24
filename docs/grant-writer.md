@@ -313,7 +313,7 @@ page shows a saved note but has no box to write one yet.)
 
 Extract `grant_spec_v1`, `voice_profile_v1` → Research `funder_research_v1`
 (web search), `funder_profile_v1` → Map `fit_gap_v1` → Route
-`intake_packets_v1` → Draft `section_draft_v1` → Score `self_score_v1` →
+`intake_packets_v1` → Draft `section_draft_v2` → Score `self_score_v1` →
 Refine `section_refine_v1` → Enforce `voice_enforce_v1`. Without a funder
 profile, the fit, draft and score prompts are exactly as before.
 

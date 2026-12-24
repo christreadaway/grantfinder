@@ -12,6 +12,8 @@
  *   writer/{userId}/apps/{appId}/sections/{sectionId}   SectionDraft (one key per section, so
  *                                                       parallel drafting saves each one at once)
  *   writer/{userId}/apps/{appId}/scorecard              Scorecard
+ *   writer/{userId}/apps/{appId}/budget                 ApplicationBudget
+ *   writer/{userId}/apps/{appId}/attachments            AttachmentsRecord
  *   writer/{userId}/funder/{grantId}                    FunderRecord (funder history: notes, files,
  *                                                       web research and the profile built from them;
  *                                                       shared by every application to that grant)
@@ -21,7 +23,7 @@
  */
 import { applicationKey } from '../repo';
 import { getMany, keyPart, kv, update } from '../store';
-import type { Application, FitAnalysis, FunderRecord, Gap, GrantSpec, IntakeRequest, Scorecard, SectionDraft } from '../types';
+import type { Application, ApplicationBudget, AttachmentsRecord, FitAnalysis, FunderRecord, Gap, GrantSpec, IntakeRequest, Scorecard, SectionDraft } from '../types';
 
 const userBase = (userId: string) => `writer/${keyPart(userId)}`;
 const appBase = (userId: string, appId: string) => `${userBase(userId)}/apps/${keyPart(appId)}`;
@@ -34,6 +36,8 @@ export const sectionsPrefix = (userId: string, appId: string) => `${appBase(user
 export const sectionDraftKey = (userId: string, appId: string, sectionId: string) =>
   `${sectionsPrefix(userId, appId)}${keyPart(sectionId)}`;
 export const scorecardKey = (userId: string, appId: string) => `${appBase(userId, appId)}/scorecard`;
+export const budgetKey = (userId: string, appId: string) => `${appBase(userId, appId)}/budget`;
+export const attachmentsKey = (userId: string, appId: string) => `${appBase(userId, appId)}/attachments`;
 export const funderKey = (userId: string, grantId: string) => `${userBase(userId)}/funder/${keyPart(grantId)}`;
 
 // =============================================================================
@@ -45,15 +49,23 @@ export async function createApplicationIfNew(app: Application): Promise<boolean>
   return kv().setIf(applicationKey(app.user_id, app.id), app, null);
 }
 
-/** Merge changes into the application and bump updated_at (Python's _touch). Null when it is gone. */
+/**
+ * Merge changes into the application and bump updated_at (Python's _touch). Null when it is gone.
+ * Every change to the package comes through here, so the status never overstates: work after the
+ * final package was downloaded takes it back to review, and a recorded submission stays submitted.
+ */
 export async function touchApplication(
   userId: string,
   appId: string,
   changes: Partial<Application> = {},
 ): Promise<Application | null> {
-  return update<Application>(applicationKey(userId, appId), (current) =>
-    current ? { ...current, ...changes, updated_at: new Date().toISOString() } : undefined,
-  );
+  return update<Application>(applicationKey(userId, appId), (current) => {
+    if (!current) return undefined;
+    const next = { ...current, ...changes, updated_at: new Date().toISOString() };
+    if (next.submission) next.status = 'submitted';
+    else if (next.status === 'submitted' || (next.status === 'export' && changes.status === undefined)) next.status = 'review';
+    return next;
+  });
 }
 
 // =============================================================================
@@ -172,6 +184,26 @@ export async function getScorecard(userId: string, appId: string): Promise<Score
 
 export async function saveScorecard(userId: string, scorecard: Scorecard): Promise<void> {
   await kv().set(scorecardKey(userId, scorecard.application_id), scorecard);
+}
+
+// =============================================================================
+// Budget and attachments (one record each per application)
+// =============================================================================
+
+export async function getBudget(userId: string, appId: string): Promise<ApplicationBudget | null> {
+  return kv().get<ApplicationBudget>(budgetKey(userId, appId));
+}
+
+export async function updateBudget(userId: string, appId: string, fn: (current: ApplicationBudget | null) => ApplicationBudget): Promise<ApplicationBudget> {
+  return (await update<ApplicationBudget>(budgetKey(userId, appId), fn)) as ApplicationBudget;
+}
+
+export async function getAttachments(userId: string, appId: string): Promise<AttachmentsRecord | null> {
+  return kv().get<AttachmentsRecord>(attachmentsKey(userId, appId));
+}
+
+export async function updateAttachments(userId: string, appId: string, fn: (current: AttachmentsRecord | null) => AttachmentsRecord): Promise<AttachmentsRecord> {
+  return (await update<AttachmentsRecord>(attachmentsKey(userId, appId), fn)) as AttachmentsRecord;
 }
 
 // =============================================================================

@@ -118,7 +118,7 @@ function journeyFixtures() {
       signature_moves: ['Opens with a concrete scene', 'Ends with a simple invitation'],
     }),
     // The draft contains "We are thrilled" (a banned AI tell) so the Enforce stage runs.
-    section_draft_v1: JSON.stringify({
+    section_draft_v2: JSON.stringify({
       draft: DRAFT_TEXT,
       claims: [
         { claim: 'Serves 240 students in grades PK-8', criterion_ref: 'c2', evidence_ref: 'School website: 240 students' },
