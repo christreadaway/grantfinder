@@ -577,12 +577,19 @@ async function goToStep(page, stepId, key = VALID_KEY) {
 // Shared UI flows
 // =============================================================================
 
+/** A new person says who they are first; these phases take the step-by-step setup instead. */
+async function takeStepByStep(page) {
+  await page.waitForURL(/\/organization$/, { timeout: 30000 });
+  await page.getByRole('link', { name: 'Set up step by step' }).click();
+  await page.waitForURL(/\/dashboard$/, { timeout: 30000 });
+}
+
 async function signInAsGuest(page) {
   await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
   const guest = page.getByRole('button', { name: /continue as guest/i });
   await guest.waitFor({ timeout: 30000 });
   await guest.click();
-  await page.waitForURL(/\/dashboard$/, { timeout: 30000 });
+  await takeStepByStep(page);
 }
 
 async function saveKey(page, key) {
@@ -696,8 +703,10 @@ async function journey(browser) {
     check('no Google button when Google is not configured', (await page.locator('iframe[src*="accounts.google.com"]').count()) === 0);
     check('no "Demo mode" leftovers', (await page.getByText(/demo mode/i).count()) === 0);
     await guest.click();
-    await page.waitForURL(/\/dashboard$/, { timeout: 30000 });
-    check('"Continue as guest" opens the dashboard', page.url().endsWith('/dashboard'), page.url());
+    await page.getByRole('heading', { name: 'Which organization are you working for?' }).waitFor({ timeout: 30000 });
+    check('"Continue as guest" asks which organization it is for', page.url().endsWith('/organization'), page.url());
+    await takeStepByStep(page);
+    check('"Set up step by step" opens the dashboard', page.url().endsWith('/dashboard'), page.url());
     await page.getByText('Guest', { exact: true }).first().waitFor({ timeout: 15000 });
     check('header shows the signed-in guest', true);
     S.token = await tokenOf(page);

@@ -42,7 +42,7 @@ type RestoreOutcome =
   | { kind: 'none' }
   | { kind: 'ended' }
   | { kind: 'failed' }
-  | { kind: 'ok'; user: SignedInUser; start: '/today' | '/dashboard' };
+  | { kind: 'ok'; user: SignedInUser; start: StartPage };
 
 // Values only the browser knows. React reads them again on every render and once
 // more right after mounting, so no subscription is needed (and the server render,
@@ -147,10 +147,11 @@ async function reopenSavedSession(): Promise<RestoreOutcome> {
 /** How long to wait to learn whether someone has a profile before just opening setup. */
 const PROFILE_TIMEOUT_MS = 10_000;
 
-/** Where a signed-in person starts: the day's work once they have a profile, setup until then (or when it can't be told). */
-async function startPage(): Promise<'/today' | '/dashboard'> {
+/** Where a signed-in person starts: the day's work once they have a profile, saying who they are until then (step-by-step setup when it can't be told). */
+type StartPage = '/today' | '/organization' | '/dashboard';
+async function startPage(): Promise<StartPage> {
   try {
-    return (await withTimeout(api.getProfile(), PROFILE_TIMEOUT_MS)) ? '/today' : '/dashboard';
+    return (await withTimeout(api.getProfile(), PROFILE_TIMEOUT_MS)) ? '/today' : '/organization';
   } catch (error) {
     console.warn('[GrantFinder] Could not check for a saved profile; opening setup.', error);
     return '/dashboard';
@@ -238,7 +239,7 @@ export default function Home() {
     try {
       const data = await api.guestAuth();
       setUser(data.user);
-      router.push('/dashboard'); // stays "Starting..." until the dashboard shows
+      router.push('/organization'); // stays "Starting..." until the page shows
     } catch (error) {
       console.error('[GrantFinder] Guest sign-in failed:', error);
       setSignInError(`Guest sign-in failed: ${signInProblem(error)}`);

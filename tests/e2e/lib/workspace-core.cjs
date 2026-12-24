@@ -9,8 +9,8 @@ module.exports = async (browser) => {
   let p = await open(browser, u);
   await step('empty', p, async () => {
     await p.goto(BASE + '/');
-    await p.waitForURL('**/dashboard');
-    check('new person to setup', true);
+    await p.waitForURL('**/organization');
+    check('a new person is asked who they are', await p.getByRole('heading', { name: 'Which organization are you working for?' }).waitFor().then(() => true));
     for (const x of ['today', 'opportunities', 'projects']) {
       await p.goto(BASE + '/' + x, { waitUntil: 'networkidle' });
       await p.screenshot({ path: `${ARTIFACTS}/workspace-real-empty-${x}-1440.png`, fullPage: true });
@@ -27,7 +27,7 @@ module.exports = async (browser) => {
     p.on('framenavigated', (x) => seen.push(new URL(x.url()).pathname));
     await p.goto(BASE + '/');
     await p.waitForURL('**/today');
-    check('profile lands on today, no setup flash', !seen.includes('/dashboard'), seen.join());
+    check('profile lands on today, no setup flash', !seen.includes('/dashboard') && !seen.includes('/organization'), seen.join());
     await p.getByText('Finish setting up').waitFor();
   });
   await step('applicant', p, async () => {

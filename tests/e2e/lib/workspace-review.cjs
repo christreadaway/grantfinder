@@ -210,10 +210,9 @@ module.exports = async (browser) => {
     await q.getByRole('link', { name: 'Account and sign out' }).click();
     await q.getByRole('button', { name: 'Sign out' }).click();
     await q.getByRole('button', { name: /guest/i }).first().click();
-    await q.waitForURL('**/dashboard');
+    await q.waitForURL('**/organization');
     const token = await q.evaluate(() => localStorage.getItem('auth_token'));
     await fetch(`${BASE}/api/auth/api-key`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(key) });
-    await q.getByRole('link', { name: 'Workspace' }).first().click();
     await q.getByRole('link', { name: 'Awards', exact: true }).click();
     await q.getByRole('button', { name: 'From a letter' }).first().click();
     check('the next person signing in does not see it', (await letter().inputValue()) === '', await letter().inputValue());

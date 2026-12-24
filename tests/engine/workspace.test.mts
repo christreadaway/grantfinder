@@ -544,7 +544,8 @@ if (day(-10) >= firstDay) {
   const yearly = (await cycleYear.get('/today')).data.overdue;
   check("a yearly date that passed stays overdue instead of rolling to next year", yearly.length === 1 && yearly[0].due_date === day(-10) && /expected around/.test(yearly[0].reason), yearly);
 } else check('a yearly date that passed (the year just began, nothing to test)', true);
-await y.put('/applicants/profile_parish', { tax_status: '501c3_group_exemption' });
+await y.put('/applicants/profile_parish', { tax_status: '501c3_group_exemption', county: 'Travis', diocese: 'Diocese of Austin' });
+for (const other of (await y.get('/applicants')).data.items) if (!other.county) await y.put(`/applicants/${other.id}`, { county: 'Travis', diocese: 'Diocese of Austin' });
 check('three steps done: the setup list shows the one left', (await y.get('/today')).data.setup.filter((step: Any) => !step.done).length === 1);
 await y.post('/projects', { name: 'Lab' });
 check('setup is empty once everything is done', same((await y.get('/today')).data.setup, []));

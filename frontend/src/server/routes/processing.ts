@@ -17,6 +17,7 @@ import {
   NO_GRANTS_FOR_MATCHING,
   NO_GRANTS_FOR_QUESTIONNAIRE,
   NO_PROFILE_FOR_MATCHING,
+  requirePlace,
   PROCESSING_JOB_KINDS,
   type DocumentJobInput,
   type MatchJobInput,
@@ -282,6 +283,7 @@ async function matchGrants(ctx: RequestContext): Promise<Response> {
   const [grants, profile] = await Promise.all([getGrants(user.id), getProfile(user.id)]);
   if (!grants.length) throw new HttpError(400, NO_GRANTS_FOR_MATCHING);
   if (!profile) throw new HttpError(400, NO_PROFILE_FOR_MATCHING);
+  requirePlace(profile);
   return startJob(ctx, PROCESSING_JOB_KINDS.matchGrants, {});
 }
 

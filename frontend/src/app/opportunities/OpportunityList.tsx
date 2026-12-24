@@ -9,6 +9,7 @@ import { TABLE_WIDTH, useMedia } from '@/components/workspace/hooks';
 import { AWARD_TYPES, isClosedStage, stageLabel, stageTone } from '@/components/workspace/labels';
 import { Chip, formatDate, plainDates } from '@/components/workspace/ui';
 import type { OpportunityRow } from '@/lib/workspaceApi';
+import { ADVICE } from './filters';
 
 const PAGE = 60;
 
@@ -127,8 +128,9 @@ function Name({ row, onOpen }: { row: OpportunityRow; onOpen: (row: OpportunityR
         {row.grant_name}
       </button>
       <span className="block text-[var(--muted)] truncate" title={row.funder}>{row.funder}</span>
-      {(row.award_type !== 'institution' || pursuit || row.application_id || row.freshness === 'stale') && (
+      {(row.advice || row.award_type !== 'institution' || pursuit || row.application_id || row.freshness === 'stale') && (
         <span className="mt-1 flex flex-wrap gap-1">
+          {row.advice && row.lane !== 'not_eligible' && <Chip tone={ADVICE[row.advice.level].tone} title={row.advice.why}>{ADVICE[row.advice.level].label}</Chip>}
           {row.award_type !== 'institution' && <Chip tone="caution" title={AWARD_TYPES[row.award_type].note}>{AWARD_TYPES[row.award_type].short}</Chip>}
           {pursuit && <Chip tone={isClosedStage(pursuit.stage) ? stageTone(pursuit.stage) : 'good'}>{stageLabel(pursuit.stage)}{row.pursuits.length > 1 ? ` +${row.pursuits.length - 1}` : ''}</Chip>}
           {!pursuit && row.application_id && <Chip tone="good">Application started</Chip>}

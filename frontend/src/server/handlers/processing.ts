@@ -44,7 +44,7 @@ import {
   type StoredQuestionnaire,
 } from '../services/ai';
 import { kv } from '../store';
-import type { DocumentExtractionResult, Grant, MatchResults, Questionnaire, WebsiteScanResult } from '../types';
+import type { DocumentExtractionResult, Grant, MatchResults, OrganizationProfile, Questionnaire, WebsiteScanResult } from '../types';
 
 export const PROCESSING_JOB_KINDS = {
   scanWebsite: 'processing.scan_website',
@@ -56,6 +56,11 @@ export const PROCESSING_JOB_KINDS = {
 /** Python wording, shared with the routes (which check first so the website hears at once). */
 export const NO_GRANTS_FOR_QUESTIONNAIRE = 'No grants uploaded. Please upload grant database first.';
 export const NO_GRANTS_FOR_MATCHING = 'No grants in database. Upload a grant database or run discovery first.';
+/** Fit can't be judged for an organization in no particular place. */
+export function requirePlace(profile: Pick<OrganizationProfile, 'organization_name' | 'city' | 'state'>): void {
+  const missing = [!profile.organization_name.trim() && 'name', !profile.city.trim() && 'city', !profile.state.trim() && 'state'].filter(Boolean);
+  if (missing.length) throw new HttpError(422, `Before grants are checked for fit, GrantFinder needs your organization's ${missing.join(' and ')}. Add it on the Your organization page, then run matching again.`);
+}
 export const NO_PROFILE_FOR_MATCHING = 'No organization profile. Please complete the setup process.';
 
 export interface ScanJobInput {

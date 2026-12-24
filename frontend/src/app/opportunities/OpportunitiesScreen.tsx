@@ -5,6 +5,7 @@ import { Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useMemo, useState } from 'react';
 
+import { OrganizationSetup, missingWords } from '@/components/workspace/OrganizationSetup';
 import { linkClass, useUndo } from '@/components/workspace/extras';
 import { useRefreshOnReturn, useUrlParams } from '@/components/workspace/hooks';
 import { Button, Empty, ErrorNote, formatDate, useLoad } from '@/components/workspace/ui';
@@ -12,7 +13,7 @@ import { workspace, type OpportunitiesView, type OpportunityRow } from '@/lib/wo
 import { AddOpportunity } from './AddOpportunity';
 import { DetailPanel } from './DetailPanel';
 import { FilterBar } from './FilterBar';
-import { FILTER_KEYS, LANES, applyFilters, sortRows, tabOf, type Filters, type Tab } from './filters';
+import { FILTER_KEYS, LANES, applyFilters, sortRows, suits, tabOf, LEVELS, type Filters, type Tab } from './filters';
 import { OpportunityList } from './OpportunityList';
 
 export function OpportunitiesScreen() {
@@ -30,8 +31,12 @@ export function OpportunitiesScreen() {
   useRefreshOnReturn(reload);
 
   const byTab = useMemo(() => {
-    const groups: Record<Tab, OpportunityRow[]> = { pursue: [], verify: [], watch: [], not_eligible: [], dismissed: [] };
-    for (const row of data?.rows ?? []) groups[tabOf(row)].push(row);
+    const groups: Record<Tab, OpportunityRow[]> = { best: [], pursue: [], verify: [], watch: [], not_eligible: [], dismissed: [] };
+    for (const row of data?.rows ?? []) {
+      groups[tabOf(row)].push(row);
+      if (suits(row)) groups.best.push(row);
+    }
+    groups.best.sort((a, b) => LEVELS.indexOf(a.advice!.level) - LEVELS.indexOf(b.advice!.level));
     return groups;
   }, [data]);
 
@@ -47,17 +52,20 @@ export function OpportunitiesScreen() {
     return <p role="status" className="text-sm text-[var(--muted)]">Checking your grants against the rules...</p>;
   }
 
+  if (!data.organization.ready) return <OrganizationSetup onDone={reload} />;
+
+  const home: Tab = byTab.best.length ? 'best' : 'pursue';
   const openId = url.get('grant') || url.get('grant_id');
   const openRow = openId ? data.rows.find((row) => row.grant_id === openId) ?? null : null;
   const lane = url.get('lane') as Tab;
   // A link straight to a grant shows the tab that grant is in.
-  const tab: Tab = Object.hasOwn(byTab, lane) ? lane : openRow ? tabOf(openRow) : 'pursue';
+  const tab: Tab = Object.hasOwn(byTab, lane) ? lane : openRow && !suits(openRow) ? tabOf(openRow) : home;
   const inTab = byTab[tab];
   const shown = sortRows(applyFilters(inTab, filters), sort);
   const filtering = FILTER_KEYS.some((key) => filters[key]);
   const clear = () => url.set(Object.fromEntries(FILTER_KEYS.map((key) => [key, null])));
 
-  const close = () => url.close({ grant: null, grant_id: null, lane: tab === 'pursue' ? null : tab });
+  const close = () => url.close({ grant: null, grant_id: null, lane: tab === home ? null : tab });
   const show = (row: OpportunityRow) => url.set({ grant: row.grant_id, grant_id: null }, true);
 
   const setDismissed = (grantId: string, dismissed: OpportunityRow['dismissed']) =>
@@ -77,8 +85,8 @@ export function OpportunitiesScreen() {
     }
   };
 
-  const tabs = [...LANES.map((entry) => ({ value: entry.lane as Tab, label: entry.label })), ...(byTab.dismissed.length || tab === 'dismissed' ? [{ value: 'dismissed' as Tab, label: 'Dismissed' }] : [])];
-  const about = tab === 'dismissed' ? 'Grants you set aside. Open one to bring it back.' : LANES.find((entry) => entry.lane === tab)!.about;
+  const tabs = [...(byTab.best.length || tab === 'best' ? [{ value: 'best' as Tab, label: 'Best for St. Theresa' }] : []), ...LANES.map((entry) => ({ value: entry.lane as Tab, label: entry.label })), ...(byTab.dismissed.length || tab === 'dismissed' ? [{ value: 'dismissed' as Tab, label: 'Dismissed' }] : [])];
+  const about = tab === 'best' ? 'Worth your time first, judged by reading each grant against the parish and school. The other tabs sort every grant by whether you can apply.' : tab === 'dismissed' ? 'Grants you set aside. Open one to bring it back.' : LANES.find((entry) => entry.lane === tab)!.about;
 
   return (
     <div aria-busy={loading}>
@@ -98,8 +106,9 @@ export function OpportunitiesScreen() {
         </Empty>
       ) : (
         <>
-          <Confirmations view={data} />
-          <Tabs.Root value={tab} onValueChange={(value) => url.set({ lane: value === 'pursue' ? null : value })}>
+          <CheckedFor organization={data.organization} />
+          {tab !== 'best' && <Confirmations view={data} />}
+          <Tabs.Root value={tab} onValueChange={(value) => url.set({ lane: value === home ? null : value })}>
             <div className="flex flex-wrap items-end justify-between gap-3 mb-3">
               <Tabs.List aria-label="Opportunities by eligibility" className="grid grid-cols-2 sm:flex gap-1 w-full sm:w-auto rounded-lg bg-[var(--secondary)] p-1">
                 {tabs.map(({ value, label }) => (
@@ -169,6 +178,21 @@ export function OpportunitiesScreen() {
   );
 }
 
+/** Whose facts the rules used, and what is still missing. */
+function CheckedFor({ organization }: { organization: OpportunitiesView['organization'] }) {
+  const { name, city, state, county, missing, tax_known: taxKnown } = organization;
+  return (
+    <p className={`mb-4 text-sm ${missing.length ? 'rounded-lg border border-[var(--card-border)] bg-[var(--secondary)] px-4 py-3' : 'text-[var(--muted)]'}`}>
+      Checked for {name} in {city}, {county ? `${county.replace(/ county$/i, '')} County, ` : ''}{state}.{' '}
+      {missing.length > 0 ? (
+        <>Your {missingWords(missing)} {missing.length > 1 ? 'are' : 'is'} missing, so some grants can&apos;t be decided. <Link href="/organization" className={linkClass}>Add {missing.length > 1 ? 'them' : 'it'}</Link></>
+      ) : (
+        <>{!taxKnown && 'Tax status is not confirmed yet. '}<Link href="/organization" className={linkClass}>{taxKnown ? 'Change' : 'Confirm it'}</Link></>
+      )}
+    </p>
+  );
+}
+
 function EmptyTab({ tab, verify, onVerify }: { tab: Tab; verify: number; onVerify: () => void }) {
   if (tab === 'pursue') {
     return (
@@ -178,6 +202,7 @@ function EmptyTab({ tab, verify, onVerify }: { tab: Tab; verify: number; onVerif
     );
   }
   const text: Record<Exclude<Tab, 'pursue'>, string> = {
+    best: 'Nothing here suits St. Theresa right now.',
     verify: 'Nothing is waiting on an unknown fact.',
     watch: 'Nothing is waiting for its window to open.',
     not_eligible: 'No grant has been ruled out.',

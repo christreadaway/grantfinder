@@ -6,6 +6,8 @@
  *   GET    /api/workspace/opportunities                      ?project_id= checks grants for that project
  *   POST   /api/workspace/opportunities                      add a grant by hand
  *   POST   /api/workspace/opportunities/:grantId/dismiss     DELETE undoes it
+ *   GET    /api/workspace/organization                       who grants are checked for, and what is missing
+ *   POST   /api/workspace/organization                       another parish or school; .../st-theresa loads the built-in one
  *   GET    /api/workspace/project-templates                  editable starting points
  *   CRUD   /api/workspace/{applicants,projects,pursuits,tasks}
  *   GET    /api/workspace/backup                             ?part=setup|workspace|correspondence|writer when it is too large
@@ -15,6 +17,7 @@ import type { RequestContext } from '../http';
 import { makeBackup, MAX_RESTORE_BYTES } from '../lifecycle/backup';
 import { textField, type Body } from '../lifecycle/fields';
 import { addOpportunity, dismiss, opportunities, undismiss } from '../lifecycle/opportunities';
+import { getOrganization, setUpOrganization, setUpStTheresa } from '../lifecycle/organization';
 import { createProject, listProjects, projectTemplates, removeProject, updateProject } from '../lifecycle/projects';
 import { createPursuit, listPursuits, removePursuit, updatePursuit } from '../lifecycle/pursuits';
 import { listItems } from '../lifecycle/repo';
@@ -57,6 +60,10 @@ export function registerWorkspaceRoutes(router: Router): void {
     await undismiss(await userId(ctx), ctx.params.grantId);
     return { ok: true };
   });
+
+  router.get('/api/workspace/organization', async (ctx) => getOrganization(await userId(ctx)));
+  router.post('/api/workspace/organization', async (ctx) => setUpOrganization(await userId(ctx), await ctx.json()));
+  router.post('/api/workspace/organization/st-theresa', async (ctx) => setUpStTheresa(await userId(ctx), await ctx.json()));
 
   router.get('/api/workspace/project-templates', async (ctx) => {
     await ctx.user();

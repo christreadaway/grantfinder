@@ -2,7 +2,20 @@
 import type { OpportunityRow } from '@/lib/workspaceApi';
 
 export type Lane = OpportunityRow['lane'];
-export type Tab = Lane | 'dismissed';
+export type Tab = 'best' | Lane | 'dismissed';
+
+/** How well a grant suits St. Theresa, in the order to look at them. Nobody else has this. */
+type Level = NonNullable<OpportunityRow['advice']>['level'];
+export const LEVELS: Level[] = ['strong', 'possible', 'unlikely', 'no'];
+export const ADVICE: Record<Level, { label: string; tone: 'good' | 'muted' | 'caution' | 'bad' }> = {
+  strong: { label: 'Start here', tone: 'good' },
+  possible: { label: 'Worth a look', tone: 'muted' },
+  unlikely: { label: 'Long shot', tone: 'caution' },
+  no: { label: 'Skip it', tone: 'bad' },
+};
+export const APPLY_FOR = { school: 'The school', parish: 'The parish', teachers: 'Teachers', families: 'Families', diocese: 'The diocese' };
+export const EFFORT = { low: 'Light', medium: 'Moderate', high: 'Heavy' };
+export const suits = (row: OpportunityRow) => !row.dismissed && row.lane !== 'not_eligible' && (row.advice?.level === 'strong' || row.advice?.level === 'possible');
 
 export const LANES: Array<{ lane: Lane; label: string; about: string }> = [
   { lane: 'pursue', label: 'Pursue now', about: 'Every rule we can check says you may apply, and the window is open or coming.' },

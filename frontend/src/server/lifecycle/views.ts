@@ -39,9 +39,42 @@ export interface OpportunityRow {
   application_id: string | null;
   dismissed: { reason: string | null; at: string } | null;
   next_action: string;
+  /** Only for St. Theresa: is this one worth the time? Kept apart from eligibility and fit. */
+  advice: GrantAdvice | null;
+}
+
+/** A judgment made by reading the grant's record against St. Theresa's public facts. */
+export interface GrantAdvice {
+  level: 'strong' | 'possible' | 'unlikely' | 'no';
+  why: string;
+  for: 'school' | 'parish' | 'teachers' | 'families' | 'diocese';
+  /** What St. Theresa could ask for: an option to confirm, never a known need. */
+  idea: string | null;
+  first_step: string | null;
+  effort: 'low' | 'medium' | 'high';
+  reviewed: string;
+  /** The grant was checked again after the judgment was made. */
+  outdated: boolean;
+}
+
+export type OrganizationFact = 'name' | 'city' | 'state' | 'county' | 'diocese';
+export interface OrganizationView {
+  name: string;
+  kind: 'both' | 'parish' | 'school' | null;
+  city: string;
+  state: string;
+  county: string;
+  diocese: string;
+  student_count: number | null;
+  st_theresa: boolean;
+  missing: OrganizationFact[];
+  /** Name, city and state are known, so grants can be checked. */
+  ready: boolean;
+  tax_known: boolean;
 }
 
 export interface OpportunitiesView {
+  organization: OrganizationView;
   rows: OpportunityRow[];
   counts: Record<OpportunityLane, number>;
   /** False until matching has run once. */
@@ -77,6 +110,7 @@ export interface TodayItem {
 }
 
 export interface TodayView {
+  organization: OrganizationView;
   overdue: TodayItem[];
   this_week: TodayItem[];
   next_30_days: TodayItem[];

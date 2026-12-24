@@ -14,6 +14,7 @@ import { formatCents } from './money';
 import { paymentShort } from './awardTotals';
 import { awardFunding, receivedCents, spentCents } from './projects';
 import { grantLookup, PREPARING_STAGES, STAGES } from './pursuits';
+import { organizationView } from './organization';
 import { todaySnapshot, type TodaySnapshot } from './snapshot';
 import type { Award, Correspondence, Pursuit, Task } from './types';
 import type { TodayItem, TodayKind, TodayView } from './views';
@@ -350,9 +351,8 @@ function database(snap: TodaySnapshot): TodayView['database'] {
 }
 
 function setup(snap: TodaySnapshot): TodayView['setup'] {
-  const profile = snap.profile;
   const steps = [
-    { title: "Enter your parish or school's name, city and state", done: Boolean(profile?.organization_name.trim() && profile.city.trim() && profile.state.trim()), href: '/dashboard' },
+    { title: 'Tell GrantFinder about your parish or school', done: organizationView(snap.profile, snap.applicants).missing.length === 0, href: '/organization' },
     { title: 'Load the starter grant list, or add your own grants', done: snap.grants.length > 0, href: '/dashboard' },
     { title: 'Confirm who can apply and their tax status', done: snap.applicants.some((applicant) => !applicant.derived && applicant.tax_status !== 'unknown'), href: '/projects#applicants' },
     { title: 'Add your first project, so grants are checked against a real need', done: snap.projects.length > 0, href: '/projects' },
@@ -372,6 +372,7 @@ export function buildToday(snap: TodaySnapshot): TodayView {
     .sort((a, b) => (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999') || KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || a.title.localeCompare(b.title));
   const between = (from: number, to: number) => items.filter((item) => item.days_left !== null && item.days_left >= from && item.days_left <= to);
   return {
+    organization: organizationView(snap.profile, snap.applicants),
     overdue: between(-Infinity, -1),
     this_week: between(0, 7),
     next_30_days: between(8, 30),

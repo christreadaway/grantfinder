@@ -17,7 +17,9 @@ import { nameField, textField, type Body } from './fields';
 import { awardTypeOf, cycleOf, deadlineInfo, freshnessOf, programKey } from './grantFacts';
 import { PREPARING_STAGES, pursuitsByGrant } from './pursuits';
 import { notFound } from './repo';
+import { organizationView } from './organization';
 import { opportunitySnapshot } from './snapshot';
+import { adviceFor } from './stTheresa';
 import type { Applicant, Project, Pursuit } from './types';
 import type { OpportunitiesView, OpportunityRow } from './views';
 
@@ -86,6 +88,7 @@ export function nextAction(row: Omit<OpportunityRow, 'next_action'>, pursuits: P
   if (active) return active.next_step && active.stage !== 'passed' ? `${active.next_step}${active.next_step_due ? ` (by ${active.next_step_due})` : ''}` : STAGE_ACTION[active.stage];
   if (row.dismissed) return 'You dismissed this. Undo that if something changed.';
   if (row.lane === 'not_eligible') return `Skip it: ${row.decision.rules.find((rule) => rule.outcome === 'fail')?.reason ?? 'the rules for this grant rule you out.'}`;
+  if (row.advice?.level === 'no') return `Skip it: ${row.advice.why}`;
   if (row.lane === 'verify') return taskOf(row.decision, 'unknown') ?? "Open the funder's page and confirm your organization may apply.";
   if (row.lane === 'watch') {
     if (row.next_deadline && row.deadline_kind !== 'passed') return `Expect the next round around ${row.next_deadline}. Confirm the date on the funder's page.`;
@@ -135,11 +138,16 @@ function applicantsForProject(applicants: Applicant[], project: Project | null):
   return own.length ? own : applicants;
 }
 
+/** St. Theresa's list opens with the grants judged to suit it best; unjudged ones sit between possible and unlikely. */
+const adviceRank = (row: OpportunityRow) => (row.advice ? { strong: 0, possible: 1, unlikely: 3, no: 4 }[row.advice.level] : 2);
+
 export async function opportunities(userId: string, projectId: string | null): Promise<OpportunitiesView> {
   const snap = await opportunitySnapshot(userId);
   const { today } = snap;
   const project = projectId ? (snap.projects.find((item) => item.id === projectId) ?? null) : null;
   if (projectId && !project) throw notFound('projects');
+  const organization = organizationView(snap.profile, snap.applicants);
+  const ours = organization.st_theresa;
   const applicants = applicantsForProject(snap.applicants, project);
   const matches = new Map((Array.isArray(snap.matches?.matches) ? snap.matches!.matches : []).map((match) => [match.grant_id, match]));
   const pursuitsOf = pursuitsByGrant(snap.pursuits, snap.grants, today);
@@ -163,6 +171,7 @@ export async function opportunities(userId: string, projectId: string | null): P
     const fit = fitOf(group.map((item) => matches.get(item.id)).find(Boolean));
     const dismissed = group.map((item) => (Object.hasOwn(snap.dismissals, item.id) ? snap.dismissals[item.id] : null)).find(Boolean) ?? null;
     const base: Omit<OpportunityRow, 'next_action'> = {
+      advice: ours ? group.map(adviceFor).find(Boolean) ?? null : null,
       grant_id: grant.id,
       grant_name: grant.grant_name,
       funder: grant.funder,
@@ -195,6 +204,7 @@ export async function opportunities(userId: string, projectId: string | null): P
     (a, b) =>
       Number(Boolean(a.dismissed)) - Number(Boolean(b.dismissed)) ||
       LANES.indexOf(a.lane) - LANES.indexOf(b.lane) ||
+      adviceRank(a) - adviceRank(b) ||
       (b.fit ?? -1) - (a.fit ?? -1) ||
       (a.days_left === null || a.days_left < 0 ? 1e6 : a.days_left) - (b.days_left === null || b.days_left < 0 ? 1e6 : b.days_left) ||
       a.grant_name.localeCompare(b.grant_name),
@@ -213,6 +223,7 @@ export async function opportunities(userId: string, projectId: string | null): P
     }
   }
   return {
+    organization,
     rows: rows.slice(0, shown),
     counts,
     matched: snap.matches !== null,

@@ -12,7 +12,7 @@ import { PursuitItem } from '@/components/workspace/PursuitItem';
 import { Button, Chip, ErrorNote, Select, TextInput, formatDate, plainDates, useAction } from '@/components/workspace/ui';
 import { api } from '@/lib/api';
 import type { Applicant, OpportunityRow, ProjectView, Pursuit } from '@/lib/workspaceApi';
-import { LANES } from './filters';
+import { ADVICE, APPLY_FOR, EFFORT, LANES } from './filters';
 import { Rules } from './Rules';
 import { StartPursuit, type Loaded } from './StartPursuit';
 
@@ -120,6 +120,29 @@ function Body({ row, matched, projects, applicants, pursuits, project, onDismiss
       <div className="mt-3"><ErrorNote message={error} /></div>
       {form === 'pursue' && <StartPursuit row={row} projects={projects} applicants={applicants} project={project} onCancel={() => setForm(null)} onStarted={async () => { await onChanged(); setForm(null); }} />}
       {form === 'dismiss' && <Dismiss onCancel={() => setForm(null)} onDismiss={onDismiss} />}
+
+      {row.advice && (
+        <Section title="Is it right for St. Theresa?">
+          <p className="text-sm"><Chip tone={ADVICE[row.advice.level].tone}>{ADVICE[row.advice.level].label}</Chip></p>
+          <p className="mt-2 text-sm break-words">{row.advice.why}</p>
+          {(row.advice.idea || row.advice.first_step) && (
+            <div className="mt-3">
+              <Facts
+                items={[
+                  ['Who would ask', APPLY_FOR[row.advice.for]],
+                  ...(row.advice.idea ? [['An idea to test', row.advice.idea] as [string, string]] : []),
+                  ...(row.advice.first_step ? [['First step', row.advice.first_step] as [string, string]] : []),
+                  ['Work involved', EFFORT[row.advice.effort]],
+                ]}
+              />
+            </div>
+          )}
+          <p className="mt-3 text-sm text-[var(--muted)]">
+            A judgment from {formatDate(row.advice.reviewed)}, based on public facts about the parish and school. It is not a prediction.
+            {row.advice.outdated && ' The grant has been checked again since, so compare it with the dates and rules below.'}
+          </p>
+        </Section>
+      )}
 
       <Section title="Can you apply?">
         <p className="text-sm mb-3">{row.decision.route}. <span className="text-[var(--muted)]">Checked for {row.decision.applicant_name}.</span></p>

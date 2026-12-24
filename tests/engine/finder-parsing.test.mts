@@ -37,7 +37,7 @@ const details = await import('../../frontend/src/server/grantDetails.ts');
 const discovery = await import('../../frontend/src/server/services/discovery.ts');
 const excel = await import('../../frontend/src/server/services/excel.ts');
 const ai = await import('../../frontend/src/server/services/ai.ts');
-const discoveryRoutes = await import('../../frontend/src/server/routes/discovery.ts');
+const starterDb = await import('../../frontend/src/server/services/starterDatabase.ts');
 const discoveryJobs = await import('../../frontend/src/server/handlers/discovery.ts');
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -762,7 +762,7 @@ check(
 // 8. Notes: seed sentences, web search counts, closed and past-deadline web grants
 // ===========================================================================
 
-const notes = discoveryRoutes.seedNotes;
+const notes = starterDb.seedNotes;
 check(
   'seed notes: full sentences ending with a period, singular and plural, never "Starter database"',
   same(notes({ updated: 1, retired: 1, retired_names: ['Example A'], kept_user_changes: 1 }, 1), [

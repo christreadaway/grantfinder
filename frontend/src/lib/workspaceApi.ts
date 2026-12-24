@@ -3,7 +3,7 @@ import { api } from './api';
 import type {
   Applicant, Award, AwardAmendment, AwardExpense, AwardPayment, AwardReport, AwardView, Correspondence, Project, Pursuit, Task,
 } from '../server/lifecycle/types';
-import type { OpportunitiesView, ProjectTemplate, ProjectView, TodayView } from '../server/lifecycle/views';
+import type { OpportunitiesView, OrganizationView, ProjectTemplate, ProjectView, TodayView } from '../server/lifecycle/views';
 
 export type * from '../server/lifecycle/types';
 export type * from '../server/lifecycle/views';
@@ -35,6 +35,11 @@ export interface ImportPreview {
 
 export const workspace = {
   today: () => api.request<TodayView>('GET', '/api/workspace/today'),
+  organization: {
+    get: () => api.request<OrganizationView>('GET', '/api/workspace/organization'),
+    save: (body: Record<string, unknown>) => api.request<OrganizationView>('POST', '/api/workspace/organization', body),
+    stTheresa: (taxConfirmed: boolean) => api.request<OrganizationView>('POST', '/api/workspace/organization/st-theresa', { tax_confirmed: taxConfirmed }),
+  },
   opportunities: (projectId?: string) =>
     api.request<OpportunitiesView>('GET', `/api/workspace/opportunities${projectId ? `?project_id=${id(projectId)}` : ''}`),
   dismiss: (grantId: string, reason: string | null) => api.request<{ ok: true }>('POST', `/api/workspace/opportunities/${id(grantId)}/dismiss`, { reason }),
