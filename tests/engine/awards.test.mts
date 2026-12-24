@@ -646,4 +646,71 @@ check('every change was logged by id, never by content', logged.length > 30 && l
   check('deleting the award leaves no dead link on the pursuit', (await linked()) === null);
 }
 
+{
+  // Found in review: double clicks, two-row headers, a no that names an amount, private words in logs.
+  const t = await guest();
+  const A = '/api/awards';
+  const make = (json: Record<string, unknown>) => api('POST', A, { token: t, json: { title: 'Clicked', funder: 'Click Fund', status: 'active', awarded_cents: 100_000, conditions: [{ text: 'A contact', met: true }], ...json } });
+  const three = await Promise.all([1, 2, 3].map(() => make({})));
+  check('three clicks at once record one award', new Set(three.map((r) => r.data.id)).size === 1 && (await api('GET', A, { token: t })).data.items.length === 1);
+  const walk = (await make({ title: 'Linked from the pursuit' })).data;
+  const seed = async (name: string) => (await api('POST', '/api/workspace/pursuits', { token: t, json: { grant_id: (await api('POST', '/api/workspace/opportunities', { token: t, json: { grant_name: name, funder: name } })).data.grant_id } })).data;
+  const [one, two] = [await seed('First pursuit'), await seed('Second pursuit')];
+  const link = (pursuitId: string, awardId: string | null) => api('PUT', `/api/workspace/pursuits/${pursuitId}`, { token: t, json: { award_id: awardId } });
+  const owner = async () => (await api('GET', `${A}/${walk.id}`, { token: t })).data.pursuit_id;
+  check('an award linked from its pursuit knows it, and a second pursuit cannot claim it', (await link(one.id, walk.id)).status === 200 && (await owner()) === one.id && (await link(two.id, walk.id)).status === 409);
+  check('taking it off frees it for the other', (await link(one.id, null)).status === 200 && (await owner()) === null && (await link(two.id, walk.id)).status === 200 && (await owner()) === two.id);
+  await api('DELETE', `${A}/${walk.id}`, { token: t });
+  check('a different amount is a different award', (await make({ awarded_cents: 100_001 })).data.id !== three[0].data.id);
+  const id = three[0].data.id;
+  for (const [kind, json] of [['expenses', { spent_on: today, description: 'Books', amount_cents: 5_000 }], ['payments', { label: 'First', expected_cents: 5_000 }], ['amendments', { description: 'More time', status: 'approved', decided_on: today, changes: { purpose: 'Books' } }]] as const) {
+    await Promise.all([1, 2].map(() => api('POST', `${A}/${id}/${kind}`, { token: t, json })));
+    check(`two clicks record one of the ${kind}`, (await api('GET', `${A}/${id}`, { token: t })).data[kind].length === 1);
+  }
+  const grant = await api('POST', '/api/workspace/opportunities', { token: t, json: { grant_name: 'One award each', funder: 'Click Fund' } });
+  const pursuit = (await api('POST', '/api/workspace/pursuits', { token: t, json: { grant_id: grant.data.grant_id } })).data;
+  const both = await Promise.all([1, 2].map(() => make({ title: 'From a pursuit', pursuit_id: pursuit.id })));
+  check('two clicks on a pursuit record one award', both.every((r) => r.status === 200) && both[0].data.id === both[1].data.id, both.map((r) => r.data));
+  const extra = await make({ title: 'A second one', pursuit_id: pursuit.id });
+  check('a second award for the same pursuit is refused, so its money counts once', extra.status === 409 && /already has an award/.test(detail(extra)) && (await api('PUT', `${A}/${id}`, { token: t, json: { pursuit_id: pursuit.id } })).status === 409, extra.data);
+
+  const upload = async (name: string, content: string) => {
+    const form = new FormData();
+    form.append('file', new File([content], name));
+    form.append('dry_run', 'true');
+    return (await api('POST', `${A}/import`, { token: t, form })).data;
+  };
+  const merged = await upload('merged.csv', 'Grant,Funder,Amount,,Term,\n,,Requested,Awarded,Start,End\nReading,Example Fund,"$15,000","$10,000",1/1/2026,12/31/2026\n,TOTAL 2026,"$15,000","$10,000",,\n');
+  check('headers in two rows under merged cells: the awarded amount, not the one asked for', merged.rows.length === 1 && merged.ready === 1 && merged.rows[0].awarded_cents === 1_000_000, merged);
+  const serial = await upload('serial.csv', 'Grant,Funder,Amount,Start Date\nReading,Example Fund,100,45678\nMath,Example Fund,(500),99999\n');
+  check('a date saved as a day number is read; an amount in parentheses is a problem to fix', serial.ready === 1 && serial.problems === 1, serial);
+
+  await saveKey(t);
+  const read = async (quote: string, value: string) => {
+    await mock.fixtures({ award_letter_v1: JSON.stringify({ fields: [{ field: 'awarded_cents', value, quote }] }) });
+    return (await call('POST', `${A}/read-letter`, { token: t, json: { text: `Dear friends,\n${quote}\nThe Fund` } })).data.proposed;
+  };
+  const refusals = [await read('We are unable to award the $25,000 you asked for.', '$25,000'), await read('Lamentamos que su solicitud de $5,000 no fue aprobada.', '$5,000')];
+  check('an amount in a refusal is never an award, in English or Spanish', refusals.every((p) => p.awarded_cents === undefined && p.status === undefined), refusals);
+  check('"not to exceed" is still an award', (await read('We award a grant not to exceed $25,000.', '$25,000')).awarded_cents === 2_500_000);
+
+  check('a notice of award is not a refusal', (await read('Notice of award: your grant is $25,000.', '$25,000')).awarded_cents === 2_500_000);
+
+  const words: string[] = [];
+  const seen = log.logger.info;
+  log.logger.info = (event: string, fields?: Record<string, unknown>) => { words.push(JSON.stringify(fields ?? {})); seen(event, fields); };
+  const quiet = (await make({ status: 'conditional', conditions: [{ text: 'PRIVATE condition' }], reports: [{ title: 'PRIVATE report' }] })).data;
+  const refused = [
+    await api('PUT', `${A}/${quiet.id}`, { token: t, json: { status: 'active' } }),
+    await api('PUT', `${A}/${quiet.id}`, { token: t, json: { budget: [{ category: 'PRIVATE line' }] } }),
+    await api('PUT', `${A}/${quiet.id}`, { token: t, json: { budget: [{ category: 'PRIVATE line', approved_cents: 1 }, { category: 'PRIVATE line', approved_cents: 1 }] } }),
+  ];
+  await api('PUT', `${A}/${quiet.id}`, { token: t, json: { status: 'active', conditions: [] } });
+  await api('PUT', `${A}/${quiet.id}/reports/${quiet.reports[0].id}`, { token: t, json: { draft: 'PRIVATE words: we served 77 children.' } });
+  refused.push(await api('POST', `${A}/${quiet.id}/reports/${quiet.reports[0].id}/approve`, { token: t }), await api('POST', `${A}/${quiet.id}/close`, { token: t, json: { closed_on: today } }));
+  log.logger.info = seen;
+  check('a refusal quotes the record to the person, never to the logs', refused.every((r) => r.status >= 400 && r.text.includes('PRIVATE')) && !words.some((line) => line.includes('PRIVATE')), words.filter((line) => line.includes('PRIVATE')));
+  check('a result that says no is not told as a yes', problemWith('Reading scores improved.', ['r'], new Map([['r', { id: 'r', kind: 'result', text: 'MEASURED RESULT. Reading scores: no improvement (source: spring test)' }]])) !== null);
+}
+
 finish();

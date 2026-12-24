@@ -91,6 +91,28 @@ async function linkedPursuit(userId: string, record: Correspondence): Promise<Pu
   return (await listItems(userId, 'pursuits')).find((item) => item.application_id === record.application_id) ?? null;
 }
 
+const linkedAward = async (userId: string, record: Correspondence, pursuit: Pursuit | null): Promise<Award | null> => {
+  const id = record.award_id ?? pursuit?.award_id ?? null;
+  return id ? getRecord(userId, 'awards', id) : null;
+};
+
+function submissionFacts(pursuit: Pursuit): string[] {
+  const submitted = pursuit.submitted_on ? `Application to ${pursuit.funder} submitted on ${pursuit.submitted_on}.` : `Application to ${pursuit.funder}: no submission is recorded yet.`;
+  return [
+    pursuit.submission_receipt && pursuit.submitted_on ? `${submitted} Receipt: ${cutText(pursuit.submission_receipt, 200)}` : submitted,
+    ...(pursuit.requested_cents !== null ? [`Amount requested: ${formatCents(pursuit.requested_cents)}.`] : []),
+  ];
+}
+
+/** Evidence that changes as the work goes on, so a reply is checked against it again before it is approved. */
+export const LIVE_REFS = ['submission', 'award'];
+
+export async function liveFacts(userId: string, record: Correspondence): Promise<string[]> {
+  const pursuit = await linkedPursuit(userId, record);
+  const award = await linkedAward(userId, record, pursuit);
+  return [...(pursuit ? submissionFacts(pursuit) : []), ...(award ? awardFacts(award) : [])];
+}
+
 export async function gatherEvidence(userId: string, record: Correspondence, instruction: string | null): Promise<DraftEvidence[]> {
   const list: DraftEvidence[] = [];
   const add = (source: string, text: string, ref: string) => list.push({ id: `E${list.length + 1}`, source, text, ref });
@@ -110,11 +132,7 @@ export async function gatherEvidence(userId: string, record: Correspondence, ins
 
   const appId = record.application_id ?? pursuit?.application_id ?? null;
   const app = appId ? await getApplication(userId, appId) : null;
-  if (pursuit) {
-    const submitted = pursuit.submitted_on ? `Application to ${pursuit.funder} submitted on ${pursuit.submitted_on}.` : `Application to ${pursuit.funder}: no submission is recorded yet.`;
-    add('Submission record', pursuit.submission_receipt && pursuit.submitted_on ? `${submitted} Receipt: ${cutText(pursuit.submission_receipt, 200)}` : submitted, 'submission');
-    if (pursuit.requested_cents !== null) add('Submission record', `Amount requested: ${formatCents(pursuit.requested_cents)}.`, 'submission');
-  }
+  if (pursuit) for (const fact of submissionFacts(pursuit)) add('Submission record', fact, 'submission');
   if (app) {
     const aboutMoney = /\$|\bbudget|\bamount|\bcost/i.test(asked);
     const excerpts = (await listSectionDrafts(userId, app.id)).flatMap((section) =>
@@ -129,8 +147,7 @@ export async function gatherEvidence(userId: string, record: Correspondence, ins
     }
   }
 
-  const awardId = record.award_id ?? pursuit?.award_id ?? null;
-  const award = awardId ? await getRecord(userId, 'awards', awardId) : null;
+  const award = await linkedAward(userId, record, pursuit);
   if (award) for (const fact of awardFacts(award)) add('Award record', fact, 'award');
 
   const profile = await getProfile(userId);

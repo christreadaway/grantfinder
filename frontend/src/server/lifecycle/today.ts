@@ -11,6 +11,7 @@ import { seedVersion } from '../services/discovery';
 import type { Grant } from '../types';
 import { deadlineInfo, freshnessOf } from './grantFacts';
 import { formatCents } from './money';
+import { paymentShort } from './awardTotals';
 import { awardFunding, receivedCents, spentCents } from './projects';
 import { grantLookup, PREPARING_STAGES, STAGES } from './pursuits';
 import { todaySnapshot, type TodaySnapshot } from './snapshot';
@@ -68,7 +69,7 @@ function tasksFromMessage(message: Correspondence, tasks: Task[]): Task[] {
 }
 
 function messageItems(snap: TodaySnapshot, openTasks: Task[], covered: Set<string>): Draft[] {
-  const answered = new Set(snap.messages.filter((item) => item.direction === 'outgoing' && (item.status === 'sent' || item.status === 'closed')).map((item) => item.reply_to_id));
+  const answered = new Set(snap.messages.filter((item) => item.direction === 'outgoing' && (item.status === 'sent' || Boolean(item.sent_on))).map((item) => item.reply_to_id));
   const items: Draft[] = [];
   for (const message of snap.messages) {
     if (message.status === 'sent' || message.status === 'closed' || answered.has(message.id)) continue;
@@ -111,7 +112,8 @@ function awardItems(snap: TodaySnapshot, shown: Shown): Draft[] {
       items.push({ id: `${kind}:${award.id}:${id}`, kind, owner_role: award.owner_role, href, ...item });
     };
     const open = OPEN_AWARDS.includes(award.status);
-    if (open) {
+    // An award that ended early still owes its reports.
+    if (open || award.status === 'terminated') {
       for (const report of award.reports ?? []) {
         if (report.status === 'submitted' || report.submitted_on) continue;
         add('report', report.id, {
@@ -121,12 +123,16 @@ function awardItems(snap: TodaySnapshot, shown: Shown): Draft[] {
           action: report.status === 'approved' ? 'Submit it, then record the date' : report.due_date ? 'Work on the report' : 'Find the due date in the agreement',
         });
       }
+    }
+    if (open) {
       for (const payment of award.payments ?? []) {
-        if (payment.received_on || (payment.received_cents ?? null) !== null) continue;
+        const short = paymentShort(payment);
+        if (short === 0) continue;
+        const part = payment.received_cents ? ` ${formatCents(payment.received_cents)} of ${formatCents(payment.expected_cents)} has arrived.` : '';
         const late = payment.expected_on !== null && payment.expected_on < snap.today;
         add('payment', payment.id, {
-          title: `${formatCents(payment.expected_cents)} payment from ${award.funder}: ${award.title}`,
-          reason: `${late ? `It was expected on ${payment.expected_on} and isn't recorded as received.` : payment.expected_on ? `It is expected on ${payment.expected_on}.` : 'It has no expected date.'}${payment.condition ? ` Condition: ${quoted(payment.condition, 160)}` : ''}`,
+          title: `${formatCents(short)} ${part ? 'still to come' : 'payment'} from ${award.funder}: ${award.title}`,
+          reason: `${late ? `It was expected on ${payment.expected_on} and ${part ? 'the rest ' : ''}isn't recorded as received.` : payment.expected_on ? `It is expected on ${payment.expected_on}.` : 'It has no expected date.'}${part}${payment.condition ? ` Condition: ${quoted(payment.condition, 160)}` : ''}`,
           due_date: payment.expected_on,
           action: late ? 'Check the bank record, then ask the funder' : payment.expected_on ? 'Watch for it and record the date received' : 'Find the payment date in the agreement',
         });
@@ -163,8 +169,14 @@ function awardItems(snap: TodaySnapshot, shown: Shown): Draft[] {
 }
 
 /** When a pursuit's own cycle is due, and whether that is the funder's date or an estimate. */
-function pursuitDeadline(pursuit: Pursuit, grant: Grant | undefined, today: string): { due: string | null; estimated: boolean } {
-  if (parseDate(pursuit.cycle)) return { due: pursuit.cycle, estimated: false };
+function pursuitDeadline(pursuit: Pursuit, grant: Grant | undefined, today: string): { due: string | null; estimated: boolean; moved?: string } {
+  if (parseDate(pursuit.cycle)) {
+    // The funder may move a date after the work started. An earlier one is the one to meet; a much later one is the next round.
+    const listed = parseDate(grant?.deadline);
+    if (!listed || listed === pursuit.cycle || listed < today || daysUntil(listed, pursuit.cycle) > 120) return { due: pursuit.cycle, estimated: false };
+    const moved = ` This pursuit was started for ${pursuit.cycle}, and your grant list now says ${listed}. Confirm the date on the funder's page.`;
+    return { due: listed < pursuit.cycle ? listed : pursuit.cycle, estimated: false, moved };
+  }
   if (!grant) return { due: null, estimated: false };
   const estimated = !parseDate(grant.deadline);
   // A yearly cycle takes its date from its own year, even once that has passed; an unscheduled one takes the date once the funder posts it.
@@ -187,7 +199,7 @@ function pursuitItems(snap: TodaySnapshot, grantOf: (pursuit: Pursuit) => Grant 
     const name = `${pursuit.grant_name}${project ? ` for ${project}` : ''}`;
     const href = `/opportunities?grant=${q(grant?.id ?? pursuit.grant_id)}`;
     const base = { owner_role: pursuit.owner_role, href };
-    const { due, estimated } = preparing ? pursuitDeadline(pursuit, grant, snap.today) : { due: null, estimated: false };
+    const { due, estimated, moved = '' } = preparing ? pursuitDeadline(pursuit, grant, snap.today) : { due: null, estimated: false };
     const stage = pursuit.stage.replace(/_/g, ' ');
 
     if (due) {
@@ -204,7 +216,7 @@ function pursuitItems(snap: TodaySnapshot, grantOf: (pursuit: Pursuit) => Grant 
             : estimated
               ? `This is at "${stage}" and usually comes due around ${due}. The funder has not confirmed this year's date in your records.`
               : `This is at "${stage}" and the funder's deadline is ${due}.`
-        }${step}`,
+        }${moved}${step}`,
         due_date: due,
         action: passed ? 'Record the date you submitted it, or mark it lapsed' : estimated ? "Confirm the date on the funder's page" : 'Finish and submit it',
         ...base,

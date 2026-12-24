@@ -148,6 +148,26 @@ function readHeader(cells: RawCell[]): Partial<Record<Column, number>> | null {
   return found.title !== undefined && Object.keys(found).length >= 2 ? found : null;
 }
 
+const KNOWN_HEADERS = new Set(Object.values(HEADERS).flat());
+
+/**
+ * A second header row under merged cells ("Amount" over "Requested" and "Awarded"), folded into the
+ * first. Null when the next row is data.
+ */
+function foldHeader(top: RawCell[], next: RawCell[] | undefined, columns: Partial<Record<Column, number>>): RawCell[] | null {
+  if (!next || textOf(next[columns.title!] ?? null) || (columns.funder !== undefined && textOf(next[columns.funder] ?? null))) return null;
+  const below = next.map(headerKey);
+  if (!below.some(Boolean) || next.some((cell, at) => textOf(cell) !== '' && !KNOWN_HEADERS.has(below[at]))) return null;
+  let above = '';
+  return Array.from({ length: Math.max(top.length, next.length) }, (_, at) => {
+    above = headerKey(top[at] ?? null) || above;
+    if (!below[at]) return top[at] ?? null;
+    return KNOWN_HEADERS.has(`${above} ${below[at]}`) ? `${above} ${below[at]}` : below[at];
+  });
+}
+
+const TOTAL = /^(?:grand |sub ?-?)?totals?(?:\s+(?:awarded|received|requested|amount|(?:fy ?)?\d{2,4}))?:?$/i;
+
 // --- Cells ---------------------------------------------------------------------------
 
 const BLANK = /^(?:|-+|\?+|n\/?a|none|tbd|tba|unknown|not (?:known|recorded|available)|pending)$/i;
@@ -170,8 +190,9 @@ function money(cell: RawCell): number | null | undefined {
 }
 
 function date(cell: RawCell): string | null | undefined {
-  if (typeof cell === 'number') return parseDate(deadlineValue(cell).deadline) ?? undefined;
   const text = textOf(cell);
+  // Excel's day number, as a number or as text in a CSV (45678 is January 21, 2025).
+  if (typeof cell === 'number' || /^\d{5}$/.test(text)) return parseDate(deadlineValue(Number(text)).deadline) ?? undefined;
   return BLANK.test(text) ? null : (parseDate(text) ?? undefined);
 }
 
@@ -313,12 +334,15 @@ export async function importAwards(userId: string, filename: string, content: Ui
     const headerAt = filled.slice(0, 15).findIndex((row) => readHeader(row.cells));
     if (headerAt === -1) continue;
     usable += 1;
-    const columns = readHeader(filled[headerAt].cells)!;
+    let columns = readHeader(filled[headerAt].cells)!;
+    const folded = foldHeader(filled[headerAt].cells, filled[headerAt + 1]?.cells, columns);
+    if (folded) columns = readHeader(folded) ?? columns;
     const source = `${filename}${sheets.length > 1 ? ` (${sheet.name})` : ''}`;
-    for (const row of filled.slice(headerAt + 1)) {
+    for (const row of filled.slice(headerAt + (folded ? 2 : 1))) {
       const known = Object.values(columns).some((at) => row.cells[at] === UNREADABLE || textOf(row.cells[at] ?? null) !== '');
       const title = textOf(row.cells[columns.title!] ?? null);
-      const total = /^(?:grand |sub)?totals?:?$/i.test(title) && !textOf(columns.funder === undefined ? null : (row.cells[columns.funder] ?? null));
+      const funder = textOf(columns.funder === undefined ? null : (row.cells[columns.funder] ?? null));
+      const total = (TOTAL.test(title) && !funder) || (TOTAL.test(funder) && !title);
       if (!known || total) continue;
       if (rows.length >= MAX_IMPORT_ROWS) throw new HttpError(400, `This file has more than ${MAX_IMPORT_ROWS.toLocaleString('en-US')} rows. Split it into smaller files and import them one at a time.`);
       rows.push(readRow(row.cells, columns, row.number, source));

@@ -3,7 +3,7 @@
  * numbered evidence it was given, and again when the person edits the text.
  */
 import { newLifecycleId } from './repo';
-import { figuresBackedBy, figuresIn, isCommitment, normalizeQuote, sentencesOf } from './correspondenceText';
+import { figuresBackedBy, figuresIn, isCommitment, isCourtesy, isNegated, normalizeQuote, placeholdersIn, sentencesOf, unmasked } from './correspondenceText';
 import type { DraftClaim, DraftEvidence, ResponseDraft } from './types';
 
 /** Evidence that is the funder's own words: it shows what the funder said, never a fact about the organization. */
@@ -13,7 +13,7 @@ const ABOUT_US = /\b(?:we|our|ours|us|i|my)\b/i;
 const ABOUT_THEM = /\b(?:you|your|funder|foundation)\b/i;
 
 const FILLER = new Set('about after again also and are been being both but can could each for from has have her here his how into its more most not now off once only other our out over own same she should some such than that the their them then there these they this those through too under until very was were what when where which while who will with would you your'.split(' '));
-const stems = (text: string) => new Set((normalizeQuote(text).toLowerCase().match(/[\p{L}\d]{3,}/gu) ?? []).filter((word) => !FILLER.has(word)).map((word) => word.slice(0, 5)));
+const stems = (text: string) => new Set((normalizeQuote(unmasked(text)).toLowerCase().match(/[\p{L}\d]{3,}/gu) ?? []).filter((word) => !FILLER.has(word)).map((word) => word.slice(0, 5)));
 
 /** Shares at least a quarter of its words with what it cites (a citation to something unrelated backs nothing). */
 function onTopic(claim: string, evidence: DraftEvidence[]): boolean {
@@ -21,6 +21,19 @@ function onTopic(claim: string, evidence: DraftEvidence[]): boolean {
   if (!words.length) return true;
   const known = stems(evidence.map((item) => `${item.source} ${item.text}`).join(' '));
   return words.filter((word) => known.has(word)).length * 4 >= words.length;
+}
+
+/** "We have hired a contractor", citing "No, we have not hired a contractor": the closest thing the record says is the opposite. */
+function saysOpposite(claim: string, evidence: DraftEvidence[]): boolean {
+  const words = stems(claim);
+  const lines = evidence.flatMap((item) => {
+    const said = sentencesOf(item.text);
+    // A bare "No." answers the question it was asked.
+    return said.map((text, at) => ({ negated: isNegated(text) || (at === 0 && /^no\b/i.test(text)), score: [...stems(said.length === 1 ? `${item.source} ${text}` : text)].filter((word) => words.has(word)).length }));
+  });
+  const best = Math.max(0, ...lines.map((line) => line.score));
+  const closest = lines.filter((line) => line.score === best);
+  return closest.length > 0 && closest.every((line) => line.negated !== isNegated(claim));
 }
 
 /** Every cited id exists, every figure in the claim is in what it cites, and the citation is about the claim. */
@@ -31,7 +44,7 @@ export function isSupported(text: string, evidenceIds: string[], evidence: Draft
   const items = cited as DraftEvidence[];
   if (items.every(fromFunder) && (ABOUT_US.test(text) || !ABOUT_THEM.test(text))) return false;
   const backed = new Set(items.flatMap((item) => [...figuresBackedBy(item.text, fromPerson(item))]));
-  return [...figuresIn(text)].every((figure) => backed.has(figure)) && onTopic(text, items);
+  return [...figuresIn(text)].every((figure) => backed.has(figure)) && onTopic(text, items) && !saysOpposite(text, items);
 }
 
 const newClaim = (text: string, kind: DraftClaim['kind'], evidenceIds: string[] = [], supported = false): DraftClaim => ({
@@ -81,7 +94,10 @@ export function verifyClaims(body: string, raw: RawClaim[], evidence: DraftEvide
     claims.push(newClaim(item.text.trim(), commitment ? 'commitment' : 'fact', ids.filter((id) => evidence.some((entry) => entry.id === id)), isSupported(claimText, ids, evidence)));
   }
   const uncovered = claimsForUncovered(sentencesOf(body), claims);
-  return { claims: [...claims, ...uncovered], notInText, uncovered: uncovered.length };
+  // Whatever else it states that nobody listed is shown as unbacked, never passed along in silence.
+  const listed = [...claims, ...uncovered].map((claim) => normalizeQuote(claim.text));
+  const silent = [...new Set(sentencesOf(body))].filter((sentence) => !isCourtesy(sentence) && !placeholdersIn(sentence).length && !listed.some((known) => overlaps(normalizeQuote(sentence), known))).map((sentence) => newClaim(sentence, 'fact'));
+  return { claims: [...claims, ...uncovered, ...silent], notInText, uncovered: uncovered.length + silent.length };
 }
 
 function similarity(a: Set<string>, b: Set<string>): number {
@@ -124,6 +140,14 @@ export function draftClaimsAfterEdit(draft: ResponseDraft, body: string): DraftC
   const claims = [...kept, ...restarted.values()];
   const extra = claimsForUncovered(changed, claims).filter((claim) => draft.origin === 'ai' || claim.kind === 'commitment');
   return [...claims, ...extra];
+}
+
+/** Backed statements that cite something the record no longer says lose that backing. The same draft when none do. */
+export function withoutStale(draft: ResponseDraft, refs: string[], current: string[]): ResponseDraft {
+  const stale = new Set((draft.evidence ?? []).filter((item) => refs.includes(item.ref) && !current.includes(item.text)).map((item) => item.id));
+  const hit = (claim: DraftClaim) => claim.supported && claim.evidence_ids.some((id) => stale.has(id));
+  if (!stale.size || !draft.claims.some(hit)) return draft;
+  return { ...draft, claims: draft.claims.map((claim) => (hit(claim) ? { ...claim, supported: false, confirmed: false } : claim)) };
 }
 
 /** An answer (or other record) a draft relied on changed: statements citing it are unsupported again. */

@@ -22,7 +22,8 @@ due, what the funder wrote, and what happened to the money.
 - Screens: `components/workspace/` (Shell, ui, format) and `lib/workspaceApi.ts` (every call the screens make).
 
 - Grant facts the workspace needs (cycle, program identity): `lifecycle/grantFacts.ts`. Backup and restore: `lifecycle/backup.ts`, `restore.ts`; a backup too big for one Netlify answer is downloaded in parts (`setup`, `workspace`, `correspondence`, `writer`).
-- Money linked twice: a committed-funding line that names an award, or matches its funder and amount, counts once, as the award.
+- Money linked twice: a committed-funding line that names an award, or matches its funder and amount, counts once, as the award. A line that names a pending or declined award counts as nothing, and a pursuit has at most one award.
+- A restored record passes the same checks as one saved by hand. An approval in the file counts only when nothing in it is still open.
 
 ## Rules that never bend
 1. Eligibility is decided in code, before and apart from fit. A failed rule can't be outscored, and an unknown is never a yes.

@@ -25,7 +25,7 @@ const list = (items: string[]) => items.map((item) => `"${item.slice(0, 160)}"`)
 export function assertConditionsMet(award: Award): void {
   const unmet = unmetConditions(award);
   if (award.status === 'active' && unmet.length) {
-    throw new HttpError(409, `${unmet.length === 1 ? 'A condition is' : `${unmet.length} conditions are`} not met yet: ${list(unmet.map((item) => item.text))}. Mark ${unmet.length === 1 ? 'it' : 'them'} met, or keep the status "conditional".`);
+    throw new HttpError(409, `${unmet.length === 1 ? 'A condition is' : `${unmet.length} conditions are`} not met yet: ${list(unmet.map((item) => item.text))}. Mark ${unmet.length === 1 ? 'it' : 'them'} met, or keep the status "conditional".`, undefined, `${unmet.length} condition(s) not met`);
   }
 }
 
@@ -56,7 +56,7 @@ export function assertSound(award: Award): void {
   }
   const lines = new Set(award.budget.map((line) => line.id));
   const orphan = award.expenses.find((expense) => expense.budget_line_id !== null && !lines.has(expense.budget_line_id));
-  if (orphan) throw new HttpError(422, `The expense "${orphan.description}" isn't tied to a line in this budget. Move it to another budget line first.`);
+  if (orphan) throw new HttpError(422, `The expense "${orphan.description}" isn't tied to a line in this budget. Move it to another budget line first.`, undefined, 'an expense has no budget line');
   for (const key of Object.keys(LIMITS) as Array<keyof typeof LIMITS>) if (award[key].length > LIMITS[key]) throw tooMany(key);
 }
 

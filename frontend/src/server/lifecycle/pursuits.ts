@@ -5,7 +5,7 @@
  * Only a person moves a pursuit. Nothing in the app sets submitted or awarded on its own: not an
  * export, not a linked award, not a passed deadline.
  */
-import { parseDate, todayIso } from '../deadlines';
+import { dayOf, parseDate, todayIso } from '../deadlines';
 import { HttpError } from '../errors';
 import { logger } from '../log';
 import { getGrants, listApplications } from '../repo';
@@ -15,7 +15,7 @@ import {
   assertRoom, changedFields, choiceField, countWords, dateField, idField, moneyField, numberField, sent, textField, versionField, type Body,
 } from './fields';
 import { cycleOf, programKey } from './grantFacts';
-import { bump, deleteItem, getItem, getRecord, listItems, listRecords, newBase, notFound, updateItems } from './repo';
+import { bump, deleteItem, getItem, getRecord, listItems, listRecords, newBase, notFound, updateItems, updateRecord } from './repo';
 import type { Pursuit, PursuitStage } from './types';
 import { listApplicants } from './workspaceApplicants';
 
@@ -102,6 +102,15 @@ function assertStage(pursuit: Pursuit, fields: Partial<Pursuit>, moved: boolean,
   }
 }
 
+/** The award keeps its own link to the pursuit, so both sides say the same thing. */
+async function syncAward(userId: string, pursuit: Pursuit, was: string | null): Promise<void> {
+  if (pursuit.award_id === was) return;
+  const link = (id: string, from: string | null, to: string | null, what: string) =>
+    updateRecord(userId, 'awards', id, (award) => (award.pursuit_id === from ? bump(award, { ...award, pursuit_id: to }, what) : undefined));
+  if (was && (await getRecord(userId, 'awards', was))) await link(was, pursuit.id, null, 'Pursuit link removed');
+  if (pursuit.award_id) await link(pursuit.award_id, null, pursuit.id, 'Linked to its pursuit');
+}
+
 async function assertLinks(userId: string, fields: Partial<Pursuit>, before: Pursuit | null): Promise<void> {
   const changed = <K extends 'applicant_id' | 'project_id' | 'award_id' | 'application_id'>(field: K) => (fields[field] && fields[field] !== before?.[field] ? fields[field] : null);
   const applicant = changed('applicant_id');
@@ -109,7 +118,12 @@ async function assertLinks(userId: string, fields: Partial<Pursuit>, before: Pur
   const project = changed('project_id');
   if (project && !(await getItem(userId, 'projects', project))) throw notFound('projects');
   const award = changed('award_id');
-  if (award && !(await getRecord(userId, 'awards', award))) throw notFound('awards');
+  if (award) {
+    const linked = await getRecord(userId, 'awards', award);
+    if (!linked) throw notFound('awards');
+    if (linked.pursuit_id && linked.pursuit_id !== before?.id) throw new HttpError(409, 'That award already belongs to another pursuit. Take it off that one first, so its money counts once.');
+    if (before && (await listRecords(userId, 'awards')).some((item) => item.id !== award && item.pursuit_id === before.id)) throw new HttpError(409, 'This pursuit already has an award. Take that one off first, so its money counts once.');
+  }
   const application = changed('application_id');
   if (application && !(await listApplications(userId)).some((app) => app.id === application)) throw new HttpError(404, 'Application not found');
 }
@@ -127,7 +141,7 @@ export function applicationFor(pursuit: Pursuit, pursuits: Pursuit[], applicatio
   const same = pursuits.filter((item) => item.grant_id === pursuit.grant_id);
   const cycle =
     same.find((item) => item.application_id === app.id)?.cycle ??
-    same.find((item) => item.cycle === cycleOf(app.deadline, (app.created_at || '').slice(0, 10) || todayIso()))?.cycle ??
+    same.find((item) => item.cycle === cycleOf(app.deadline, app.created_at ? dayOf(app.created_at) : todayIso()))?.cycle ??
     [...same].sort((a, b) => b.created_at.localeCompare(a.created_at))[0]?.cycle;
   return cycle === pursuit.cycle ? app.id : null;
 }
@@ -185,6 +199,7 @@ export async function createPursuit(userId: string, body: Body): Promise<Pursuit
     return [...items, result];
   });
   if (result.id === base.id) {
+    await syncAward(userId, result, null);
     logger.info('pursuit_created', { user_id: userId, pursuit_id: result.id, grant_id: grant.id, cycle: result.cycle, stage, application_linked: Boolean(result.application_id) });
   }
   return result;
@@ -255,6 +270,7 @@ export async function updatePursuit(userId: string, id: string, body: Body): Pro
     return items.map((item) => (item.id === id ? saved! : item));
   });
   const result = saved! as Pursuit;
+  await syncAward(userId, result, current.award_id);
   logger.info('pursuit_updated', { user_id: userId, pursuit_id: id, version: result.version, ...(from !== result.stage ? { from, to: result.stage } : {}) });
   return result;
 }

@@ -3,9 +3,9 @@
  *
  * Money rule (decided here): each dollar counts once. An award linked to the project counts through
  * its award record. A line in `committed` that is the same money is left out of committed_cents:
- *   - for certain, when the line names the award (`award_id`);
+ *   - for certain, when the line names the award (`award_id`), whatever became of that award;
  *   - as a match, when the line's source is the award's funder or title and the amount is the same
- *     (one line per award). The view then says so in `warnings`.
+ *     now or before an approved amendment (one line per award). The view then says so in `warnings`.
  * The same funder with a different amount is counted, with a warning to link it. 'requested' lines
  * and pending awards never count as funding.
  */
@@ -17,7 +17,7 @@ import {
   assertRoom, changedFields, choiceField, countWords, dateField, idField, isObject, moneyField, nameField, sent, textField, textListField, versionField, type Body,
 } from './fields';
 import { centsField, formatCents } from './money';
-import { bump, deleteItem, getItem, listItems, listRecords, newBase, newLifecycleId, notFound, updateItem, updateItems } from './repo';
+import { bump, deleteItem, getItem, listItems, listRecords, madeJustNow, newBase, newLifecycleId, notFound, sameContent, updateItem, updateItems } from './repo';
 import type { Award, CommittedFunding, Project } from './types';
 import type { ProjectView } from './views';
 
@@ -131,7 +131,11 @@ const sameSource = (line: CommittedFunding, award: Award) => {
   const source = plain(line.source);
   return source !== '' && (source === plain(award.funder) || source === plain(award.title));
 };
+/** What the award brings in now, and what it was before each approved amendment: the line may still say the first amount. */
+const amountsOf = (award: Award) => [awardFunding(award), ...(award.amendments ?? []).flatMap((item) => (item.status === 'approved' && item.previous?.awarded_cents ? [item.previous.awarded_cents] : []))];
 const sum = (lines: CommittedFunding[]) => lines.reduce((total, line) => total + line.amount_cents, 0);
+
+const NO_MONEY: Partial<Record<Award['status'], string>> = { pending: 'is still waiting for a decision', declined: 'was declined', terminated: 'ended before any money arrived' };
 
 export function projectView(project: Project, awards: Award[]): ProjectView {
   const linked = awards.filter((award) => award.project_id === project.id);
@@ -140,13 +144,21 @@ export function projectView(project: Project, awards: Award[]): ProjectView {
   const counted: CommittedFunding[] = [];
   const warnings: string[] = [];
   const matched = new Set<string>();
+  const live: CommittedFunding[] = [];
   const rest: CommittedFunding[] = [];
   for (const line of promised) {
-    if (line.award_id && funded.some((award) => award.id === line.award_id)) matched.add(line.award_id);
+    const own = line.award_id ? awards.find((award) => award.id === line.award_id) : undefined;
+    if (own && awardFunding(own) === 0) {
+      // The line is that award's money, and there is none: still waiting, turned down, or ended before a payment.
+      if (own.status !== 'pending' || own.project_id !== project.id) warnings.push(`${line.source} (${formatCents(line.amount_cents)}) is tied to an award that ${NO_MONEY[own.status] ?? 'has no amount yet'}, so it isn't counted.`);
+      continue;
+    }
+    live.push(line);
+    if (own?.project_id === project.id) matched.add(own.id);
     else rest.push(line);
   }
   for (const line of rest) {
-    const twin = funded.find((award) => !matched.has(award.id) && sameSource(line, award) && awardFunding(award) === line.amount_cents);
+    const twin = funded.find((award) => !matched.has(award.id) && sameSource(line, award) && amountsOf(award).includes(line.amount_cents));
     if (twin) {
       matched.add(twin.id);
       warnings.push(`${line.source} (${formatCents(line.amount_cents)}) is listed as committed funding and also recorded as an award. It is counted once, as the award.`);
@@ -168,7 +180,7 @@ export function projectView(project: Project, awards: Award[]): ProjectView {
     ...project,
     committed_cents: committed,
     requested_cents: sum(project.committed.filter((line) => line.status === 'requested')),
-    match_available_cents: sum(promised.filter((line) => line.counts_as_match)),
+    match_available_cents: sum(live.filter((line) => line.counts_as_match)),
     awarded_cents: awarded,
     gap_cents: project.total_cost_cents === null ? null : Math.max(0, project.total_cost_cents - committed - awarded),
     warnings,
@@ -190,10 +202,14 @@ export async function createProject(userId: string, body: Body): Promise<Project
   const project: Project = { ...PROJECT_DEFAULTS, ...fields, name: fields.name, ...newBase('projects') };
   assertDates(project);
   await assertLinks(userId, fields, null);
+  let first: Project | undefined;
   await updateItems(userId, 'projects', (items) => {
+    first = items.find((item) => madeJustNow(item) && sameContent(item, project));
+    if (first) return undefined;
     assertRoom(items, 'projects');
     return [...items, project];
   });
+  if (first) return view(userId, first);
   logger.info('project_created', { user_id: userId, project_id: project.id, funding_lines: project.committed.length });
   return view(userId, project);
 }

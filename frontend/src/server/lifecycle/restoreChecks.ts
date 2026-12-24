@@ -15,11 +15,18 @@ import {
   type Application, type AttachmentItem, type Foundation, type Grant, type MatchResults, type OrganizationProfile, type PackageApproval, type SubmissionRecord,
 } from '../types';
 import { dateValue, isObject, type Body } from './fields';
+import { REPORT_KINDS } from './awardFields';
+import { approvalBlockers as reportBlockers } from './awardReport';
+import { assertSound } from './awardRules';
+import { approvalBlockers, CATEGORIES, ITEM_KINDS, ITEM_STATUSES } from './correspondence';
+import { claimsForUncovered } from './correspondenceClaims';
+import { sentencesOf } from './correspondenceText';
 import { MAX_CENTS } from './money';
 import { cycleField, PURSUIT_DEFAULTS, pursuitFields, pursuitKey } from './pursuits';
 import { PROJECT_DEFAULTS, projectFields } from './projects';
+import { refuseSensitive } from './sensitive';
 import { TASK_DEFAULTS, taskFields } from './tasks';
-import { LIFECYCLE_SCHEMA, type Applicant, type Award, type BaseRecord, type Correspondence, type Project, type Pursuit, type Task } from './types';
+import { LIFECYCLE_SCHEMA, type Applicant, type Award, type AwardReport, type BaseRecord, type Correspondence, type Project, type Pursuit, type Task } from './types';
 import { APPLICANT_DEFAULTS, applicantFields } from './workspaceApplicants';
 
 const wrong = (message: string) => new HttpError(422, message);
@@ -112,7 +119,7 @@ function assertValues(value: unknown): void {
   if (Array.isArray(value)) return value.forEach(assertValues);
   if (!isObject(value)) return;
   for (const [field, item] of Object.entries(value)) {
-    if (field.endsWith('_cents') && item !== null && !(typeof item === 'number' && Number.isSafeInteger(item) && Math.abs(item) <= MAX_CENTS)) throw wrong(`"${field}" is not a whole number of cents.`);
+    if (field.endsWith('_cents') && item !== null && !(typeof item === 'number' && Number.isSafeInteger(item) && item >= 0 && item <= MAX_CENTS)) throw wrong(`"${field}" is not a whole number of cents.`);
     if (DATE_FIELD_RE.test(field)) dateValue(item, field);
     assertValues(item);
   }
@@ -138,44 +145,125 @@ const nulls = (raw: Body, fields: string[]): Body =>
     }),
   );
 
+type PartType = 'text' | 'text?' | 'cents' | 'cents?' | 'flag' | readonly string[];
+
+/** The entries of a list inside a record, each with an id of its own and the fields the screens and the arithmetic read. */
+function parts(value: unknown, name: string, fields: Record<string, PartType>): Body[] {
+  const seen = new Set<string>();
+  return (value as Body[]).map((item) => {
+    const damaged = (field: string) => wrong(`one of its ${name} is damaged ("${field}").`);
+    if (typeof item.id !== 'string' || !ID_RE.test(item.id) || seen.has(item.id)) throw damaged('id');
+    seen.add(item.id);
+    const read = Object.entries(fields).map(([field, type]) => {
+      const held = (type === 'text?' && item[field] === '' ? null : item[field]) ?? null;
+      const good =
+        typeof type !== 'string' ? type.includes(held as string)
+          : type === 'text' ? typeof held === 'string' && (held !== '' || !DATE_FIELD_RE.test(field))
+            : type === 'text?' ? held === null || typeof held === 'string'
+              : type === 'flag' ? typeof held === 'boolean'
+                : typeof held === 'number' || (type === 'cents?' && held === null);
+      if (!good) throw damaged(field);
+      return [field, held];
+    });
+    return { ...item, ...Object.fromEntries(read) };
+  });
+}
+
+const textList = (value: unknown): string[] => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []);
+
+/** The statements of a draft. Confirmed means a plain true. */
+const claims = (raw: Body): Body[] =>
+  parts(objectLists(raw, ['claims']).claims, 'statements', { text: 'text', kind: ['fact', 'commitment'] }).map((item) => ({ ...item, evidence_ids: textList(item.evidence_ids), supported: item.supported === true, confirmed: item.confirmed === true }));
+
+/** An approval in the file counts only when nothing in the report is still open. */
+function approvedReport(report: Body): Body {
+  if (report.status !== 'approved' || (isTime(report.approved_at) && report.draft && !reportBlockers(report as unknown as AwardReport).length)) return report;
+  return { ...report, status: report.draft ? 'drafting' : 'not_started', approved_at: null };
+}
+
+/** The terms an amendment changes. */
+function terms(raw: unknown): Body | null {
+  if (raw === null || raw === undefined) return null;
+  if (!isObject(raw)) throw wrong('one of its amendments is damaged.');
+  const { awarded_cents, term_start, term_end, purpose, budget } = raw;
+  if ([term_start, term_end, purpose].some((value) => value !== undefined && value !== null && typeof value !== 'string')) throw wrong('one of its amendments is damaged.');
+  return Object.fromEntries(
+    Object.entries({ awarded_cents, term_start, term_end, purpose, budget: budget === undefined ? undefined : parts(objectLists({ budget }, ['budget']).budget, 'budget', { category: 'text', approved_cents: 'cents' }) }).filter(([, value]) => value !== undefined),
+  );
+}
+
 export function award(raw: Body): Award {
   assertValues(raw);
   const lists = objectLists(raw, ['conditions', 'budget', 'payments', 'expenses', 'metrics', 'reports', 'amendments']);
-  for (const [list, field] of [['payments', 'expected_cents'], ['expenses', 'amount_cents'], ['budget', 'approved_cents']] as const) {
-    if ((lists[list] as Body[]).some((item) => typeof item[field] !== 'number')) throw wrong(`one of its ${list} has no amount.`);
-  }
-  return {
+  const record = {
     ...extras(raw),
     ...nulls(raw, [
       'external_id', 'grant_id', 'pursuit_id', 'application_id', 'applicant_id', 'project_id', 'renews_id', 'requested_cents', 'awarded_cents', 'match_required_cents',
       'decision_on', 'term_start', 'term_end', 'purpose', 'owner_role', 'renewal_on', 'closed_on', 'source_note', 'notes',
     ]),
-    ...lists,
-    payments: (lists.payments as Body[]).map((item) => ({ ...item, expected_on: item.expected_on ?? null, received_cents: item.received_cents ?? null, received_on: item.received_on ?? null })),
+    conditions: parts(lists.conditions, 'conditions', { text: 'text', met: 'flag' }),
+    budget: parts(lists.budget, 'budget', { category: 'text', approved_cents: 'cents' }),
+    payments: parts(lists.payments, 'payments', { label: 'text', expected_cents: 'cents', expected_on: 'text?', received_cents: 'cents?', received_on: 'text?', condition: 'text?' }),
+    expenses: parts(lists.expenses, 'expenses', { spent_on: 'text', description: 'text', budget_line_id: 'text?', amount_cents: 'cents', fund: ['grant', 'match'], proof: 'text?', reconciled: 'flag' }),
+    metrics: parts(lists.metrics, 'metrics', { name: 'text', target: 'text?', actual: 'text?', source: 'text?' }),
+    reports: parts(lists.reports, 'reports', {
+      kind: REPORT_KINDS, title: 'text', due_date: 'text?', requirements: 'text?', status: ['not_started', 'drafting', 'approved', 'submitted'], draft: 'text?', approved_at: 'text?', submitted_on: 'text?', receipt: 'text?',
+    }).map((item) => approvedReport({ ...item, claims: claims(item) })),
+    amendments: parts(lists.amendments, 'amendments', { requested_on: 'text?', description: 'text', status: ['requested', 'approved', 'denied'], decided_on: 'text?' }).map((item) => ({ ...item, changes: terms(item.changes) ?? {}, previous: terms(item.previous) })),
     title: words(raw, 'title', true),
     funder: words(raw, 'funder'),
     status: oneOf(raw, 'status', ['pending', 'conditional', 'active', 'reporting', 'closed', 'declined', 'terminated'] as const),
     ...base(raw),
   } as unknown as Award;
+  // The rules every saved award passes: nothing a hand-edited file says can get around them.
+  assertSound(record);
+  const { history: _history, ...rest } = record;
+  void _history;
+  refuseSensitive(rest);
+  return record;
 }
 
 export function message(raw: Body): Correspondence {
-  // The claims, answers and attachments inside are the person's own text: shape is all that matters here.
   assertValues(raw);
   const lists = objectLists(raw, ['attachments', 'items', 'drafts']);
-  return {
+  if (!(lists.attachments as Body[]).every((file) => typeof file.name === 'string' && typeof file.text === 'string')) throw wrong('one of its attachments is damaged.');
+  const record = {
     ...extras(raw),
     ...nulls(raw, ['counterpart', 'message_date', 'response_due', 'owner_role', 'grant_id', 'pursuit_id', 'application_id', 'award_id', 'reply_to_id', 'sent_on', 'sent_note']),
-    ...lists,
-    drafts: (lists.drafts as Body[]).map((item) => ({ ...item, ...objectLists(item, ['claims']), unanswered: Array.isArray(item.unanswered) ? item.unanswered : [] })),
+    attachments: (lists.attachments as Body[]).map((file) => ({ ...file, chars: typeof file.chars === 'number' ? file.chars : (file.text as string).length })),
+    items: parts(lists.items, 'questions', { kind: ITEM_KINDS, text: 'text', quote: 'text', due_date: 'text?', owner_role: 'text?', answer: 'text?', status: ITEM_STATUSES, task_id: 'text?' }),
+    drafts: parts(lists.drafts, 'drafts', { origin: ['ai', 'manual'], body: 'text' }).map((item) => ({
+      ...item,
+      created_at: timeOr(item.created_at, new Date().toISOString()),
+      claims: claims(item),
+      unanswered: textList(item.unanswered),
+      approved_at: isTime(item.approved_at) ? item.approved_at : null,
+      ...(item.evidence === undefined ? {} : { evidence: parts(objectLists(item, ['evidence']).evidence, 'evidence', { source: 'text', text: 'text', ref: 'text' }) }),
+      ...(item.versions === undefined ? {} : { versions: (objectLists(item, ['versions']).versions as Body[]).filter((old) => typeof old.body === 'string') }),
+    })),
+    ...(raw.hand_set === undefined ? {} : { hand_set: textList(raw.hand_set) }),
     direction: oneOf(raw, 'direction', ['incoming', 'outgoing'] as const),
     status: oneOf(raw, 'status', ['new', 'triaged', 'draft', 'awaiting_information', 'approved', 'sent', 'closed'] as const),
-    category: words(raw, 'category') || 'other',
+    category: (CATEGORIES as unknown[]).includes(raw.category) ? raw.category : 'other',
     funder: words(raw, 'funder'),
     subject: words(raw, 'subject'),
     body: words(raw, 'body'),
     ...base(raw),
   } as unknown as Correspondence;
+  return withRealApproval(record);
+}
+
+/** An approval in the file counts only when a person could have given it: nothing open, every promise listed and confirmed. */
+function withRealApproval(record: Correspondence): Correspondence {
+  if (record.status !== 'approved' && !record.drafts.some((draft) => draft.approved_at)) return record;
+  const drafts = record.drafts.map((draft) => {
+    if (!draft.approved_at) return draft;
+    const missing = claimsForUncovered(sentencesOf(draft.body), draft.claims).filter((claim) => claim.kind === 'commitment');
+    const checked = { ...draft, claims: [...draft.claims, ...missing] };
+    return approvalBlockers(checked).length ? { ...checked, approved_at: null } : draft;
+  });
+  if (record.status !== 'approved' || drafts.some((draft) => draft.approved_at)) return record.status === 'sent' || record.status === 'closed' ? record : { ...record, drafts };
+  return { ...record, drafts, status: drafts.length ? 'draft' : 'triaged' };
 }
 
 /** A grant or foundation holds text and lists of text; the funder's track record is the one nested field. */

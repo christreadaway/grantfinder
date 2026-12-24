@@ -13,12 +13,14 @@ const plural = (count: number, one: string, many = `${one}s`) => `${count.toLoca
 
 /** What is still to come on a payment. */
 export const paymentShort = (payment: AwardPayment) => Math.max(0, payment.expected_cents - (payment.received_cents ?? 0));
+/** No more money is due on an award that is closed, declined or ended early. */
+const unpaid = (award: Award) => settled(award) || award.status === 'terminated';
 /** Closed and declined awards expect nothing more. */
 const settled = (award: Award) => award.status === 'closed' || award.status === 'declined';
 export const unmetConditions = (award: Award) => award.conditions.filter((condition) => !condition.met);
 
 export function overduePayments(award: Award, today = todayIso()): AwardPayment[] {
-  if (settled(award)) return [];
+  if (unpaid(award)) return [];
   return award.payments.filter((payment) => payment.expected_on !== null && payment.expected_on <= today && paymentShort(payment) > 0);
 }
 

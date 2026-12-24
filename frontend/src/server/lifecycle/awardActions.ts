@@ -19,7 +19,7 @@ import { approvalBlockers, checkDraft, reportEvidence } from './awardReport';
 import { assertConditionsMet, assertMove, assertNotClosed, assertSound, decideAmendment } from './awardRules';
 import { awardView, openItems } from './awardTotals';
 import { formatCents, readableDay } from './money';
-import { bump, deleteRecord, getItem, getRecord, listItems, listRecords, newBase, recordKey, requireRecord, SAVED_ELSEWHERE, updateItems, updateRecord } from './repo';
+import { bump, deleteRecord, getItem, getRecord, listItems, listRecords, madeJustNow, newBase, recordKey, requireRecord, sameContent, SAVED_ELSEWHERE, updateItems, updateRecord } from './repo';
 import type { Award, AwardReport, AwardStatus, AwardView, DraftClaim, Task } from './types';
 
 type PartKind = 'payments' | 'expenses' | 'reports' | 'amendments';
@@ -118,6 +118,31 @@ function readStatus(body: Body): AwardStatus | undefined {
   return body.status as AwardStatus;
 }
 
+const TAKEN = 'That pursuit already has an award recorded, so its money would be counted twice. Open that award and change it instead.';
+
+async function assertPursuitFree(userId: string, pursuitId: string, awardId: string | null): Promise<void> {
+  if ((await listRecords(userId, 'awards')).some((item) => item.pursuit_id === pursuitId && item.id !== awardId)) throw new HttpError(409, TAKEN);
+}
+
+/** Saves a new award once, however often the button is clicked: the same facts (or the same pursuit) make the same id. */
+async function saveOnce(userId: string, award: Award): Promise<Award> {
+  const { id: _id, created_at: _created, updated_at: _updated, history: _history, ...facts } = award;
+  void [_id, _created, _updated, _history];
+  const given = award.id;
+  award.id = stableAwardId(`new|${award.pursuit_id ?? JSON.stringify(facts, (key, value) => (key === 'id' ? undefined : value))}`);
+  const again = await getRecord(userId, 'awards', award.id);
+  if (!(again && madeJustNow(again))) {
+    if (award.pursuit_id) await assertPursuitFree(userId, award.pursuit_id, null);
+    if (await saveIfNew(userId, award)) return award;
+  }
+  const first = await getRecord(userId, 'awards', award.id);
+  if (first && madeJustNow(first) && sameContent({ ...first, id: '' }, { ...award, id: '' })) return first;
+  if (first && award.pursuit_id && first.pursuit_id === award.pursuit_id) throw new HttpError(409, TAKEN);
+  award.id = given;
+  await saveIfNew(userId, award);
+  return award;
+}
+
 export async function createAward(userId: string, body: Body): Promise<AwardView> {
   const award: Award = { ...blankAward('Created'), ...readTerms(body, null), ...(await readLinks(userId, body, null)), status: readStatus(body) ?? 'pending' };
   if (award.pursuit_id && !award.grant_id) award.grant_id = (await getItem(userId, 'pursuits', award.pursuit_id))?.grant_id ?? null;
@@ -131,7 +156,8 @@ export async function createAward(userId: string, body: Body): Promise<AwardView
   assertSound(award);
   assertConditionsMet(award);
   award.history[0].what = `Created (${award.source_note})`;
-  await saveIfNew(userId, award);
+  const mine = await saveOnce(userId, award);
+  if (mine !== award) return awardView(mine);
   if (award.pursuit_id) await syncPursuitLink(userId, award.id, award.pursuit_id);
   logger.info('award_created', { user_id: userId, award_id: award.id, status: award.status });
   return awardView(award);
@@ -147,6 +173,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 export async function editAward(userId: string, awardId: string, body: Body): Promise<AwardView> {
   const current = await requireRecord(userId, 'awards', awardId);
   const links = await readLinks(userId, body, current);
+  if (links.pursuit_id) await assertPursuitFree(userId, links.pursuit_id, awardId);
   const status = readStatus(body);
   const saved = await changeAward(userId, awardId, body, 'award_updated', (award) => {
     for (const part of PART_PATHS) {
@@ -218,6 +245,9 @@ export async function addPart(userId: string, awardId: string, kind: PartKind, b
     assertNotClosed(award);
     if (kind === 'amendments') {
       const amendment = readAmendment(body, null, award);
+      const latest = award.amendments[award.amendments.length - 1];
+      const terms = ({ requested_on, description, changes }: typeof amendment) => ({ requested_on, description, changes });
+      if (latest && madeJustNow({ created_at: award.updated_at }) && sameContent(terms(latest), terms(amendment))) return undefined; // a double click
       const next = { ...award, amendments: [...award.amendments, amendment] };
       const asked = `Amendment requested: ${partLine(kind, amendment)}`;
       const decided = decision(body);
@@ -227,6 +257,8 @@ export async function addPart(userId: string, awardId: string, kind: PartKind, b
     }
     if (kind === 'reports') refuseReportStatus(body, null);
     const part = kind === 'payments' ? readPayment(body, null) : kind === 'expenses' ? readExpense(body, null) : readReport(body, null);
+    const last = award[kind][award[kind].length - 1];
+    if (last && madeJustNow({ created_at: award.updated_at }) && sameContent(last, part)) return undefined; // a double click
     return { next: { ...award, [kind]: [...award[kind], part] }, what: `${PART_NAME[kind]} added: ${partLine(kind, part)}` };
   }, { part: kind });
 }
@@ -357,7 +389,7 @@ export async function approveReport(userId: string, awardId: string, reportId: s
   }, { report_id: reportId });
   if (blockers.length) {
     const shown = blockers.slice(0, 5).join('; ');
-    throw new HttpError(409, `This report isn't ready to approve: ${shown}${blockers.length > 5 ? `; and ${blockers.length - 5} more` : ''}. Fix or remove ${blockers.length === 1 ? 'it' : 'them'}, then approve.`, { blockers });
+    throw new HttpError(409, `This report isn't ready to approve: ${shown}${blockers.length > 5 ? `; and ${blockers.length - 5} more` : ''}. Fix or remove ${blockers.length === 1 ? 'it' : 'them'}, then approve.`, { blockers }, `report not approved: ${blockers.length} reason(s)`);
   }
   return view;
 }
@@ -408,7 +440,7 @@ export async function closeAward(userId: string, awardId: string, body: Body): P
     if (!['active', 'reporting', 'terminated'].includes(award.status)) assertMove(award.status, 'closed');
     const open = openItems(award);
     if (open.length && !reason) {
-      throw new HttpError(409, `This award isn't ready to close. Still open: ${open.join('; ')}. Settle ${open.length === 1 ? 'it' : 'them'}, or close anyway and say why.`, { open });
+      throw new HttpError(409, `This award isn't ready to close. Still open: ${open.join('; ')}. Settle ${open.length === 1 ? 'it' : 'them'}, or close anyway and say why.`, { open }, `award not ready to close: ${open.length} open`);
     }
     return {
       next: { ...award, status: 'closed', closed_on: on },
