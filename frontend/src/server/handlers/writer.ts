@@ -191,7 +191,7 @@ async function voiceAnalyzeJob(ctx: JobContext): Promise<unknown> {
     samples: samples.length,
     banned_phrases: asStringList(voice.banned_phrases).length,
   });
-  return { voice_profile: voice, ...(notice ? { notice } : {}) };
+  return { voice_profile: voice, ...(notice ? { note: notice } : {}) };
 }
 
 // =============================================================================

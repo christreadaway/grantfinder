@@ -796,8 +796,10 @@ function WriterInner({ appId }: { appId: string | null }) {
     let facts = 0;
     const ok = await run('material', () => api.uploadDocument(file), (result) => {
       facts = keyFactsOf(result);
+      const dropped = (result as { evidence_dropped?: number } | null)?.evidence_dropped ?? 0;
+      const full = dropped ? ` Your profile was full, so the ${dropped} oldest fact${dropped === 1 ? '' : 's'} from earlier documents ${dropped === 1 ? 'was' : 'were'} removed.` : '';
       return facts > 0
-        ? `"${file.name}": ${facts} fact${facts === 1 ? '' : 's'} added for the writer.`
+        ? `"${file.name}": ${facts} fact${facts === 1 ? '' : 's'} added for the writer.${full}`
         : `No facts the writer can cite were found in "${file.name}".`;
     });
     if (ok && facts > 0) setMaterialAdded(true);
@@ -1744,7 +1746,7 @@ function WriterInner({ appId }: { appId: string | null }) {
       {/* Stage 7: final checks, approval, submission package, record of submitting */}
       {sections.length > 0 && state.preflight && (
         <div id="writer-submit" tabIndex={-1} className={`card ${TARGET}`}>
-          <SubmissionCard app={app} preflight={state.preflight} requestedCents={state.budget?.totals.requested_cents ?? 0} busy={busy} unsaved={unsavedExportMessage}
+          <SubmissionCard key={state.budget?.totals.requested_cents ?? 0} app={app} preflight={state.preflight} requestedCents={state.budget?.totals.requested_cents ?? 0} busy={busy} unsaved={unsavedExportMessage}
             download={(format) => void download(format, 'submission')} step={step}
             goTo={(anchor) => reveal(document.getElementById(anchor) ?? document.getElementById('writer-requirements'))} />
         </div>

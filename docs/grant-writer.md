@@ -10,9 +10,12 @@ entirely on Netlify: a Next.js app whose engine is TypeScript in
 stack (per the PRD's own instruction to extend reality rather than fork it).
 Firestore collections became Netlify Blobs records (`services/writerRepo.ts`);
 `pino`/`winston` became JSON-line logging (`log.ts`). Code: `services/writer.ts`
-(stages and prompts), `services/writerExport.ts`, `routes/writer.ts`,
-`routes/checklist.ts`, `handlers/writer.ts`; the screens are in
-`frontend/src/app/writer/` (`page.tsx`, `ApplicationChecklist.tsx`). The
+(stages and prompts), `services/evidence.ts`, `figures.ts`, `claims.ts` and
+`claimCheck.ts` (facts and claims), `services/budget.ts`, `attachments.ts` and
+`submission.ts` (final checks), `services/writerState.ts` (everything as it
+stands now), `services/writerExport.ts`, `routes/writer.ts`,
+`routes/writerSubmission.ts`, `routes/checklist.ts`, `handlers/writer.ts`; the
+screens are in `frontend/src/app/writer/`. The
 original Python version in `backend/` is reference only.
 
 ## The pipeline (linear, with human gates)
@@ -34,7 +37,17 @@ original Python version in `backend/` is reference only.
   → 5. Self-score against rubric              POST .../score                                  (job)
   → 6. Refine sections                        POST .../sections/{sid}/refine                  (job)
        edit or restore a section by hand      PUT  .../sections/{sid}   {text}    (no AI; answers at once)
-  → [GATE 2] Export                           POST .../export       (docx | md | txt | form_map)
+  → Settle claims                              PUT  .../sections/{sid}/claims/{claim}   {decision, sentence}
+       confirm a sentence no claim covers     POST .../sections/{sid}/claims           {sentence, decision}
+       mark a section as read                 PUT  .../sections/{sid}/claims-review    {text_hash}
+       check claims again                     POST .../sections/{sid}/claims/check                (job)
+  → Budget                                    GET/PUT .../budget
+  → Attachments                               GET/POST .../attachments, PUT/DELETE .../attachments/{id}
+  → Working draft, any time                   POST .../export       {format}
+  → Final checks                              GET  .../preflight
+  → [GATE 2] Approve this exact version       POST/DELETE .../approval   {fingerprint, role}
+  → Submission package                        POST .../export       {format, kind: "submission"}
+  → You send it, then record it               POST/DELETE .../submission {submitted_on, amount_cents, receipt}
 ```
 
 Steps marked (job) run as jobs: the route answers `202 {job_id}` and the
@@ -57,17 +70,18 @@ on any match card in the dashboard results, including foundations, or from
 "Your applications" at the top of the dashboard). The Application Checklist
 sits at the top of the page, then the steps in order: 1 Grant Requirements,
 1b Funder History, 2 Fit, Gaps & Strategy, 3 Missing Info & Stakeholders,
-Add Materials, Your Voice, 4 Draft, 5 Self-Score, 6 Export.
+Add Materials, Your Voice, 4 Draft, Budget, Attachments, 5 Self-Score, 6 Export a
+Working Draft, 7 Final Checks and Submission.
 
 What the page shows, in plain words:
 
 - Status words instead of codes: "Reading requirements", "Gathering
-  information", "Drafting", "Reviewing the draft", "Ready to export"; a gap
+  information", "Drafting", "Reviewing the draft", "Ready to submit", "Submitted"; a gap
   sent to a stakeholder reads "asked", a request not sent yet reads "not sent yet".
 - Each section shows the funder's own question ("Funder asks"; a long one
   folds away), its word count against the limit (and character count when
   the limit is in characters), any `[NEEDS INPUT]` placeholders ("Fill in
-  before you submit") and any unsupported claims.
+  before you submit") and its claims to back up.
 - The fit step shows "Lead with" (strength leads) and "Name honestly (don't
   hide)" (the honesty ledger); the scorecard shows "Biggest lever" and
   "Ranked fixes".
@@ -119,8 +133,8 @@ What the page shows, in plain words:
    The button reads "Generate Stakeholder Requests" the first time, then
    "Write requests for the N open gap(s)".
 4. **Draft** — voice-conditioned, criteria-mapped, evidence-backed sections.
-   Every claim is traced to a criterion + evidence; unsupported claims are
-   flagged, never silently shipped. `[NEEDS INPUT: ...]` markers instead of
+   Claude cites facts by id and code verifies every claim (see "Facts and
+   claims" below). `[NEEDS INPUT: ...]` markers instead of
    invented facts. Banned phrases (org list + built-in AI-tell list) are
    detected deterministically, as whole words ("compassionate about" is not
    "passionate about", and a banned "just" never matches "justice"), and
@@ -159,22 +173,24 @@ What the page shows, in plain words:
    With less than 15 seconds left in the step, the voice rewrite is skipped:
    the section is saved with its banned phrases flagged and a note saying to
    refine it or edit it by hand (export stays blocked until then).
-5. **Score** — a skeptical-reviewer scorecard per criterion, the single
+5. **Score** — a practice review against the rubric, not your odds: a
+   skeptical-reviewer scorecard per criterion, the single
    highest-leverage fix first, plus deterministic pass/fail compliance checks
    (limits, banned phrases, evidence-backed claims). The pass/fail checklist
    on the page is re-checked against the text as it is now (a hand edit after
    scoring shows up at once); the score itself stays until you re-score.
    With a funder profile, the reviewer also judges how closely the draft
    matches what this funder has funded and whether the ask fits their typical
-   range (that can be the top fix).
+   range (that can be the top fix). One review reads 60,000 characters; when
+   the draft is longer, the scorecard names the sections it did not read in full.
 6. **Refine** — one instruction per revision ("tighten by 40 words", "warm
    this up"). If a revision exceeds a hard limit, one automatic tighten pass
    runs; if still over, it stays flagged. With less than 15 seconds left in
    the step the tighten pass is skipped, and a tighten pass that fails for a
    passing reason keeps the revision; either way the section is saved flagged
    OVER LIMIT with a note saying to refine it again or edit it by hand. The
-   replaced text goes into the section's history, and the section notes that
-   the claim check is from the earlier draft. A draft written for a question
+   replaced text goes into the section's history, and claims whose sentence
+   changed go back to needing review. A draft written for a question
    the current requirements replaced can't be refined (409): redraft it first.
    If the section changed anyway while Claude was revising it (a hand edit
    that slipped in), the revision is not saved: the step answers 409, your
@@ -184,9 +200,8 @@ What the page shows, in plain words:
    `PUT .../sections/{sid}` with `{text}`. The replaced text goes into the
    section's history (the last 12 versions, the same cap as redrafts,
    refinements and voice rewrites). Counts, limits and banned phrases are
-   re-checked against the current requirements exactly as after drafting. The
-   claim list from the AI draft is kept, with two notes: "Edited by hand." and
-   a reminder to re-check any numbers or names you added. An over-limit or
+   re-checked against the current requirements exactly as after drafting. Claims
+   whose sentence is unchanged keep their state; the others need review again. An over-limit or
    banned-phrase edit is saved but flagged, and export refuses it until it is
    fixed. Saving the same text changes nothing; empty text or more than 60,000
    characters is refused (400). "Earlier versions (N)" lists the history,
@@ -198,11 +213,66 @@ What the page shows, in plain words:
    asks first. Cancel asks before throwing typed changes away. If the saved
    text changed after you clicked Edit (a redraft or another tab), the page
    says so and Save asks first; the newer text stays in Earlier versions.
-8. **Export** — Word (.docx via the `docx` package), Markdown, portal paste-in plain
+8. **Export a working draft** — Word (.docx via the `docx` package), Markdown, portal paste-in plain
    text with per-field counts, and a JSON form-field map. Export REFUSES
    over-limit or banned-phrase content (see "Live compliance and export rules"
    below). PDF is intentionally not generated
    (no headless browser dependency); Word/Markdown print cleanly to PDF.
+
+## Facts and claims
+
+**The evidence list** (`services/evidence.ts`) holds every fact a draft may use:
+the profile, questionnaire and stakeholder answers, facts from documents, notes,
+and the application's budget. Each fact's id is made from its own words and
+source, so it survives re-reads, and a changed or removed fact takes its id with
+it. Funder history is never on the list.
+
+**Verification** (`services/claims.ts`) happens in code, on every read. Claude
+names a claim, its sentence and the fact ids behind it; nothing it says about
+them is trusted.
+
+| State | When |
+|---|---|
+| `supported` | the sentence is in the text, every cited fact still exists, and every number, amount, percent and year in the claim is in a cited fact |
+| `needs_review` | the sentence or a cited fact changed, or the wording, a name or a "not" doesn't match the fact |
+| `unsupported` | no real fact is cited, a figure isn't in the cited facts, or a person marked it wrong |
+| `confirmed_by_person` | a person said it is true (`decided_at`) |
+
+- Numbers in the text that no claim covers are listed with their sentence.
+- Any text change (edit, refine, voice rewrite, tighten, restore) makes the
+  section's check out of date. "Check claims again" (`claims_check_v1`) rebuilds
+  the list without touching the text; a person's decision about an unchanged
+  sentence is kept. Or a person reads the section and marks it checked.
+- What code can't see: a statement with no number that Claude left off its list,
+  or a fact whose words match but mean something else. That is why a person
+  reads and approves the whole application.
+- One section's request holds 60,000 characters of facts. When there are more,
+  the ones least related to the section are left out, and the section and the
+  step's notes say how many.
+
+## Budget, attachments, final checks
+
+- **Budget** (`services/budget.ts`): lines in whole cents, split into requested,
+  match and other committed. Code adds everything up and checks the funder's cap,
+  the required match and the total cost stated elsewhere. Lines and totals are
+  facts a claim can cite and appear in every file. A stale save is a 409.
+- **Attachments** (`services/attachments.ts`): what the requirements ask for plus
+  what you add, each needed, ready or not applicable, with where it is kept and
+  when it expires. No files are stored. Ticks made on the older checklist show
+  as ready.
+- **Final checks** (`services/submission.ts`, `GET .../preflight`): sections
+  drafted, no placeholders, within limits, no banned phrases, claims settled,
+  strategy confirmed, no serious gap open, sections newer than the requirements,
+  attachments accounted for, budget adds up, deadline open, no eligibility rule
+  failed, and a person's approval. Each says what is wrong and where to fix it.
+- **Approval** covers a fingerprint of the text, claims, strategy, budget,
+  attachments and requirements. Any change voids it.
+- **Status:** a working draft changes nothing. The package sets `export` ("Ready
+  to submit"), and later work takes it back to `review`. Recording the submission
+  sets `submitted`, which stays until the record is removed.
+- **Applications saved before December 24, 2026** open and export as working
+  drafts. Their old claims need review, and an old `export` status reads as
+  `review`.
 
 ## Funder History (step 1b)
 
@@ -295,18 +365,18 @@ page shows a saved note but has no box to write one yet.)
   step only the way that step's own button would (fit analysis, drafting the
   missing sections, scoring), never analyzes the requirements by itself, and
   never approves anything for you: for the strategy it only brings the
-  strategy up to read and confirm, and export stays your click.
+  strategy up to read and confirm, and approval and export stay your click.
 - **Sections:** each required section with its status (Not drafted, Drafted
-  with counts, Over limit, N to fill in, Banned phrases, unsupported claims,
-  Ready). A section is ready when it is within its limit, has no
-  placeholders or banned phrases, and its unsupported claims are fixed or
-  ticked "I checked these claims".
-- **Attachments and requirements:** a box to tick for each deliverable, each
-  format rule and each funder process requirement.
+  with counts, Over limit, N to fill in, Banned phrases, claims to
+  settle, Ready). A section is ready when it is within its limit, has no
+  placeholders or banned phrases, and its claims are checked and settled.
+- **Attachments, format rules and requirements:** how many attachments are
+  settled (each has its own row in the Attachments card), and a box to tick for
+  each format rule and each funder process requirement.
 - **Open gaps:** how many are open by severity and by owner, with a link to
   Missing Info.
 - **Steps and approvals:** strategy confirmed, voice captured, scored,
-  exported (you export and submit it yourself), plus a warning listing what
+  submitted (by you, never by the app), plus a warning listing what
   the funder says it does not fund.
 
 ## Prompts (one purpose-built prompt per stage, all in `services/writer.ts`)
@@ -314,8 +384,9 @@ page shows a saved note but has no box to write one yet.)
 Extract `grant_spec_v1`, `voice_profile_v1` → Research `funder_research_v1`
 (web search), `funder_profile_v1` → Map `fit_gap_v1` → Route
 `intake_packets_v1` → Draft `section_draft_v2` → Score `self_score_v1` →
-Refine `section_refine_v1` → Enforce `voice_enforce_v1`. Without a funder
-profile, the fit, draft and score prompts are exactly as before.
+Refine `section_refine_v1` → Enforce `voice_enforce_v1`. Check claims again is
+`claims_check_v1` (`services/claimCheck.ts`). Without a funder profile, no prompt
+mentions funder history.
 
 ## Live compliance and export rules
 
@@ -337,8 +408,12 @@ profile, the fit, draft and score prompts are exactly as before.
   section with no draft gets a visible `[NOT DRAFTED YET ...]` line in the
   file; a draft the requirements no longer ask for is left out (the page marks
   it "no longer in the requirements (not exported)").
-- **Placeholders never block an export.** `[NEEDS INPUT: ...]` markers and
-  unsupported claims are listed under each section and counted in the Export
+- **Two kinds of file.** A working draft carries "WORKING DRAFT - NOT READY TO
+  SUBMIT" first in every format (and in the Word header) with a list of what is
+  unfinished. A submission package has no label and is refused (409, naming each
+  failing check) until every final check passes.
+- **Placeholders never block a working draft.** `[NEEDS INPUT: ...]` markers and
+  unsettled claims are listed under each section and counted in the Export
   card. After a download, the notice (the `x-grantfinder-notice` header) says
   how many `[NEEDS INPUT]` placeholders are still in the file and in which
   sections, plus any sections not drafted or left out.
@@ -432,7 +507,7 @@ npx tsx ../tests/engine/writer.test.mts
 ```
 
 `cd ~/grantfinder && bash tests/engine/run_all.sh` runs it twice: once with
-the other 10 suites, and again in direct job mode (the Netlify default).
+the other suites, and again in direct job mode (the Netlify default).
 `tests/engine/direct.test.mts` (21 checks) covers drafting in parts (each
 section once, numbering across parts, Redraft All in parts), the skipped
 voice rewrite and tighten pass, a guidelines page that never answers, and
@@ -440,7 +515,10 @@ funder research and builds inside one-minute steps;
 `tests/engine/regressions.test.mts` (33 checks) covers the race-safe saves
 and the funder history's one-at-a-time rule; `tests/engine/checklist.test.mts`
 (52 checks) covers the Application Checklist record (ticks, notes, the
-deadline countdown, validation, owner-only access). The browser test
+deadline countdown, validation, owner-only access);
+`tests/engine/writer-truth.test.mts` (69 checks) covers claims, budget,
+attachments, final checks, approval, both kinds of file, the submission record
+and applications saved by an older version. The browser test
 (`tests/e2e/README.md`) drives the same writer on screen: Funder History,
 hand edit and "Restore this version" included.
 

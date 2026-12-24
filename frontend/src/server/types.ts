@@ -373,6 +373,8 @@ export interface DocumentExtractionResult {
   other_signals: string[];
   /** Citable facts stated in the document (at most 15); also saved as profile evidence for the writer. */
   key_facts?: string[];
+  /** Older facts removed because the profile was full; absent when none were. */
+  evidence_dropped?: number;
 }
 
 export interface DiscoveryResult {

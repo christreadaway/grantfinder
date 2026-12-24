@@ -382,7 +382,8 @@ async function uploadDocument(ctx: JobContext): Promise<DocumentExtractionResult
     chars_sent: input.text.length,
     chars_total: fullLength,
   });
-  return result;
+  // The website says when older facts had to make room.
+  return stats.evidence_dropped ? { ...result, evidence_dropped: stats.evidence_dropped } : result;
 }
 
 // =============================================================================
