@@ -1,0 +1,170 @@
+# Checks every push and pull request to main: lint, types, production build, engine suites (normal
+# and direct job mode), the browser test, a secret scan, and a dependency report that never blocks.
+# Nothing here deploys, and no real key is used: the tests talk to a mock Claude.
+# How to read a failure: docs/deployment.md, "Checks on GitHub".
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Read the code, nothing else.
+permissions:
+  contents: read
+
+# A newer push to the same branch or pull request replaces the run in progress.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The version Netlify builds with (netlify.toml).
+  NODE_VERSION: "22"
+  NEXT_TELEMETRY_DISABLED: "1"
+  # A throwaway value that signs nothing real. The site's own SECRET_KEY lives only in Netlify.
+  SECRET_KEY: ci-throwaway-not-a-real-secret-0000000000000000
+
+jobs:
+  static:
+    name: Lint and types
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Lint
+        run: npx eslint .
+      - name: Types
+        run: npx tsc --noEmit -p .
+
+  build:
+    name: Production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: A Netlify build without SECRET_KEY must stop
+        run: |
+          if env -u SECRET_KEY NETLIFY=true node -e "require('./next.config.js')" 2> /dev/null; then
+            echo "next.config.js let a Netlify build through without SECRET_KEY"
+            exit 1
+          fi
+      - name: Build the way Netlify does
+        env:
+          NETLIFY: "true"
+        run: node scripts/netlify-functions.mjs && npm run build
+
+  engine:
+    name: Engine suites (${{ matrix.mode }} ${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [normal, direct]
+        shard: ["1/2", "2/2"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: frontend
+      - name: Run the suites
+        env:
+          MODE: ${{ matrix.mode }}
+          SHARD: ${{ matrix.shard }}
+        run: bash .github/scripts/engine-suites.sh "$MODE" "$SHARD"
+
+  browser:
+    name: Browser test
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            tests/e2e/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: frontend
+      - run: npm ci --no-audit --no-fund
+        working-directory: tests/e2e
+      - name: Install the browser
+        run: npx playwright install --with-deps chromium
+        working-directory: tests/e2e
+      - name: Run the whole journey, AI steps run the way Netlify runs them
+        env:
+          E2E_JOB_MODE: direct
+        run: bash tests/e2e/run_e2e.sh
+      - name: Keep the screenshots and logs of a failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-test-artifacts
+          path: tests/e2e/artifacts/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Every commit: a key added and then removed is still in the history.
+          fetch-depth: 0
+      - run: node .github/scripts/secret-scan.mjs --history
+
+  audit:
+    name: Dependency report (never blocks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - name: Known problems in the packages the site ships
+        working-directory: frontend
+        run: |
+          npm audit --omit=dev --audit-level=high > audit.txt || echo "::warning::npm audit found high-severity packages. Open this job's summary."
+          { echo '```'; cat audit.txt; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
