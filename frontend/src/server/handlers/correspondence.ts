@@ -11,6 +11,7 @@ import { DRAFT_PROMPT_ID, checkDraft, draftPrompt, gatherEvidence } from '../lif
 import { EXTRACT_PROMPT_ID, MESSAGE_LIMIT, SYSTEM, checkExtraction, ensureTasks, extractPrompt, mergeExtraction, messageText } from '../lifecycle/correspondenceExtract';
 import { requireRecord, updateRecord } from '../lifecycle/repo';
 import { withCurrentAnswers } from '../lifecycle/correspondenceItems';
+import { blankSensitive } from '../lifecycle/sensitive';
 import type { Correspondence } from '../lifecycle/types';
 
 const UNREADABLE = "Claude's answer couldn't be read, so nothing was changed. Try again. You can also do this step by hand.";
@@ -25,7 +26,7 @@ async function extractJob(ctx: JobContext): Promise<Correspondence> {
   if (message.cut) ctx.note(`Only the first ${count(MESSAGE_LIMIT)} of ${count(message.chars)} characters were read. Log the rest as a separate message to include it.`);
   await ctx.progress('Reading the message...');
   const ai = await ctx.claude();
-  const answer = await ai.call({ stage: 'correspondence', promptId: EXTRACT_PROMPT_ID, system: SYSTEM, prompt: extractPrompt(record, message.text), maxTokens: 6000 });
+  const answer = await ai.call({ stage: 'correspondence', promptId: EXTRACT_PROMPT_ID, system: SYSTEM, prompt: blankSensitive(extractPrompt(record, message.text)).text, maxTokens: 6000 });
   const found = checkExtraction(answer.text, record);
   if (!found) {
     logger.warn('correspondence_extract_unreadable', { user_id: ctx.userId, correspondence_id: id, stop_reason: answer.stopReason, chars: answer.text.length });
@@ -60,7 +61,7 @@ async function draftJob(ctx: JobContext): Promise<Correspondence> {
   const evidence = await gatherEvidence(ctx.userId, record, instruction);
   await ctx.progress('Writing a reply...');
   const ai = await ctx.claude();
-  const answer = await ai.call({ stage: 'correspondence', promptId: DRAFT_PROMPT_ID, system: SYSTEM, prompt: draftPrompt(record, evidence, instruction), maxTokens: 5000 });
+  const answer = await ai.call({ stage: 'correspondence', promptId: DRAFT_PROMPT_ID, system: SYSTEM, prompt: blankSensitive(draftPrompt(record, evidence, instruction)).text, maxTokens: 5000 });
   const checked = checkDraft(answer.text, record, evidence);
   if (!checked) {
     logger.warn('correspondence_draft_unreadable', { user_id: ctx.userId, correspondence_id: id, stop_reason: answer.stopReason, chars: answer.text.length });

@@ -11,6 +11,7 @@ import { cutText } from '../services/ai';
 import { CATEGORIES, ITEM_KINDS, LIMITS } from './correspondence';
 import { dateReadableIn, figuresBackedBy, figuresIn, findQuote, normalizeQuote, samePlace } from './correspondenceText';
 import { bump, newLifecycleId, updateItems, updateRecord, newBase } from './repo';
+import { blankSensitive } from './sensitive';
 import type { Correspondence, CorrespondenceCategory, MessageItem, Task } from './types';
 
 export const EXTRACT_PROMPT_ID = 'correspondence_extract_v1';
@@ -85,7 +86,9 @@ export interface Extraction {
   reworded: number;
 }
 
-export const quoteSources = (record: Correspondence) => [record.body, record.subject, ...record.attachments.map((file) => file.text)].map(normalizeQuote);
+/** With and without bank and tax numbers: Claude reads the text with those blanked. */
+export const quoteSources = (record: Correspondence) =>
+  [record.body, record.subject, ...record.attachments.map((file) => file.text)].flatMap((text) => [...new Set([text, blankSensitive(text).text])]).map(normalizeQuote);
 
 /** Claude's answer, checked against the message. Null when the answer can't be read at all. */
 export function checkExtraction(answer: string, record: Correspondence): Extraction | null {

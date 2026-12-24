@@ -653,9 +653,17 @@ check('every change was logged by id, never by content', logged.length > 30 && l
   const make = (json: Record<string, unknown>) => api('POST', A, { token: t, json: { title: 'Clicked', funder: 'Click Fund', status: 'active', awarded_cents: 100_000, conditions: [{ text: 'A contact', met: true }], ...json } });
   const three = await Promise.all([1, 2, 3].map(() => make({})));
   check('three clicks at once record one award', new Set(three.map((r) => r.data.id)).size === 1 && (await api('GET', A, { token: t })).data.items.length === 1);
+  const walk = (await make({ title: 'Linked from the pursuit' })).data;
+  const seed = async (name: string) => (await api('POST', '/api/workspace/pursuits', { token: t, json: { grant_id: (await api('POST', '/api/workspace/opportunities', { token: t, json: { grant_name: name, funder: name } })).data.grant_id } })).data;
+  const [one, two] = [await seed('First pursuit'), await seed('Second pursuit')];
+  const link = (pursuitId: string, awardId: string | null) => api('PUT', `/api/workspace/pursuits/${pursuitId}`, { token: t, json: { award_id: awardId } });
+  const owner = async () => (await api('GET', `${A}/${walk.id}`, { token: t })).data.pursuit_id;
+  check('an award linked from its pursuit knows it, and a second pursuit cannot claim it', (await link(one.id, walk.id)).status === 200 && (await owner()) === one.id && (await link(two.id, walk.id)).status === 409);
+  check('taking it off frees it for the other', (await link(one.id, null)).status === 200 && (await owner()) === null && (await link(two.id, walk.id)).status === 200 && (await owner()) === two.id);
+  await api('DELETE', `${A}/${walk.id}`, { token: t });
   check('a different amount is a different award', (await make({ awarded_cents: 100_001 })).data.id !== three[0].data.id);
   const id = three[0].data.id;
-  for (const [kind, json] of [['expenses', { spent_on: today, description: 'Books', amount_cents: 5_000 }], ['payments', { label: 'First', expected_cents: 5_000 }]] as const) {
+  for (const [kind, json] of [['expenses', { spent_on: today, description: 'Books', amount_cents: 5_000 }], ['payments', { label: 'First', expected_cents: 5_000 }], ['amendments', { description: 'More time', status: 'approved', decided_on: today, changes: { purpose: 'Books' } }]] as const) {
     await Promise.all([1, 2].map(() => api('POST', `${A}/${id}/${kind}`, { token: t, json })));
     check(`two clicks record one of the ${kind}`, (await api('GET', `${A}/${id}`, { token: t })).data[kind].length === 1);
   }

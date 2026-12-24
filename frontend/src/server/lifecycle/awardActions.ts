@@ -245,6 +245,9 @@ export async function addPart(userId: string, awardId: string, kind: PartKind, b
     assertNotClosed(award);
     if (kind === 'amendments') {
       const amendment = readAmendment(body, null, award);
+      const latest = award.amendments[award.amendments.length - 1];
+      const terms = ({ requested_on, description, changes }: typeof amendment) => ({ requested_on, description, changes });
+      if (latest && madeJustNow({ created_at: award.updated_at }) && sameContent(terms(latest), terms(amendment))) return undefined; // a double click
       const next = { ...award, amendments: [...award.amendments, amendment] };
       const asked = `Amendment requested: ${partLine(kind, amendment)}`;
       const decided = decision(body);

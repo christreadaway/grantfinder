@@ -511,6 +511,14 @@ check('the logs hold ids and counts, never the words', !logged.some((line) => /r
   check('citing it for what it says does', claimsOf(agrees)[0].supported === true && (await approve(agrees)).status === 200, claimsOf(agrees));
   check('full-width digits are figures', figures('We served \uFF13\uFF10\uFF10 students') === 'n:300');
 
+  await mock.reset();
+  await mock.fixtures({ correspondence_extract_v1: JSON.stringify({ category: 'inquiry', response_due: null, items: [{ kind: 'request', text: 'Confirm the tax number', quote: 'Please confirm that your [number removed] is current.' }] }), response_draft_v1: JSON.stringify({ body: 'Thank you.', claims: [], commitments: [], addressed: [], unanswered: [] }) });
+  const numbered = (await post(A, '', { funder: 'Example Foundation', subject: 'Numbers', body: 'Please confirm that your EIN 12-3456789 is current. Our checking account is 123456789.' })).data;
+  const readBack = (await post(A, `/${numbered.id}/extract`)).data;
+  await post(A, `/${numbered.id}/draft`);
+  const prompts = await mock.requests();
+  check('bank and tax numbers in a message are blanked before Claude reads it, and the item is kept', prompts.length === 2 && !prompts.some((r) => /12-3456789|123456789/.test(r.prompt)) && readBack.items.length === 1, readBack.items);
+
   const moving = await life.saveNewRecord(userA, 'awards', award({ awarded_cents: 2_500_000 })) as unknown as { id: string };
   const line = 'Our award amount is $25,000.';
   const old = await reply(line, [], {}, [{ text: line, evidence_ids: ['E2'] }], { award_id: moving.id });
