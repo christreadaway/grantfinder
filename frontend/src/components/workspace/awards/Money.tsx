@@ -35,7 +35,7 @@ export function MoneySummary({ award }: { award: AwardView }) {
     ['Spent', spent ? formatCents(totals.spent_cents) : 'None recorded', 'Paid from grant funds'],
     ['Remaining', formatCents(totals.remaining_cents), totals.remaining_cents === null ? 'Needs the amount awarded' : 'Awarded minus spent', (totals.remaining_cents ?? 0) < 0],
     ['Cash on hand', paid || spent ? formatCents(totals.cash_on_hand_cents) : 'Unknown', totals.cash_on_hand_cents < 0 ? 'Spending is ahead of the cash received' : 'Received minus spent', totals.cash_on_hand_cents < 0],
-    ['Match recorded', formatCents(totals.match_recorded_cents), totals.match_required_cents === null ? 'Required match: Unknown' : totals.match_required_cents === 0 ? 'No match required' : `of ${formatCents(totals.match_required_cents)} required`],
+    ['Match recorded', award.expenses.some((expense) => expense.fund === 'match') ? formatCents(totals.match_recorded_cents) : 'None recorded', totals.match_required_cents === null ? 'Required match: Unknown' : totals.match_required_cents === 0 ? 'No match required' : `of ${formatCents(totals.match_required_cents)} required`],
   ];
   return (
     <Section id="money" title="Money">
@@ -234,7 +234,7 @@ export function Expenses(props: PartProps) {
         <p className="text-sm text-[var(--muted)]">No expenses yet. Add totals from your accounting records, for the grant and for matching funds.</p>
       ) : (
         <>
-          <DataTable label="Expenses"
+          <DataTable label="Expenses" foldAt="lg"
             columns={[{ label: 'Expense', width: 'minmax(0,2fr)' }, { label: 'Date', width: '7rem' }, { label: 'Paid from', width: 'minmax(0,1.1fr)' }, { label: 'Amount', width: 'minmax(0,1fr)', right: true }, { label: 'Accounting', width: 'minmax(0,1fr)' }, { label: 'Edit', width: '4.5rem', right: true, hideLabel: true }]}
             rows={sorted.slice(0, shown).map((expense) => ({
               key: expense.id,

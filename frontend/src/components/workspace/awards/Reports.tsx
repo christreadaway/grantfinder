@@ -235,7 +235,7 @@ export function Reports(props: PartProps & { hasKey: boolean | null }) {
                   <Chip tone={status?.tone}>{status?.label ?? report.status}</Chip>
                   <div className="flex gap-2">
                     {report.status !== 'submitted' && !locked && <Button className={small} aria-label={`Edit ${report.title}`} onClick={() => setEditing(report)}>Edit</Button>}
-                    <Button className={small} aria-expanded={expanded} aria-label={`${expanded ? 'Close' : 'Open'} ${report.title}`} onClick={() => setOpen((current) => (expanded ? current.filter((id) => id !== report.id) : [...current, report.id]))}>{expanded ? 'Close' : 'Open'}</Button>
+                    <Button className={small} aria-expanded={expanded} aria-label={`${expanded ? 'Hide' : 'Open'} ${report.title}`} onClick={() => setOpen((current) => (expanded ? current.filter((id) => id !== report.id) : [...current, report.id]))}>{expanded ? 'Hide' : 'Open'}</Button>
                   </div>
                 </div>
                 {expanded && (

@@ -32,15 +32,16 @@ export function daysUntil(iso: string | null | undefined): number | null {
 export const dueTone = (days: number | null): Tone => (days === null ? 'muted' : days < 0 ? 'bad' : days <= 14 ? 'caution' : 'muted');
 
 /** "Jan 15, 2027" with how soon that is, in words as well as color. */
-export function Due({ date, none = 'No date', quiet }: { date: string | null; none?: string; quiet?: boolean }) {
+/** `past`: the word for a date that has gone by when that isn't lateness, like the end of a term. */
+export function Due({ date, none = 'No date', quiet, past }: { date: string | null; none?: string; quiet?: boolean; past?: string }) {
   if (!date) return <span className="text-[var(--muted)]">{none}</span>;
   const days = daysUntil(date);
   const soon = !quiet && days !== null && days <= 30;
-  const text = days === null ? '' : days < 0 ? `${-days} ${days === -1 ? 'day' : 'days'} late` : days === 0 ? 'today' : `in ${days} ${days === 1 ? 'day' : 'days'}`;
+  const text = days === null ? '' : days < 0 ? past ?? `${-days} ${days === -1 ? 'day' : 'days'} late` : days === 0 ? 'today' : `in ${days} ${days === 1 ? 'day' : 'days'}`;
   return (
     <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
       <span className="whitespace-nowrap">{formatDate(date)}</span>
-      {soon && <Chip tone={dueTone(days)}>{text}</Chip>}
+      {soon && <Chip tone={past && (days ?? 0) < 0 ? 'muted' : dueTone(days)}>{text}</Chip>}
     </span>
   );
 }
@@ -218,6 +219,15 @@ export function FormModal({ open = true, title, dirty, onClose, onSubmit, submit
   useEffect(() => {
     if (asking) keep.current?.focus();
   }, [asking]);
+  // A problem can appear below the fold of a long form: bring it into view.
+  const form = useRef<HTMLFormElement>(null);
+  const shown = useRef('');
+  useEffect(() => {
+    const alerts = [...(form.current?.querySelectorAll('[role="alert"]') ?? [])].filter((item) => item.textContent);
+    const text = alerts.map((item) => item.textContent).join('|');
+    if (text && text !== shown.current) alerts[0].scrollIntoView({ block: 'center' });
+    shown.current = text;
+  });
   const close = () => {
     if (save.busy) return;
     if (dirty && !asking) setAsking(true);
@@ -225,7 +235,7 @@ export function FormModal({ open = true, title, dirty, onClose, onSubmit, submit
   };
   return (
     <Modal open={open} onClose={close} title={title} wide={wide}>
-      <form
+      <form ref={form}
         onSubmit={(event: FormEvent) => {
           event.preventDefault();
           event.stopPropagation();

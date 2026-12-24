@@ -10,7 +10,7 @@ import { Button, Chip, Empty, formatDate } from '../ui';
 import { Due, daysUntil } from './common';
 import { CATEGORIES, FOLDERS, STATUSES, byDue, folderOf, openItems } from './labels';
 
-const columns = 'md:grid-cols-[minmax(0,1fr)_9rem_8.5rem_8.5rem]';
+const columns = 'md:grid-cols-[minmax(0,1fr)_8rem_7.5rem_6.5rem] lg:grid-cols-[minmax(0,1fr)_9rem_8.5rem_8.5rem]';
 
 function Row({ message }: { message: Correspondence }) {
   const open = openItems(message).length;

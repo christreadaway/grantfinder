@@ -45,7 +45,7 @@ export function AwardsTable({ awards, projects, actions }: { awards: AwardView[]
 
   if (awards.length === 0) {
     return (
-      <Empty title="No awards yet" action={actions}>
+      <Empty title="No awards yet" action={<div className="flex flex-wrap justify-center gap-2">{actions}</div>}>
         Add the grants you already have, even old ones and ones GrantFinder didn&apos;t find. Type one in, paste its award letter, or bring them all in from a spreadsheet.
       </Empty>
     );
@@ -77,7 +77,7 @@ export function AwardsTable({ awards, projects, actions }: { awards: AwardView[]
         <Empty title="No awards match these filters" action={<Button onClick={clear}>Clear the filters</Button>} />
       ) : (
         <div className="card !p-0 overflow-hidden">
-          <DataTable label="Awards"
+          <DataTable label="Awards" foldAt="lg"
             columns={[
               { label: 'Award', width: 'minmax(0,2.4fr)' },
               { label: 'Status', width: 'minmax(0,1.1fr)' },
@@ -99,10 +99,10 @@ export function AwardsTable({ awards, projects, actions }: { awards: AwardView[]
                   </div>,
                   <Chip key="status" tone={STATUSES[award.status]?.tone}>{STATUSES[award.status]?.label ?? award.status}</Chip>,
                   formatCents(award.totals.awarded_cents),
-                  award.payments.length ? formatCents(award.totals.received_cents) : <span key="received" className="text-[var(--muted)]">None recorded</span>,
+                  award.payments.length ? formatCents(award.totals.received_cents) : <span key="received" className="text-[var(--muted)]">None yet</span>,
                   <span key="left" className={award.totals.remaining_cents !== null && award.totals.remaining_cents < 0 ? 'text-red-700 [html:not(.light)_&]:text-red-300' : ''}>{formatCents(award.totals.remaining_cents)}</span>,
                   report ? <Due key="report" date={report.due_date} none="No due date" /> : <span key="report" className="text-[var(--muted)]">None</span>,
-                  payment ? <span key="payment">{formatCents(owed(payment))} <Due date={payment.expected_on} /></span> : <span key="payment" className="text-[var(--muted)]">None</span>,
+                  payment ? <span key="payment"><span className="block">{formatCents(owed(payment))}</span><Due date={payment.expected_on} /></span> : <span key="payment" className="text-[var(--muted)]">None</span>,
                 ],
               };
             })} />

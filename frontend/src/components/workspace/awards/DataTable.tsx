@@ -22,7 +22,7 @@ export function DataTable({ label, columns, rows, footer, foldAt = 'md' }: { lab
     const empty = cell === null || cell === undefined || cell === '';
     return (
       <div key={column.label} role="cell"
-        className={clsx('min-w-0 break-words', wide ? 'lg:py-0' : 'md:py-0', index === 0 ? (wide ? 'col-span-2 lg:col-span-1' : 'col-span-2 md:col-span-1') : 'py-0.5', column.right && (wide ? 'lg:text-right' : 'md:text-right'), column.right && 'tabular-nums', strong && 'font-semibold', empty && (wide ? 'hidden lg:block' : 'hidden md:block'))}>
+        className={clsx('min-w-0 break-words', wide ? 'lg:py-0' : 'md:py-0', index === 0 ? (wide ? 'col-span-full lg:col-span-1' : 'col-span-full md:col-span-1') : 'py-0.5', column.right && (wide ? 'lg:text-right' : 'md:text-right'), column.right && !column.hideLabel && 'tabular-nums whitespace-nowrap', strong && 'font-semibold', empty && (wide ? 'hidden lg:block' : 'hidden md:block'))}>
         {index > 0 && !column.hideLabel && <span aria-hidden="true" className={clsx('block text-xs font-normal text-[var(--muted)]', wide ? 'lg:hidden' : 'md:hidden')}>{column.label}</span>}
         {cell}
       </div>
@@ -39,9 +39,9 @@ export function DataTable({ label, columns, rows, footer, foldAt = 'md' }: { lab
       </div>
       <div role="rowgroup">
         {rows.map((row) => (
-          <div key={row.key} id={row.id} role="row" className={clsx('grid grid-cols-2 px-3 py-3 gap-y-1.5 border-b border-[var(--card-border)] last:border-b-0 scroll-mt-16', wide ? 'lg:py-2.5' : 'md:py-2.5', rowClass)}>{line(row.cells)}</div>
+          <div key={row.key} id={row.id} role="row" className={clsx('grid grid-cols-2 sm:grid-cols-3 px-3 py-3 gap-y-1.5 border-b border-[var(--card-border)] last:border-b-0 scroll-mt-16', wide ? 'lg:py-2.5' : 'md:py-2.5', rowClass)}>{line(row.cells)}</div>
         ))}
-        {footer && <div role="row" className={clsx('grid grid-cols-2 px-3 py-3 gap-y-1.5 border-t border-[var(--card-border)]', rowClass)}>{line(footer, true)}</div>}
+        {footer && <div role="row" className={clsx('grid grid-cols-2 sm:grid-cols-3 px-3 py-3 gap-y-1.5 border-t border-[var(--card-border)]', rowClass)}>{line(footer, true)}</div>}
       </div>
     </div>
   );

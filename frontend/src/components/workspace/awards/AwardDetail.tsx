@@ -160,7 +160,7 @@ export function AwardDetail({ id, siblings, onListChanged }: { id: string; sibli
           <p className={`text-sm mb-4 max-w-4xl ${award.purpose ? 'whitespace-pre-wrap break-words' : 'text-[var(--muted)]'}`}>{award.purpose ?? 'What the money may be used for is not recorded. Use Edit to add it from the award letter.'}</p>
           <Facts className="grid-cols-2 md:grid-cols-3 xl:grid-cols-5" items={[
             ['Term starts', award.term_start ? formatDate(award.term_start) : null],
-            ['Term ends', award.term_end ? <Due key="end" date={award.term_end} quiet={locked} /> : null],
+            ['Term ends', award.term_end ? <Due key="end" date={award.term_end} quiet={locked} past="Ended" /> : null],
             ['Decision', award.decision_on ? formatDate(award.decision_on) : null],
             ['Renewal', award.renewal_on ? <Due key="renewal" date={award.renewal_on} quiet={locked} /> : none],
             ['Award number', award.external_id],
