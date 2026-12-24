@@ -18,8 +18,12 @@ due, what the funder wrote, and what happened to the money.
 - Contracts: `frontend/src/server/lifecycle/types.ts` (stored records) and `views.ts` (worked out on read).
 - Storage: `lifecycle/repo.ts` (compare-and-swap; `bump()` versions a record and appends history). Money: `lifecycle/money.ts`.
 - Who can apply: `lifecycle/applicants.ts`. Eligibility rules: `services/eligibility.ts`.
-- Routes: `routes/workspace.ts`, `routes/correspondence.ts`, `routes/awards.ts`. AI jobs: `handlers/lifecycle.ts`.
-- Screens: `components/workspace/` (Shell, ui, format) and `lib/workspaceApi.ts` (every call the screens make).
+- Routes: `routes/workspace.ts`, `routes/correspondence.ts`, `routes/awards.ts`. AI jobs: `handlers/correspondence.ts` (`correspondence_extract`, `correspondence_draft`), `handlers/awards.ts` (`awards.read_letter`, `awards.draft_report`), registered in `handlers/lifecycle.ts`.
+- Correspondence: `lifecycle/correspondence.ts` (records), `correspondenceExtract.ts` and `correspondenceDraft.ts` (prompts `correspondence_extract_v1`, `response_draft_v1`), `correspondenceClaims.ts` (what a reply claims or promises), `sensitive.ts` (bank and tax numbers never reach Claude).
+- Awards: `awardActions.ts` (every change), `awardRules.ts` (what a status needs), `awardTotals.ts` (the numbers), `awardLetter.ts` (`award_letter_v1`), `awardReport.ts` (`report_draft_v1`), `awardImport.ts` (spreadsheets).
+- Fit index: `services/fitIndex.ts`. Rule helpers: `grantRules.ts`, `geographyRule.ts`, `places.ts`, `grantTiming.ts`.
+- Handy links: `/opportunities?grant=ID`, `/projects?project=ID`, `/awards?pursuit=ID` (record an award from a pursuit), `/correspondence?log=1&award=ID` (log a message about an award).
+- Screens: `app/{today,opportunities,projects,correspondence,awards}/`, `components/workspace/` (Shell, ui, format, and a folder each for awards and correspondence) and `lib/workspaceApi.ts` (every call the screens make).
 
 - Grant facts the workspace needs (cycle, program identity): `lifecycle/grantFacts.ts`. Backup and restore: `lifecycle/backup.ts`, `restore.ts`; a backup too big for one Netlify answer is downloaded in parts (`setup`, `workspace`, `correspondence`, `writer`).
 - Money linked twice: a committed-funding line that names an award, or matches its funder and amount, counts once, as the award. A line that names a pending or declined award counts as nothing, and a pursuit has at most one award.

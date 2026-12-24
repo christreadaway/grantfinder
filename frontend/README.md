@@ -32,8 +32,8 @@ bash tests/engine/run_all.sh
 bash tests/e2e/run_e2e.sh
 ```
 
-The engine tests use a mock Claude (no API key needed): 13 suites (1,005 checks), then the processing,
-grants, writer, regressions, checklist, finder and finder-results suites again in direct job mode, the way Netlify runs AI
-steps by default (1,802 checks in all). The browser test (529 checks) has a one-time setup at the
+The engine tests use a mock Claude (no API key needed): every suite,
+then the ones that run AI steps or save records again in direct job mode, the way Netlify runs AI
+steps by default. The browser test has a one-time setup at the
 top of `tests/e2e/run_e2e.sh`; put `E2E_JOB_MODE=direct` in front of it to run AI steps in direct
 mode too.

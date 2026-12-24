@@ -7,7 +7,7 @@ the same grant again"):
 | Source | Endpoint | Requires Claude API key | What it does |
 |---|---|---|---|
 | Excel upload | `POST /api/grants/upload` | No | User's own spreadsheet (5-category format, `.xlsx`, up to 4 MB). Merges into the database: a row matching a saved grant updates the cells it filled in; nothing is deleted |
-| Starter database | `POST /api/discovery/seed` | No | Built-in list of 97 grants a Catholic school or parish in Texas can apply to (Catholic funders, Texas funders, and national programs open to private religious schools), each checked on the funder's own site on 2026-10-15, with the funder's track record (past awards and levels, record with Catholic schools, outlook), plus 7 foundations to monitor. Loading it again refreshes your copy (see "The starter database" below) |
+| Starter database | `POST /api/discovery/seed` | No | Built-in list of 105 grants a Catholic school or parish in Texas can apply to (Catholic funders, Texas funders, and national programs open to private religious schools), each checked on the funder's own site (91 of the 97 earlier grants again on 2026-12-24, plus 8 new ones), with the funder's track record (past awards and levels, record with Catholic schools, outlook), plus 7 foundations to monitor. Loading it again refreshes your copy (see "The starter database" below) |
 | Grants.gov | `POST /api/discovery/grants-gov` | No | Runs as a job. Live search of the free Grants.gov Search2 API for open + forecasted federal opportunities. Keywords derive from the org profile (security concerns, facility needs, food pantry, school programs) or can be passed explicitly. Results are read 25 at a time, and each one's official record is then fetched (`fetchOpportunity`). See "Grants.gov records" below. If Grants.gov doesn't answer the search, the step fails with a clear message instead of reporting 0 grants. In direct mode (the Netlify default, about a minute per step) up to 4 requests run at once, 10 seconds each at most, a keyword that no longer fits is skipped and noted, and records still to read go on in the next step; with the background worker searches run one after another, 30 seconds each at most |
 | AI web discovery | `POST /api/discovery/web-search` | Yes | Runs as a job. Claude uses its server-side web search tool to find current grant opportunities tailored to the organization profile (plus an optional focus typed on the dashboard). What Claude lists are leads: code then opens each page and keeps only what it proves (see "How a web lead is checked" below). It asks for the same facts the starter database has (deadline notes, typical award, funder priorities, geography, religious eligibility with the funder's own words, who submits the application) and to skip programs that exclude religious organizations, religious schools or private schools. A result marked excluded, or whose page says so, is never saved, and the notes say how many were skipped. In direct mode Claude runs at most 3 web searches (8 with the background worker) and one continuation of a paused search, and is asked for 5-8 grants, so the search ends within its minute; opening the pages goes on in the next step when needed. Grants already listed when time runs out are kept; if none were, the step says so plainly and suggests a narrower focus. If the browser closes before the pages are opened, the same search within the hour picks up there instead of paying for a new one |
 | A link | `POST /api/discovery/import-url` `{"url"}` | Yes | Runs as a job. Reads one funder page into a grant, checked the same way. A page that won't open, is a grant directory, or names no program saves nothing and says what to do; one that rules religious organizations out is not added and quotes the words |
@@ -87,11 +87,11 @@ An OPEN or Rolling grant that was never verified, or not in the last 45 days, co
 
 ## The starter database
 
-`frontend/src/server/data/seed_grants.json` holds 97 grants and 7 foundations (10 of the grants
+`frontend/src/server/data/seed_grants.json` holds 105 grants and 7 foundations (10 of the grants
 are tagged `ai`, for AI in education). It lists only grants a Catholic school or parish in Texas
 can apply to. Programs that ended, are limited to another region, or are closed to parishes or
 parish schools are left out. Its `"updated"` field is the date of the last research run
-(2026-10-15).
+(2026-12-24).
 
 Every starter grant has:
 

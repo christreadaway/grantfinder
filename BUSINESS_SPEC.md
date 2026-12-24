@@ -30,7 +30,7 @@ An AI-powered grant matching platform that builds a comprehensive profile of a C
 4. **Non-Catholic Qualifying** — Secular grants Catholic orgs can apply for
 5. **Catholic Foundations** — Grants from Catholic philanthropic organizations
 
-**Starter database:** 97 grants a Catholic school or parish in Texas can apply to (10 of them for AI in education), plus 7 foundations to monitor. Each was checked on the funder's own site (last on 2026-10-15) and is re-checked every month on a review branch. Every grant carries the funder's track record: real past awards (described by recipient type and city, never by name) and award levels, its record with Catholic schools, its giving trend, and anything it has announced about the future, read from its grants list, annual report and IRS Form 990. **Update my grants** refreshes a user's copy in place and keeps any corrections the user made with their own spreadsheet.
+**Starter database:** 105 grants a Catholic school or parish in Texas can apply to (10 of them for AI in education), plus 7 foundations to monitor. Each was checked on the funder's own site (last on 2026-12-24; the few that couldn't be re-checked that day keep their earlier date) and is re-checked every month on a review branch. Every grant carries the funder's track record: real past awards (described by recipient type and city, never by name) and award levels, its record with Catholic schools, its giving trend, and anything it has announced about the future, read from its grants list, annual report and IRS Form 990. **Update my grants** refreshes a user's copy in place and keeps any corrections the user made with their own spreadsheet.
 
 ### Grant Data Structure
 - **Required Fields:** Grant Name, Deadline, Amount, Funder, Description, Contact, URL, Status, Geo Qualified
@@ -38,12 +38,8 @@ An AI-powered grant matching platform that builds a comprehensive profile of a C
 - **Upload:** Excel (.xlsx) with flexible column mapping, including Religious Eligibility, Applicants, Deadline Notes, Typical Award, Funding Priorities, Region and Last Verified columns
 
 ### AI Matching Engine
-- **Probability Scoring (0-100%)** with weighted factors:
-  - Eligibility (40%) — Does the org meet basic requirements?
-  - Need Alignment (30%) — Does the grant's purpose match the org's needs?
-  - Capacity (15%) — Can the org handle the application and reporting?
-  - Timing (10%) — Is the deadline realistic?
-  - Completeness (5%) — How much profile data is available for matching?
+- **Eligibility first, by rules in code:** ten rules (who may apply, tax status, place, religious eligibility, use of funds, invitation, dates, matching money, program status, how fresh the facts are). Each answers pass, pass with something to settle, unknown or fail, with the reason and what to do. An unknown never counts as a yes, and no score outweighs a fail
+- **Fit index (0 to 100), never a chance of winning**, worked out in code from the parts Claude could judge. A part without evidence is left out and said so; a grant that wasn't scored reads "Not assessed"
 - **Hard filters before any AI call:** a funder that doesn't fund religious organizations, a Texas-only grant (or one limited to a Texas county, diocese or city) for an organization outside Texas, a closed grant or a past deadline is Not Eligible
 - **What the AI weighs beyond the description:** who submits the application, the funder's own words on religious organizations, and the funder's track record (real giving outweighs stated priorities)
 
@@ -60,12 +56,20 @@ An AI-powered grant matching platform that builds a comprehensive profile of a C
 - **Deadline countdown:** every match shows its next due date and, when the date is known, a days-left badge (red within 14 days, amber within 45, "Past deadline")
 - **Sort and filter:** "Best match" or "Deadline soonest", and "Hide not eligible", remembered in the browser
 
+### The Grant Workspace (December 2026)
+- **Today:** what is due, what is late, what to do next, and money in separate lines (requested, awarded, received, spent)
+- **Opportunities:** every grant in one of four lists (Pursue, Verify first, Watch, Not eligible) with the reasons, for a chosen project, and pursuits with a stage, owner and next step
+- **Projects:** what the parish or school needs money for, its cost and funding, and which legal applicant asks
+- **Correspondence:** funder messages with their questions, answers and due dates; reply drafts checked for claims and promises. A person approves, copies and sends
+- **Awards:** conditions, payments, budget and spending, results, funder-approved changes, report drafts, closeout and renewal; import from a spreadsheet
+- **Backup and restore** of the whole workspace. Every screen works by hand, without AI
+
 ### GrantWriter (Application Writer)
 - **Application Checklist** at the top: due date and days left, the next step, each section's status, attachments and requirements to tick off, open gaps, and approvals
 - **Grant requirements** from pasted guidelines or a guidelines file (PDF, Word or text)
 - **Funder History:** paste notes, add up to 6 files, or let Claude research the web; Claude builds a funder profile (typical award, comparable grants they made, a suggested ask, what they don't fund) that the fit analysis, drafting and scoring use
 - **Fit and gap analysis, stakeholder questions, drafts in your voice, rubric self-score**, hand edits with earlier versions kept, and an "Add Materials" card for adding a document without leaving the writer
-- Nothing is ever sent to a funder automatically: you confirm the strategy before drafting, send stakeholder emails yourself, and export when you choose
+- Nothing is ever sent to a funder automatically: you confirm the strategy before drafting, send stakeholder emails yourself, approve the final text, submit it on the funder's site and record that you did
 
 ### Export Options
 - **Markdown** — Formatted report with match details (a PDF request returns this Markdown for now, ready to print to PDF)
@@ -95,8 +99,9 @@ An AI-powered grant matching platform that builds a comprehensive profile of a C
 - **Built:** Complete engine in TypeScript (ported from the original FastAPI backend) with all routes and services
 - **Built:** Complete frontend (Next.js) with setup wizard, profile builder, matching results with Top picks and deadline countdowns, and the GrantWriter (Application Checklist, Funder History, drafts you can refine or edit by hand, with earlier versions kept)
 - **Built:** AI service integration with Claude API (AI steps as jobs that fit any Netlify plan, cost and token logging)
-- **Built:** 5-category Excel parser, starter database (97 grants checked on the funders' sites, refreshed monthly), Grants.gov search, AI web discovery, calendar export of deadlines
-- **Tested:** 1,802 automated engine checks with a mock Claude (13 suites, 1,005 checks, then 7 of them again in direct job mode, the way Netlify runs AI steps by default), a browser test of the whole journey (529 checks), and a local run on the Netlify runtime
+- **Built:** 5-category Excel parser, starter database (105 grants checked on the funders' sites, refreshed monthly), Grants.gov search, AI web discovery, calendar export of deadlines
+- **Built:** the grant workspace (Today, Opportunities, Projects, Correspondence, Awards), eligibility rules, verified claims in the writer, backup and restore
+- **Tested:** automated engine checks with a mock Claude in both job modes and a browser test of the whole journey (current counts: `PROJECT_STATUS.md`); the same checks run on GitHub on every push
 - **Deploy:** Netlify only (`docs/deployment.md`); a live-key run with real data is the next milestone
 
 ## 8. Business Model
@@ -114,7 +119,6 @@ An AI-powered grant matching platform that builds a comprehensive profile of a C
 ## 10. Open Questions / Next Steps
 - Integration with catholicevents data for automatic org profile enrichment
 - Grant deadline notification system (for now, the calendar export adds reminders 2 weeks and 3 days before each due date)
-- Application tracking (applied, pending, awarded, rejected)
 - Grant writer marketplace (connect schools with grant writers)
 - Historical success rate tracking per grant funder
 - Diocesan rollout strategy

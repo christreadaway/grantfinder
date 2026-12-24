@@ -11,12 +11,14 @@ GrantFinder AI scans your website, reads your bulletins and meeting minutes, ask
 
 ## 🎯 What It Does
 
-1. **Build your grant database** — a starter database of 97 grants a Catholic school or parish in Texas can apply to (each checked on the funder's own site, re-checked monthly), live Grants.gov search, AI web discovery, and/or your own Excel file
+1. **Build your grant database** — a starter database of 105 grants a Catholic school or parish in Texas can apply to (each checked on the funder's own site, re-checked monthly), live Grants.gov search, AI web discovery, and/or your own Excel file
 2. **Scan your website** — AI crawls your church/school site to learn about your organization (or type the basics if your site blocks bots)
 3. **Answer a smart questionnaire** — AI generates questions based on what grants actually require
 4. **Upload parish documents** — Bulletins, meeting minutes, newsletters, strategic plans, prior grant reports
-5. **Get matched** — Ranked recommendations with explanations of why each grant fits, Top picks with open deadlines (soonest first), and a days-left countdown on each match with a known deadline. Funders that don't fund religious organizations are ruled out before any AI call. Export a CSV, a Markdown report, or your deadlines as a calendar file with reminders
+5. **Get matched** — Eligibility decided by rules first (with the reason for each), then ranked recommendations with explanations of why each grant fits, Top picks with open deadlines (soonest first), and a days-left countdown on each match with a known deadline. Funders that don't fund religious organizations are ruled out before any AI call. Export a CSV, a Markdown report, or your deadlines as a calendar file with reminders
 6. **Write the application** — an Application Checklist (due date, next step, what is ready), requirements (pasted or from a file), the funder's history (what they have actually funded, from your notes, files or a web search, with a suggested ask), fit and gap analysis, stakeholder questions, drafts in your voice that you can refine or edit by hand (earlier versions are kept), a rubric self-score, and Word/portal exports
+
+7. **Run the whole thing from one place** — Today (what to do next), Opportunities, Projects, Correspondence with funders, and Awards with their payments, spending and reports. GrantFinder never sends or submits anything; you do, and record it
 
 ### Terminal-Style Processing
 
@@ -36,28 +38,28 @@ Watch the AI work in real-time with a terminal interface:
 
 | Version | Capability |
 |---------|------------|
-| **v1.0** | Grant discovery + probability scoring (0-100% match scores) |
+| **v1.0** | Grant discovery + match scoring |
 | **v1.5** | Teacher Edition — lighter version for classroom grants |
 | **v2.0** | AI drafts grant applications for human review (available now: GrantWriter) |
-| **v3.0** | Autonomous application submission with human approval gate |
+| **v3.0** | The full lifecycle: projects, pursuits, funder correspondence, awards and reports (available now). A person always submits |
 
 ### Match Scoring
 
-Every grant gets a probability score:
+Eligibility comes first and is decided apart from fit. A grant that isn't ruled out gets a **fit index** from 0 to 100. It says how well the grant fits your needs. It is not your chance of winning:
 
 | Score | Meaning |
 |-------|---------|
-| 🟢 85-100% | Excellent match — prioritize this |
-| 🟡 70-84% | Good match — worth exploring |
-| 🟠 50-69% | Possible — verify requirements |
-| 🔴 25-49% | Weak — unlikely but not impossible |
-| ⚫ 0-24% | Not eligible |
+| 🟢 85-100 | Excellent match — prioritize this |
+| 🟡 70-84 | Good match — worth exploring |
+| 🟠 50-69 | Possible — verify requirements |
+| 🔴 0-49 | Weak — little evidence of a fit |
+| Not assessed | Claude didn't score it; nothing is guessed |
 
 ### Example Match
 
 ```
 ┌──────────────────────────────────────────────────────┐
-│ 92%  KaBOOM! Build It Yourself Grant                 │
+│ Fit 92  KaBOOM! Build It Yourself Grant              │
 │      Up to $15,000  |  Due: Rolling                  │
 │      ───────────────────────────────────────────     │
 │      Your March 15 bulletin mentioned "playground    │
@@ -66,7 +68,7 @@ Every grant gets a probability score:
 └──────────────────────────────────────────────────────┘
 ```
 
-Every match shows: **Score**, **Amount**, **Due Date**, and **Why it fits**. When the grant record has them, it also shows whether Catholic schools can apply, where applicants must be, when the grant was last verified, the typical award, deadline details, what the funder funds now, and who can apply.
+Every match shows: **Fit index**, **Eligibility with reasons**, **Amount**, **Due Date**, and **Why it fits**. When the grant record has them, it also shows whether Catholic schools can apply, where applicants must be, when the grant was last verified, the typical award, deadline details, what the funder funds now, and who can apply.
 
 ---
 

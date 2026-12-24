@@ -26,12 +26,12 @@ Run the tests before opening a pull request:
 
 ```bash
 cd ~/grantfinder
-bash tests/engine/run_all.sh   # 13 engine suites (1,005 checks), then 7 again in direct job mode: 1,802 checks; mock Claude, no API key needed
-bash tests/e2e/run_e2e.sh      # browser test of the whole journey, 529 checks (setup at the top of the script)
+bash tests/engine/run_all.sh   # every engine suite, then again in direct job mode; mock Claude, no API key needed
+bash tests/e2e/run_e2e.sh      # browser test of the whole journey (setup at the top of the script)
 ```
 
 On Netlify, AI steps run inside normal requests by default (direct job mode). `run_all.sh`
-already runs the processing, grants, writer, regressions, checklist and finder suites that way
+already runs the suites that use AI steps or save records that way
 too. To run the browser test that way as well:
 
 ```bash

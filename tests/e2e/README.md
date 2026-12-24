@@ -12,7 +12,7 @@ cd ~/grantfinder && bash tests/e2e/run_e2e.sh
 ```
 
 About 5-10 minutes (the production build is 1-3 of them). The summary at the end shows the
-pass and fail counts per phase (529 checks in all, 20 of them harness checks), then either says
+pass and fail counts per phase (harness checks included), then either says
 `RESULT: ALL CHECKS PASSED` (exit code 0) or lists the `FAIL` lines (the first 60) and says
 `RESULT: FAILED`; a skipped check also counts as a failure. Screenshots (of every failed step
 and a few key screens), the downloaded exports, the copied debug report/bundle, a
@@ -35,11 +35,11 @@ version that matches the installed browser build.
 | Option | What it does |
 |---|---|
 | `E2E_SKIP_BUILD=1` | Reuse the last build in `frontend/.next` (faster re-runs) |
-| `E2E_PHASES="journey basics"` | Run only some phases (`journey basics errors expired persist locked down`; `persist` needs `journey` in the same run) |
+| `E2E_PHASES="journey basics"` | Run only some phases (`journey basics errors expired workspace persist locked down`; `persist` needs `journey` in the same run) |
 | `E2E_HEADED=1` | Show the browser while it runs |
 | `E2E_KEEP=1` | Keep the temporary data folder for inspection |
 | `E2E_NO_LATENCY=1` | Mock Claude answers instantly instead of after a realistic delay (0.15-5 s per call, set per phase) |
-| `E2E_JOB_MODE=direct` | Run every AI step the way Netlify does by default: inside its own request (`POST /api/jobs/{id}/run`, about a minute each, long steps continuing in parts) instead of in the server process. The same 529 checks |
+| `E2E_JOB_MODE=direct` | Run every AI step the way Netlify does by default: inside its own request (`POST /api/jobs/{id}/run`, about a minute each, long steps continuing in parts) instead of in the server process. The same checks |
 | `E2E_APP_PORT` / `E2E_MOCK_PORT` / `E2E_SITE_PORT` / `E2E_PROXY_PORT` | Preferred ports (3199 / 4999 / 4998 / 4996); a busy port moves to the next free one |
 
 Example: `cd ~/grantfinder && E2E_SKIP_BUILD=1 E2E_PHASES="journey" bash tests/e2e/run_e2e.sh`
@@ -104,6 +104,5 @@ build in `frontend/` while the test runs (or use `E2E_SKIP_BUILD=1` to reuse the
    of each phase is in `tests/e2e/artifacts/logs/phase-<name>.log`.
 4. Paste the FAIL lines and the relevant log lines into Claude Code.
 
-Engine-level tests (no browser): `cd ~/grantfinder && bash tests/engine/run_all.sh` runs all 13
-suites (1,005 checks), then the processing, grants, writer, regressions, checklist, finder and finder-results suites again in
-direct job mode (1,802 checks in all); one area alone: `cd ~/grantfinder/frontend && npx tsx ../tests/engine/<area>.test.mts`.
+Engine-level tests (no browser): `cd ~/grantfinder && bash tests/engine/run_all.sh` runs every
+suite, then the ones that run AI steps or save records again in direct job mode; one area alone: `cd ~/grantfinder/frontend && npx tsx ../tests/engine/<area>.test.mts`.

@@ -134,9 +134,11 @@ What keeps a step from being lost or paid for twice:
 | `claude.ts` | Claude client: streaming, pause_turn, logging, error translation, prices |
 | `json.ts` | Lenient JSON extraction from model output and coercion helpers |
 | `net.ts`, `pdf.ts` | Safe web fetching and crawling; PDF text extraction |
+| `redact.ts`, `privateTerms.ts` | Take keys, contact details and the user's own names out of logs and copied debug reports |
+| `lifecycle/*.ts` | Applicants, projects, pursuits, tasks, Today, correspondence, awards, reports, backup and restore (`docs/lifecycle.md`) |
 | `deadlines.ts` | Deadline parsing and urgency |
 | `grantDetails.ts` | Lenient parsing of the grant facts (religious eligibility read clause by clause and the funder's own words, who applies, geography, deadline notes and times, priorities, typical award, last verified, the funder track record) |
-| `data/seed_grants.json` | The starter database: 97 grants and 7 foundations a Catholic school or parish in Texas can apply to, each with the funder's track record, each checked on the funder's site, refreshed monthly by `/grant-research` (`docs/grant-discovery.md`) |
+| `data/seed_grants.json` | The starter database: 105 grants and 7 foundations a Catholic school or parish in Texas can apply to, each with the funder's track record, each checked on the funder's site, refreshed monthly by `/grant-research` (`docs/grant-discovery.md`) |
 | `routes/*.ts` | API routes by area (auth, system, grants, discovery, processing, profile, export, writer, checklist). The writer's include the guidelines file (`POST /api/writer/applications/{id}/grant-spec/upload`) and the funder history (`POST .../funder-profile`, `POST .../funder-profile/upload`, `DELETE .../funder-profile/files/{name}`); `routes/checklist.ts` serves `GET`/`PUT /api/writer/applications/{id}/checklist`; `POST /api/processing/match-grants/continue` scores grants a matching part didn't reach |
 | `services/*.ts` | Business logic and prompts by area |
 | `handlers/*.ts` | Job handlers by area (every Claude call; they run in all three job modes) |
@@ -155,6 +157,9 @@ writer/{userId}/...               writer artifacts (grant specs, fit analyses, g
 writer/{userId}/funder/{grantId}  FunderRecord: funder history notes, files, web research and the funder profile (one per grant)
 writer/{userId}/checklist/{appId} Application Checklist: items ticked by hand and their notes
 seedloaded/{userId}               the starter database edition this user last loaded (for "Update my grants")
+life/{userId}/{applicants,projects,pursuits,tasks,dismissals}  small lists, one record each
+life/{userId}/correspondence/{id}  one funder message with its questions and replies
+life/{userId}/awards/{id}         one award with payments, expenses, results, changes and reports
 jobs/{userId}/{jobId}             Job (input, status, result, error, AI call log, notes)
 ratelimit/{bucket}/{ipHash}       sign-in rate-limit window
 ```
@@ -163,8 +168,8 @@ ratelimit/{bucket}/{ipHash}       sign-in rate-limit window
 
 ```bash
 cd ~/grantfinder
-bash tests/engine/run_all.sh      # 13 suites: foundation, deadlines, grants, processing, writer, regressions, direct, direct-processing, checklist, security, finder, finder-parsing, finder-results (1,005 checks); then processing, grants, writer, regressions, checklist, finder, finder-results again in direct mode (1,802 checks in all)
-bash tests/e2e/run_e2e.sh         # real browser through the whole journey on a production build (529 checks)
+bash tests/engine/run_all.sh      # every suite, then the ones that run AI steps or save records again in direct mode
+bash tests/e2e/run_e2e.sh         # real browser through the whole journey on a production build
 ```
 
 The suites compute deadlines from today, never from fixed dates. To check they pass on another
