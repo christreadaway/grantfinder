@@ -87,7 +87,9 @@ const subscribe = (listener: () => void) => {
 };
 
 /** The AI step for one record. onDone runs once per finished step, on whichever visit sees it finish. */
-export function useAiStep(key: string, onDone: (result: unknown, name: string) => void) {
+export function useAiStep(record: string, onDone: (result: unknown, name: string) => void) {
+  // One person's steps, even when two people sign in one after the other in the same tab.
+  const key = `${api.person()}:${record}`;
   const step = useSyncExternalStore(subscribe, () => steps.get(key) ?? null, () => null);
   const done = useRef(onDone);
   useEffect(() => {

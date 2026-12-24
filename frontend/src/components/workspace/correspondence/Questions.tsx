@@ -5,7 +5,8 @@ import { useState } from 'react';
 
 import { correspondence, type Correspondence, type MessageItem } from '@/lib/workspaceApi';
 import { Button, Chip, Select, TextArea, TextInput } from '../ui';
-import { Due, FormModal, NoKeyNote, SaveProblem, Section, StepProgress, linkClass, useKeptText, useSave, useUnsavedWarning } from './common';
+import { useUnsaved } from '../hooks';
+import { Due, FormModal, NoKeyNote, SaveProblem, Section, StepProgress, linkClass, useKeptText, useSave } from './common';
 import type { useAiStep } from './aiSteps';
 
 const KINDS: Record<MessageItem['kind'], string> = { question: 'Question', request: 'Request', obligation: 'Obligation', deadline: 'Deadline' };
@@ -18,7 +19,7 @@ function Item({ message, item, onChanged, onQuote }: { message: Correspondence; 
   const save = useSave();
   const answer = typed ?? item.answer ?? '';
   const dirty = (typed !== null && typed !== (item.answer ?? '')) || (owner !== null && owner !== (item.owner_role ?? '')) || (due !== null && due !== (item.due_date ?? ''));
-  useUnsavedWarning(dirty);
+  useUnsaved(dirty);
 
   const send = (name: string, body: Parameters<typeof correspondence.answer>[2]) =>
     save.run(name, async () => {
@@ -64,7 +65,7 @@ function Item({ message, item, onChanged, onQuote }: { message: Correspondence; 
         <div className="mt-3 space-y-3">
           <TextArea label="Our answer" rows={3} value={answer} onChange={(event) => setTyped(event.target.value)} placeholder="Type the facts for the reply, or give this to an owner below" />
           <div className="grid sm:grid-cols-2 gap-3">
-            <TextInput label="Owner" placeholder="A role, like Business manager" maxLength={120} value={owner ?? item.owner_role ?? ''} onChange={(event) => setOwner(event.target.value)} />
+            <TextInput label="Owner" placeholder="Business manager" maxLength={120} value={owner ?? item.owner_role ?? ''} onChange={(event) => setOwner(event.target.value)} />
             <TextInput label="Due" type="date" value={due ?? item.due_date ?? ''} onChange={(event) => setDue(event.target.value)} />
           </div>
           <SaveProblem save={save} />
@@ -95,7 +96,7 @@ function AddItem({ message, onChanged, onClose }: { message: Correspondence; onC
       <TextArea label="What do they need?" rows={3} maxLength={500} value={text} onChange={(event) => setText(event.target.value)} />
       <div className="grid sm:grid-cols-3 gap-3">
         <Select label="Type" value={kind} options={Object.entries(KINDS).map(([value, label]) => ({ value, label }))} onChange={(event) => setKind(event.target.value as MessageItem['kind'])} />
-        <TextInput label="Owner" placeholder="A role" maxLength={120} value={owner} onChange={(event) => setOwner(event.target.value)} />
+        <TextInput label="Owner" placeholder="Principal" maxLength={120} value={owner} onChange={(event) => setOwner(event.target.value)} />
         <TextInput label="Due" type="date" value={due} onChange={(event) => setDue(event.target.value)} />
       </div>
     </FormModal>
@@ -126,7 +127,7 @@ export function Questions({ message, ai, hasKey, onChanged, onQuote }: { message
           <p className="text-sm text-[var(--muted)]">
             No questions are listed yet. Claude can read the message and list each question, request and deadline with the exact words it came from. Or add them yourself.
           </p>
-          {hasKey === false && <NoKeyNote what="Find the questions" />}
+          {hasKey === false && <NoKeyNote what="Finding the questions for you" />}
         </div>
       ) : (
         <ul>{message.items.map((item) => <Item key={item.id} message={message} item={item} onChanged={onChanged} onQuote={onQuote} />)}</ul>

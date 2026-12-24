@@ -49,7 +49,9 @@ export function ProjectsScreen() {
   const wantedPursuit = pursuits.find((pursuit) => pursuit.id === url.get('pursuit'));
   const wanted = url.get('project') || wantedPursuit?.project_id || '';
   const open = projects.find((project) => project.id === wanted);
-  const close = () => url.set({ project: null, pursuit: null });
+  const close = () => url.close({ project: null, pursuit: null });
+  const show = (id: string) => url.set({ project: id, pursuit: null }, true);
+  const missing = url.get('project') && !open ? 'project' : url.get('pursuit') && !wantedPursuit ? 'pursuit' : null;
 
   const keep = {
     project: (saved: ProjectView) => setData((all) => all && { ...all, projects: replace(all.projects, saved) }),
@@ -65,6 +67,12 @@ export function ProjectsScreen() {
   return (
     <div aria-busy={loading} className="space-y-8">
       <ErrorNote message={error} onRetry={reload} />
+      {missing && !loading && (
+        <div role="alert" className="rounded-lg border border-[var(--card-border)] bg-[var(--secondary)] px-4 py-3 text-sm flex flex-wrap items-center gap-3">
+          <span className="flex-1">That {missing} is no longer in your list. It may have been deleted.</span>
+          <Button onClick={close}>OK</Button>
+        </div>
+      )}
       <nav aria-label="On this page" className="text-sm flex flex-wrap gap-x-5 gap-y-1">
         <a href="#projects" className={linkClass}>Projects ({active.length})</a>
         <a href="#applicants" className={linkClass}>Who can apply ({applicants.length})</a>
@@ -75,12 +83,12 @@ export function ProjectsScreen() {
         <div className="flex flex-wrap items-end justify-between gap-3 mb-3">
           <div>
             <h2 id="projects-title" className="text-lg font-bold">What you need money for</h2>
-            <p className="text-sm text-[var(--muted)] max-w-2xl">The gap is the cost minus committed money and awards. Money you have only asked for is not counted.</p>
+            <p className="text-sm text-[var(--muted)] max-w-2xl">Still needed is the cost minus committed money and awards. Money you have only asked for is not counted.</p>
           </div>
           {active.length > 0 && newButton}
         </div>
         {active.length > 0 ? (
-          <ProjectList projects={active} applicants={applicants} pursuits={pursuits} onOpen={(id) => url.set({ project: id, pursuit: null })} />
+          <ProjectList projects={active} applicants={applicants} pursuits={pursuits} onOpen={show} />
         ) : (
           <Empty title="No projects yet" action={newButton}>
             Start with one thing you need money for. Grants are then lined up against it, and you can see what is still unfunded.
@@ -89,13 +97,13 @@ export function ProjectsScreen() {
         {projects.length > active.length && (
           <div className="mt-3">
             <button type="button" aria-expanded={archived} className={`text-sm ${linkClass}`} onClick={() => setArchived(!archived)}>{archived ? 'Hide' : 'Show'} archived projects ({projects.length - active.length})</button>
-            {archived && <div className="mt-3"><ProjectList projects={projects.filter((project) => project.status === 'archived')} applicants={applicants} pursuits={pursuits} onOpen={(id) => url.set({ project: id, pursuit: null })} /></div>}
+            {archived && <div className="mt-3"><ProjectList projects={projects.filter((project) => project.status === 'archived')} applicants={applicants} pursuits={pursuits} onOpen={show} /></div>}
           </div>
         )}
         {loose.length > 0 && (
           <div className="mt-6">
             <h3 className="text-sm font-semibold">Pursuits without a project <span className="font-normal text-[var(--muted)]">{loose.length}</span></h3>
-            <p className="text-sm text-[var(--muted)] mb-2">Put each one under a project so its money counts toward the right gap.</p>
+            <p className="text-sm text-[var(--muted)] mb-2">Put each one under a project so its award counts toward the right one.</p>
             <ul className="rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] divide-y divide-[var(--card-border)]">
               {[...loose].sort(openFirst).map((pursuit) => (
                 <PursuitItem key={pursuit.id} pursuit={pursuit} projects={projects} applicants={applicants} highlight={pursuit.id === url.get('pursuit')} onSaved={keep.pursuit} />

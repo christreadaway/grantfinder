@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 
 import { api, errorDetail } from '@/lib/api';
 import type { DraftClaim, DraftEvidence, HistoryEntry } from '@/lib/workspaceApi';
+import { useUnsaved } from '../hooks';
 import { Button, Chip, Modal, formatDate, type Tone } from '../ui';
 import type { AiStep } from './aiSteps';
 
@@ -215,6 +216,7 @@ export function FormModal({ open = true, title, dirty, onClose, onSubmit, submit
   disabled?: boolean; wide?: boolean; children: ReactNode; extra?: ReactNode;
 }) {
   const [asking, setAsking] = useState(false);
+  useUnsaved(open && dirty);
   const keep = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (asking) keep.current?.focus();
@@ -279,22 +281,15 @@ export function ConfirmDialog({ title, children, confirmLabel, danger = true, on
   );
 }
 
-/** Warn before a tab with unsaved text is closed or reloaded. */
-export function useUnsavedWarning(dirty: boolean) {
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
-}
-
 const kept = new Map<string, string>();
+/** One person's typing, even when two people sign in one after the other in the same tab. */
+const mine = (key: string) => `${api.person()}:${key}`;
 /**
  * Text typed but not saved. It survives moving to another screen and back, and any reload of the
  * record around it. null = nothing typed, so the saved text shows.
  */
-export function useKeptText(key: string): [string | null, (text: string | null) => void] {
+export function useKeptText(name: string): [string | null, (text: string | null) => void] {
+  const key = mine(name);
   const [state, setState] = useState(() => ({ key, text: kept.get(key) ?? null }));
   const current = state.key === key ? state.text : kept.get(key) ?? null;
   const set = useCallback((text: string | null) => {

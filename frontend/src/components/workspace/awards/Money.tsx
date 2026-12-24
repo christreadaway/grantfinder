@@ -90,7 +90,7 @@ export function Budget(props: PartProps) {
         <p className="text-sm text-[var(--muted)]">No budget lines yet. Add the categories and amounts the funder approved to see spending against each one.</p>
       ) : (
         <DataTable label="Budget by line"
-          columns={[{ label: 'Category', width: 'minmax(0,2fr)' }, { label: 'Approved', width: 'minmax(0,1fr)', right: true }, { label: 'Spent', width: 'minmax(0,1fr)', right: true }, { label: 'Variance', width: 'minmax(0,1.1fr)', right: true }, { label: 'Edit', width: '4.5rem', right: true, hideLabel: true }]}
+          columns={[{ label: 'Category', width: 'minmax(0,2fr)' }, { label: 'Approved', width: 'minmax(0,1fr)', right: true }, { label: 'Spent', width: 'minmax(0,1fr)', right: true }, { label: 'Left or over', width: 'minmax(0,1.1fr)', right: true }, { label: 'Edit', width: '4.5rem', right: true, hideLabel: true }]}
           rows={award.totals.by_line.map((row) => {
             const line = award.budget.find((item) => item.id === row.budget_line_id);
             return {

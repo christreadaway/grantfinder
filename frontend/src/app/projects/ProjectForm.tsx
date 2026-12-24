@@ -4,14 +4,14 @@ import { X } from 'lucide-react';
 import { useState } from 'react';
 
 import { DraftNotice } from '@/components/workspace/extras';
-import { useDraft } from '@/components/workspace/hooks';
+import { useDraft, useFocusBack } from '@/components/workspace/hooks';
 import { PROJECT_STATUS, PURPOSES, READINESS, TAGS, tagLabel } from '@/components/workspace/labels';
 import { Button, Field, MoneyInput, Select, TextArea, TextInput } from '@/components/workspace/ui';
 import type { Applicant, Project } from '@/lib/workspaceApi';
 
 const LABELS: Record<string, string> = {
   name: 'Name', applicant_id: 'Who applies', description: 'What the money pays for', tags: 'Topics', purpose: 'Use of the money', beneficiaries: 'Who benefits', need: 'The need',
-  outcomes: 'How you will measure results', total_cost_cents: 'Total cost', start_date: 'Start date', end_date: 'End date', readiness: 'Readiness', owner_role: 'Who leads it', status: 'Status', notes: 'Notes',
+  outcomes: 'How you will measure results', total_cost_cents: 'Total cost', start_date: 'Start date', end_date: 'End date', readiness: 'Readiness', owner_role: 'Owner', status: 'Status', notes: 'Notes',
 };
 const options = (labels: Record<string, string>) => Object.entries(labels).map(([value, label]) => ({ value, label }));
 
@@ -27,6 +27,7 @@ export function ProjectForm({ project, applicants, prompts, submitLabel, save, l
   onCancel: () => void;
 }) {
   const form = useDraft<Project>(project, save, latest);
+  useFocusBack();
   const { values, set } = form;
   const [problem, setProblem] = useState<string | null>(null);
   const text = (key: 'beneficiaries' | 'need' | 'outcomes' | 'owner_role' | 'notes') => ({
@@ -73,7 +74,7 @@ export function ProjectForm({ project, applicants, prompts, submitLabel, save, l
           <div className="grid sm:grid-cols-2 gap-4">
             <TextInput label="Start date" type="date" value={values.start_date ?? ''} onChange={(event) => set('start_date', event.target.value || null)} />
             <TextInput label="End date" type="date" value={values.end_date ?? ''} onChange={(event) => set('end_date', event.target.value || null)} />
-            <TextInput hint="A role, such as Principal. Not a name." maxLength={100} {...text('owner_role')} />
+            <TextInput hint="A role, like Principal. Not a name." maxLength={100} {...text('owner_role')} />
             {project.id !== '' && <Select label="Status" value={values.status} onChange={(event) => set('status', event.target.value as Project['status'])} options={options(PROJECT_STATUS)} />}
           </div>
           <TextArea rows={2} maxLength={10000} {...text('notes')} />
@@ -103,7 +104,7 @@ function Tags({ tags, onChange }: { tags: string[]; onChange: (tags: string[]) =
           {tags.map((tag) => (
             <li key={tag} className="info-chip muted !pr-1">
               {tagLabel(tag)}
-              <button type="button" aria-label={`Remove ${tagLabel(tag)}`} onClick={() => onChange(tags.filter((entry) => entry !== tag))} className="p-0.5 rounded hover:text-[var(--foreground)] focus-visible:outline-2 focus-visible:outline-[var(--primary)]">
+              <button type="button" aria-label={`Remove ${tagLabel(tag)}`} onClick={() => onChange(tags.filter((entry) => entry !== tag))} className="tap p-1 rounded hover:text-[var(--foreground)] focus-visible:outline-2 focus-visible:outline-[var(--primary)]">
                 <X className="w-3 h-3" aria-hidden="true" />
               </button>
             </li>

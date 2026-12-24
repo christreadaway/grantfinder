@@ -5,7 +5,9 @@ import { useRouter } from 'next/navigation';
 import { GoogleOAuthProvider, GoogleLogin, type CredentialResponse } from '@react-oauth/google';
 import { Search, FileText, BarChart3, Download, ChevronRight, Loader2, AlertCircle } from 'lucide-react';
 import api, { errorDetail, isSessionEnded } from '@/lib/api';
+import { tokenSubject } from '@/lib/session';
 import { useStore } from '@/lib/store';
+import { useTheme } from '@/lib/theme';
 
 const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || '';
 
@@ -60,19 +62,6 @@ function currentSessionToken(): string | null {
   }
 }
 const storedTokenSnapshot = () => Boolean(currentSessionToken());
-
-/** The user id inside a session token. Not verified: only used to decide whether to warn or what to keep. */
-function tokenSubject(token: string | null): string | null {
-  const payload = token?.split('.')[1];
-  if (!payload) return null;
-  try {
-    const base64 = payload.replace(/-/g, '+').replace(/_/g, '/');
-    const claims = JSON.parse(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '=')));
-    return typeof claims?.sub === 'string' ? claims.sub : null;
-  } catch {
-    return null;
-  }
-}
 
 const isGuestToken = (token: string | null): boolean => Boolean(tokenSubject(token)?.startsWith('guest_'));
 
@@ -171,6 +160,7 @@ async function startPage(): Promise<'/today' | '/dashboard'> {
 export default function Home() {
   const router = useRouter();
   const { setUser } = useStore();
+  useTheme();
   const expired = useSyncExternalStore(subscribeNowhere, expiredSnapshot, serverSnapshot);
   const hasStoredToken = useSyncExternalStore(subscribeNowhere, storedTokenSnapshot, serverSnapshot);
   const [engine, setEngine] = useState<EngineStatus>({ state: 'checking' });
@@ -265,24 +255,24 @@ export default function Home() {
 
   const features = [
     {
-      icon: <Search className="w-6 h-6" />,
-      title: 'Website Scanning',
-      description: 'AI scans your parish/school website to understand your organization',
+      icon: <Search className="w-6 h-6" aria-hidden="true" />,
+      title: 'Reads your website',
+      description: 'Claude reads your parish or school website to learn what you do',
     },
     {
-      icon: <FileText className="w-6 h-6" />,
-      title: 'Document Processing',
-      description: 'Upload bulletins, meeting minutes, and other documents for analysis',
+      icon: <FileText className="w-6 h-6" aria-hidden="true" />,
+      title: 'Reads your documents',
+      description: 'Upload bulletins, meeting minutes and other documents that show what you need',
     },
     {
-      icon: <BarChart3 className="w-6 h-6" />,
-      title: 'Eligibility and Fit',
-      description: 'Every grant checked against its eligibility rules, then rated 0 to 100 for how well it lines up with you. It is not your odds of winning',
+      icon: <BarChart3 className="w-6 h-6" aria-hidden="true" />,
+      title: 'Checks if you can apply',
+      description: 'Every grant is checked against its eligibility rules, then rated 0 to 100 for how well it lines up with you. The rating is not your odds of winning',
     },
     {
-      icon: <Download className="w-6 h-6" />,
-      title: 'Write and Export',
-      description: 'Draft the application with AI, then download it for Word or the funder portal',
+      icon: <Download className="w-6 h-6" aria-hidden="true" />,
+      title: 'Helps you write',
+      description: 'Draft the application with Claude, then download it for Word or the funder\'s website',
     },
   ];
 
@@ -298,7 +288,7 @@ export default function Home() {
               </div>
               <span className="text-xl font-bold">GrantFinder AI</span>
             </div>
-            <span className="text-sm text-gray-400">v2.6</span>
+            <span className="text-sm text-[var(--muted)]">v2.6</span>
           </div>
         </header>
 
@@ -309,7 +299,7 @@ export default function Home() {
               Find Grants for Your{' '}
               <span className="text-[var(--primary)]">Catholic Parish or School</span>
             </h1>
-            <p className="text-xl text-gray-400 mb-8">
+            <p className="text-xl text-[var(--muted)] mb-8">
               Upload your documents. Enter your website. Get every grant opportunity
               scored and ranked by how well it fits your organization.
             </p>
@@ -317,11 +307,11 @@ export default function Home() {
             {/* Sign In */}
             <div className="flex flex-col items-center gap-4 mb-12">
               {!opening && ((expired && !hasStoredToken) || restore === 'ended') && (
-                <p className="text-sm text-amber-400 max-w-md">{EXPIRED_NOTICE}</p>
+                <p className="text-sm text-amber-400 [.light_&]:text-amber-800 max-w-md" role="status">{EXPIRED_NOTICE}</p>
               )}
 
               {restoring && (
-                <p className="text-sm text-gray-300 flex items-center gap-2" role="status">
+                <p className="text-sm text-[var(--muted)] flex items-center gap-2" role="status">
                   <Loader2 className="w-4 h-4 animate-spin text-[var(--primary)]" aria-hidden="true" />
                   Opening your saved work...
                 </p>
@@ -329,7 +319,7 @@ export default function Home() {
 
               {restoreFailed && (
                 <div className="card max-w-lg text-left text-sm" role="alert">
-                  <p className="flex items-start gap-2 text-red-300">
+                  <p className="flex items-start gap-2 text-red-300 [.light_&]:text-red-800">
                     <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
                     <span>{RESTORE_FAILED}</span>
                   </p>
@@ -340,13 +330,13 @@ export default function Home() {
               )}
 
               {!restoring && engine.state === 'checking' && (
-                <p className="text-sm text-gray-400" role="status">Connecting to GrantFinder...</p>
+                <p className="text-sm text-[var(--muted)]" role="status">Connecting to GrantFinder...</p>
               )}
 
               {!restoring && !restoreFailed && engine.state === 'unreachable' && (
                 <div className="card max-w-lg text-left text-sm">
-                  <p className="font-semibold text-red-400 mb-1">Can&apos;t reach the GrantFinder engine</p>
-                  <p className="text-gray-400">
+                  <p className="font-semibold text-red-400 [.light_&]:text-red-700 mb-1">Can&apos;t reach the GrantFinder engine</p>
+                  <p className="text-[var(--muted)]">
                     This site&apos;s engine (/api) didn&apos;t answer. If you run this site: in Netlify,
                     open Logs, then Functions, and look for the error; check that SECRET_KEY is set
                     under Site configuration, then Environment variables; then redeploy and reload.
@@ -376,7 +366,7 @@ export default function Home() {
                     {guestBusy ? 'Starting...' : 'Continue as guest'}
                     <ChevronRight className="w-5 h-5" aria-hidden="true" />
                   </button>
-                  <p className="text-sm text-gray-400 max-w-sm">
+                  <p className="text-sm text-[var(--muted)] max-w-sm">
                     Guest work is saved in this browser only. Come back in this same browser; signing out
                     or clearing browsing data loses it.
                   </p>
@@ -386,7 +376,7 @@ export default function Home() {
               {!restoring && engine.state === 'ready' && !showGoogle && !showGuest && (
                 <div className="card max-w-lg text-left text-sm">
                   <p className="font-semibold mb-1">Sign-in isn&apos;t set up yet</p>
-                  <p className="text-gray-400">
+                  <p className="text-[var(--muted)]">
                     If you run this site, add your Google OAuth client ID as NEXT_PUBLIC_GOOGLE_CLIENT_ID
                     in Netlify and redeploy. To try the app first, set ALLOW_GUEST_LOGIN=true in Netlify
                     and redeploy.
@@ -395,13 +385,13 @@ export default function Home() {
               )}
 
               {!restoring && engine.state === 'ready' && engine.google && !GOOGLE_CLIENT_ID && (
-                <p className="text-sm text-amber-400 max-w-md">
+                <p className="text-sm text-amber-400 [.light_&]:text-amber-800 max-w-md">
                   Google sign-in is only half set up: add NEXT_PUBLIC_GOOGLE_CLIENT_ID in Netlify (same
                   value as GOOGLE_CLIENT_ID) and redeploy.
                 </p>
               )}
 
-              {signInError && <p className="text-sm text-red-400 max-w-md" role="alert">{signInError}</p>}
+              {signInError && <p className="text-sm text-red-400 [.light_&]:text-red-700 max-w-md" role="alert">{signInError}</p>}
             </div>
 
             {/* Features Grid */}
@@ -409,12 +399,12 @@ export default function Home() {
               {features.map((feature, index) => (
                 <div key={index} className="card text-left">
                   <div className="flex items-start gap-4">
-                    <div className="p-3 bg-[var(--primary)] bg-opacity-20 rounded-lg text-[var(--primary)]">
+                    <div className="p-3 bg-[var(--primary)]/20 rounded-lg text-[var(--primary)]">
                       {feature.icon}
                     </div>
                     <div className="min-w-0">
-                      <h3 className="font-semibold mb-1">{feature.title}</h3>
-                      <p className="text-sm text-gray-400">{feature.description}</p>
+                      <h2 className="font-semibold mb-1">{feature.title}</h2>
+                      <p className="text-sm text-[var(--muted)]">{feature.description}</p>
                     </div>
                   </div>
                 </div>
@@ -425,7 +415,7 @@ export default function Home() {
 
         {/* Footer */}
         <footer className="border-t border-[var(--card-border)] py-6">
-          <div className="max-w-6xl mx-auto px-4 flex flex-wrap items-center justify-between gap-2 text-sm text-gray-400">
+          <div className="max-w-6xl mx-auto px-4 flex flex-wrap items-center justify-between gap-2 text-sm text-[var(--muted)]">
             <p>Built for Catholic parishes and schools</p>
             <p>
               <a

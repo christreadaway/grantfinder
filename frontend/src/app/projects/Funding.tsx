@@ -4,7 +4,7 @@ import { Plus } from 'lucide-react';
 import { useState } from 'react';
 
 import { DraftNotice } from '@/components/workspace/extras';
-import { useDraft } from '@/components/workspace/hooks';
+import { useDraft, useFocusBack, useUnsaved } from '@/components/workspace/hooks';
 import { Button, Chip, MoneyInput, Select, TextInput, formatCents } from '@/components/workspace/ui';
 import type { CommittedFunding, Project, ProjectView } from '@/lib/workspaceApi';
 
@@ -36,7 +36,7 @@ export function Funding({ project, save, latest }: { project: ProjectView; save:
       {editing ? (
         <LineForm key={editing.line.id} project={project} editing={editing} save={save} latest={latest} onDone={() => setEditing(null)} />
       ) : (
-        <Button className="mt-3" onClick={() => setEditing({ line: blank(), isNew: true })}><Plus className="w-4 h-4" aria-hidden="true" /> Add a funding source</Button>
+        <Button className="mt-3" id="add-funding" onClick={() => setEditing({ line: blank(), isNew: true })}><Plus className="w-4 h-4" aria-hidden="true" /> Add a funding source</Button>
       )}
     </>
   );
@@ -47,6 +47,8 @@ function LineForm({ project, editing, save, latest, onDone }: { project: Project
   const [amount, setAmount] = useState<number | null | undefined>(editing.isNew ? null : editing.line.amount_cents);
   const [problem, setProblem] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
+  useFocusBack('add-funding');
+  useUnsaved(amount !== (editing.isNew ? null : editing.line.amount_cents) || JSON.stringify(line) !== JSON.stringify(editing.line));
   // Only this line is ours: whatever the other lines are when it saves is what they stay.
   const form = useDraft<Project>(project, async ({ version }) => {
     const current = project.committed;

@@ -55,7 +55,7 @@ export function TodayRow({ item, busy, highlight, onComplete, onChanged }: { ite
   const selfContained = Boolean(onComplete) && /^\/today(?:$|[?#])/.test(item.href || '/today');
   const id = taskId(item);
   return (
-    <li ref={row} className={clsx('px-4 py-3', highlight && 'bg-[var(--secondary)] shadow-[inset_3px_0_0_var(--primary)]')}>
+    <li ref={row} data-row={item.id} tabIndex={-1} className={clsx('px-4 py-3 focus:outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--primary)]', highlight && 'bg-[var(--secondary)] shadow-[inset_3px_0_0_var(--primary)]')}>
       <div className="grid grid-cols-[1fr_auto] md:grid-cols-[6.5rem_1fr_7rem_10.5rem] xl:grid-cols-[6.5rem_1fr_9rem_13.5rem] items-start gap-x-4 gap-y-2">
         <div className="col-span-2 md:col-span-1 flex md:block items-baseline gap-2 text-sm">
           {due && <span className={`due-text ${due.tone} font-semibold`}>{due.text}</span>}
@@ -66,7 +66,7 @@ export function TodayRow({ item, busy, highlight, onComplete, onChanged }: { ite
           <p className="text-[var(--muted)] break-words">{plainDates(item.reason)}</p>
           {item.action && !selfContained && <p className="break-words">{plainDates(item.action)}</p>}
         </div>
-        <p className="text-sm text-[var(--muted)] min-w-0 break-words self-center md:self-start"><span className="sr-only">Who: </span>{item.owner_role ?? 'Nobody assigned'}</p>
+        <p className="text-sm text-[var(--muted)] min-w-0 break-words self-center md:self-start"><span className="sr-only">Owner: </span>{item.owner_role ?? 'No owner yet'}</p>
         <div className="flex flex-wrap items-center gap-2 justify-end">
           {id && (
             <button type="button" onClick={() => setEditing(!editing)} aria-expanded={editing} aria-label={`Change: ${item.title}`} title="Change the date, person or wording" className={iconButton}>
@@ -100,5 +100,5 @@ export function TodayRow({ item, busy, highlight, onComplete, onChanged }: { ite
   );
 }
 
-const iconButton = 'p-2 rounded-lg border border-[var(--card-border)] text-[var(--muted)] hover:text-[var(--foreground)] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[var(--primary)]';
+const iconButton = 'tap p-2 rounded-lg border border-[var(--card-border)] text-[var(--muted)] hover:text-[var(--foreground)] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[var(--primary)]';
 const actionClass = 'btn btn-secondary text-sm !px-3 !py-1.5 text-center whitespace-nowrap';

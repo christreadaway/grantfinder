@@ -111,7 +111,7 @@ const options = (labels: Record<string, string>) => Object.entries(labels).map((
 const splitList = (text: string) => [...new Set(text.split(/[,;\n]/).map((part) => part.trim()).filter(Boolean))];
 
 function ApplicantForm({ applicant, onSaved, onDeleted, onCancel }: { applicant: Applicant; onSaved: (saved: Applicant) => void; onDeleted: () => void; onCancel: () => void }) {
-  const [counties, setCounties] = useState(applicant.service_counties.join(', '));
+  const [counties, setCounties] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const removal = useAction();
   const isNew = applicant.id === '';
@@ -159,13 +159,13 @@ function ApplicantForm({ applicant, onSaved, onDeleted, onCancel }: { applicant:
         {values.tax_status !== 'unknown' && <TextInput hint="Where the proof is kept. Leave out tax ID numbers." placeholder="Letter from the diocese, in the parish office" maxLength={500} {...text('tax_status_basis')} />}
         {values.tax_status === 'fiscal_sponsor' && <TextInput hint="The organization that receives the money for you." maxLength={200} {...text('fiscal_sponsor')} />}
         <TextInput hint="Local funders give only in certain counties." placeholder="Travis" maxLength={100} {...text('county')} />
-        <TextInput label="Other counties served" hint="Separate them with commas. A funder may count where your families live." maxLength={1000} value={counties}
+        <TextInput label="Other counties served" hint="Separate them with commas. A funder may count where your families live." maxLength={1000} value={counties ?? values.service_counties.join(', ')}
           onChange={(event) => {
             setCounties(event.target.value);
             set('service_counties', splitList(event.target.value));
           }} />
         <TextInput maxLength={100} {...text('city')} />
-        <TextInput hint="Two letters, like TX." maxLength={2} className="uppercase" {...text('state')} />
+        <TextInput hint="Two letters, like TX." maxLength={2} {...text('state')} onChange={(event) => set('state', event.target.value.toUpperCase() || null)} />
         <TextInput hint="Some grants are only for certain dioceses, or go through the diocese." maxLength={200} {...text('diocese')} />
         <TextInput hint="The role that can legally sign. Find out early, because the signature is often what makes an application late." placeholder="Pastor" maxLength={100} {...text('signer_role')} />
         <Select label="SAM.gov registration" hint="Required for federal grants, and it can take weeks." value={values.sam_registered} onChange={(event) => set('sam_registered', event.target.value as Applicant['sam_registered'])} options={options(SAM_LABELS)} />

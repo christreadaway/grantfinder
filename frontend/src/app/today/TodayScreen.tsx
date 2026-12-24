@@ -55,7 +55,13 @@ export function TodayScreen() {
   const complete = useCallback(async (item: TodayItem, id: string) => {
     const saved = await action.run(item.id, () => workspace.tasks.update(id, { status: 'done' }));
     if (!saved) return;
+    // The finished row goes away: the keyboard moves on to the one after it (or before it), not to the top of the page.
+    const rows = [...document.querySelectorAll<HTMLElement>('[data-row]')];
+    const at = rows.findIndex((row) => row.dataset.row === item.id);
+    const next = rows[at + 1] ?? rows[at - 1];
+    const held = document.activeElement === document.body || rows[at]?.contains(document.activeElement);
     setData((view) => view && dropItem(view, item.id));
+    if (held) requestAnimationFrame(() => next?.focus());
     undo.show(`Done: ${item.title}`, async () => {
       await workspace.tasks.update(id, { status: 'open' });
       await reload();
@@ -160,7 +166,7 @@ function Money({ view }: { view: TodayView }) {
     ['Awarded', money.awarded_cents, 'promised by funders'],
     ['Received', money.received_cents, 'paid to you so far'],
     ['Spent', money.spent_cents, 'from grant money'],
-    ['Left to spend', money.restricted_remaining_cents, 'awarded, not spent yet'],
+    ['Remaining', money.restricted_remaining_cents, 'awarded, not spent yet'],
   ];
   const stages = view.stages.filter((stage) => stage.count > 0);
   if (!stages.length && figures.every(([, cents]) => cents === 0)) return null;

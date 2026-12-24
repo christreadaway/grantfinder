@@ -36,7 +36,7 @@ function Row({ message }: { message: Correspondence }) {
           {open > 0 && !done && <span className="ml-2 md:ml-0 md:mt-1 md:block text-xs text-[var(--muted)]">{open} open {open === 1 ? 'question' : 'questions'}</span>}
         </span>
         <span className={`md:self-center break-words min-w-0 ${done && !message.owner_role ? 'invisible hidden md:block' : ''}`}>
-          <span className="md:sr-only text-[var(--muted)]">Owner: </span>{message.owner_role || <span className="text-[var(--muted)]">Nobody yet</span>}
+          <span className="md:sr-only text-[var(--muted)]">Owner: </span>{message.owner_role || <span className="text-[var(--muted)]">No owner yet</span>}
         </span>
         <span className="md:self-center">
           {done ? (
@@ -82,7 +82,7 @@ export function Inbox({ messages, onLog }: { messages: Correspondence[]; onLog: 
           <span className="block font-medium mb-1">Owner</span>
           <select className="input !py-2" value={owner} onChange={(event) => setOwner(event.target.value)}>
             <option value="">Everyone</option>
-            <option value="-">Nobody yet</option>
+            <option value="-">No owner yet</option>
             {owners.map((role) => <option key={role} value={role}>{role}</option>)}
           </select>
         </label>

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 
 import { linkClass } from '@/components/workspace/extras';
+import { useFocusBack } from '@/components/workspace/hooks';
 import { Button, ErrorNote, Select, useAction } from '@/components/workspace/ui';
 import { workspace, type Applicant, type OpportunityRow, type ProjectView } from '@/lib/workspaceApi';
 
@@ -27,6 +28,7 @@ export function StartPursuit({ row, projects, applicants, project, onStarted, on
   const [projectId, setProjectId] = useState<string | null>(null);
   const [applicantId, setApplicantId] = useState<string | null>(null);
   const { busy, error, run } = useAction();
+  useFocusBack();
 
   const taken = new Set(row.pursuits.map((pursuit) => pursuit.project_id));
   const suggested = [project, ...row.project_ids].find((id) => active.some((entry) => entry.id === id) && !taken.has(id)) ?? '';

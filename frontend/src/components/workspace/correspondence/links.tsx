@@ -3,7 +3,8 @@
 /** Choosing the grant, application or award a message belongs to. */
 import { api } from '@/lib/api';
 import { awards, workspace } from '@/lib/workspaceApi';
-import { Select, formatDate, useLoad, words } from '../ui';
+import { stageLabel } from '../labels';
+import { Select, formatDate, useLoad } from '../ui';
 
 export interface LinkOptions {
   grants: Array<{ id: string; grant_name: string; funder: string }>;
@@ -29,7 +30,7 @@ export async function loadLinkOptions(): Promise<LinkOptions> {
   const [grants, applications, pursuits, awardList] = await Promise.all([
     list('grants', () => api.getGrants() as Promise<LinkOptions['grants']>),
     list('applications', () => api.listApplications() as Promise<LinkOptions['applications']>),
-    list('opportunities you are working on', () => workspace.pursuits.list()),
+    list('pursuits', () => workspace.pursuits.list()),
     list('awards', () => awards.list()),
   ]);
   return { grants, applications, pursuits, awards: awardList, missing };
@@ -69,7 +70,7 @@ export function LinkFields({ options, value, onChange }: { options: LinkOptions 
             const application = options.applications.find((item) => item.id === event.target.value);
             onChange({ application_id: event.target.value || null, ...(application ? { grant_id: application.grant_id } : {}) }, application?.funder ?? '');
           }} />
-        <Select label="Opportunity you are working on" value={value.pursuit_id ?? ''} options={menu(options.pursuits, value.pursuit_id, (item) => `${label(item.grant_name, item.funder)}, ${words(item.stage).toLowerCase()}`)}
+        <Select label="Pursuit" value={value.pursuit_id ?? ''} options={menu(options.pursuits, value.pursuit_id, (item) => `${label(item.grant_name, item.funder)}, ${stageLabel(item.stage).toLowerCase()}`)}
           onChange={(event) => {
             const pursuit = options.pursuits.find((item) => item.id === event.target.value);
             onChange({ pursuit_id: event.target.value || null, ...(pursuit ? { grant_id: pursuit.grant_id } : {}) }, pursuit?.funder ?? '');

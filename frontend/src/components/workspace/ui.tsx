@@ -8,6 +8,7 @@ import { useCallback, useEffect, useId, useRef, useState, type InputHTMLAttribut
 
 import { errorDetail } from '@/lib/api';
 import { dollarsToCents, formatCents } from './format';
+import { UnsavedScope, mayLeave } from './hooks';
 
 export * from './format';
 
@@ -105,16 +106,17 @@ export function useReturnFocus() {
 
 export function Modal({ open, onClose, title, children, wide }: { open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean }) {
   const focus = useReturnFocus();
+  const scope = useRef(new Set<symbol>());
   return (
-    <Dialog.Root open={open} onOpenChange={(next) => !next && onClose()}>
+    <Dialog.Root open={open} onOpenChange={(next) => !next && mayLeave(scope) && onClose()}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 bg-black/60 z-40" />
-        <Dialog.Content aria-describedby={undefined} onOpenAutoFocus={focus.keep} onCloseAutoFocus={focus.back} className={clsx('fixed z-50 left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100vw-2rem)] max-h-[calc(100vh-2rem)] overflow-y-auto card', wide ? 'max-w-3xl' : 'max-w-lg')}>
+        <Dialog.Content aria-describedby={undefined} onOpenAutoFocus={focus.keep} onCloseAutoFocus={focus.back} className={clsx('fixed z-50 left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100vw-2rem)] max-h-[calc(100dvh-2rem)] overflow-y-auto card', wide ? 'max-w-3xl' : 'max-w-lg')}>
           <div className="flex items-start justify-between gap-3 mb-4">
             <Dialog.Title className="text-lg font-bold">{title}</Dialog.Title>
-            <Dialog.Close className="p-1 text-[var(--muted)] hover:text-[var(--foreground)]" aria-label="Close"><X className="w-5 h-5" aria-hidden="true" /></Dialog.Close>
+            <Dialog.Close className="p-2 -mr-2 -mt-1 rounded-lg focus-visible:outline-2 focus-visible:outline-[var(--primary)] text-[var(--muted)] hover:text-[var(--foreground)]" aria-label="Close"><X className="w-5 h-5" aria-hidden="true" /></Dialog.Close>
           </div>
-          {children}
+          <UnsavedScope.Provider value={scope}>{children}</UnsavedScope.Provider>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

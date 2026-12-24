@@ -81,9 +81,9 @@ export function AwardsTable({ awards, projects, actions }: { awards: AwardView[]
             columns={[
               { label: 'Award', width: 'minmax(0,2.4fr)' },
               { label: 'Status', width: 'minmax(0,1.1fr)' },
-              { label: 'Awarded', width: 'minmax(0,.9fr)', right: true },
-              { label: 'Received', width: 'minmax(0,.9fr)', right: true },
-              { label: 'Remaining', width: 'minmax(0,.9fr)', right: true },
+              { label: 'Awarded', width: 'minmax(0,1fr)', right: true },
+              { label: 'Received', width: 'minmax(0,1fr)', right: true },
+              { label: 'Remaining', width: 'minmax(0,1fr)', right: true },
               { label: 'Next report', width: 'minmax(0,1.1fr)' },
               { label: 'Next payment', width: 'minmax(0,1.1fr)' },
             ]}

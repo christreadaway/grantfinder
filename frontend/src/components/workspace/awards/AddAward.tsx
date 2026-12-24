@@ -5,6 +5,7 @@ import { useState } from 'react';
 
 import { awards, type Award, type AwardView } from '@/lib/workspaceApi';
 import { Button, Chip, Modal, TextArea, formatCents, formatDate, useLoad } from '../ui';
+import { useUnsaved } from '../hooks';
 import type { useAiStep } from '../correspondence/aiSteps';
 import { FormModal, NoKeyNote, StepProgress, fileInputClass, linkVars, useKeptText, useSave } from '../correspondence/common';
 import { fileProblem } from '../correspondence/MessageForm';
@@ -109,6 +110,7 @@ export function AddAward({ reading, prefill, onSaved, onClose }: { reading?: Let
 /** Paste or upload the letter. The reading runs as a step the awards page follows, so closing this doesn't stop it. */
 export function LetterDialog({ ai, hasKey, onTypeIt, onClose }: { ai: ReturnType<typeof useAiStep>; hasKey: boolean | null; onTypeIt: () => void; onClose: () => void }) {
   const [text, setText] = useKeptText('award-letter');
+  useUnsaved(Boolean(text?.trim())); // closing keeps the text; a reload would not
   const [file, setFile] = useState<File | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const start = () => {

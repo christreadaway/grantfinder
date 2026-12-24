@@ -122,7 +122,7 @@ function Name({ row, onOpen }: { row: OpportunityRow; onOpen: (row: OpportunityR
           event.stopPropagation();
           onOpen(row);
         }}
-        className="text-left font-medium break-words hover:underline rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
+        className="text-left font-medium max-w-full wrap-anywhere hover:underline rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
       >
         {row.grant_name}
       </button>

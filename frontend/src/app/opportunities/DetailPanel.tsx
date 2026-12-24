@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { ExternalLink, Facts, SidePanel, linkClass } from '@/components/workspace/extras';
+import { useFocusBack, useMayLeave, useUnsaved } from '@/components/workspace/hooks';
 import { AWARD_TYPES, tagLabel } from '@/components/workspace/labels';
 import { PursuitItem } from '@/components/workspace/PursuitItem';
 import { Button, Chip, ErrorNote, Select, TextInput, formatDate, plainDates, useAction } from '@/components/workspace/ui';
@@ -38,23 +39,29 @@ interface Props {
 export function DetailPanel({ around, onClose, ...props }: Props & { around: { rows: OpportunityRow[]; onOpen: (row: OpportunityRow) => void }; onClose: () => void }) {
   const { row } = props;
   const index = around.rows.findIndex((entry) => entry.grant_id === row.grant_id);
-  const bar = index >= 0 && around.rows.length > 1 && (
+  const bar = index >= 0 && around.rows.length > 1 && <Step around={around} index={index} />;
+  return (
+    <SidePanel open onClose={onClose} title={row.grant_name} subtitle={row.funder} bar={bar} contentKey={row.grant_id}>
+      <Body {...props} />
+    </SidePanel>
+  );
+}
+
+/** To the grant before or after this one in the list. */
+function Step({ around, index }: { around: { rows: OpportunityRow[]; onOpen: (row: OpportunityRow) => void }; index: number }) {
+  const mayLeave = useMayLeave();
+  return (
     <div className="flex">
       {([['Previous grant', -1, ChevronLeft], ['Next grant', 1, ChevronRight]] as const).map(([label, step, Icon]) => {
         const target = around.rows[index + step];
         return (
-          <button key={label} type="button" aria-label={label} title={label} aria-disabled={!target} onClick={() => target && around.onOpen(target)}
-            className="p-2 -mt-1 rounded-lg text-[var(--muted)] hover:text-[var(--foreground)] aria-disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-[var(--primary)]">
+          <button key={label} type="button" aria-label={label} title={label} aria-disabled={!target} onClick={() => target && mayLeave() && around.onOpen(target)}
+            className="tap p-2 -mt-1 rounded-lg text-[var(--muted)] hover:text-[var(--foreground)] aria-disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-[var(--primary)]">
             <Icon className="w-5 h-5" aria-hidden="true" />
           </button>
         );
       })}
     </div>
-  );
-  return (
-    <SidePanel open onClose={onClose} title={row.grant_name} subtitle={row.funder} bar={bar} contentKey={row.grant_id}>
-      <Body {...props} />
-    </SidePanel>
   );
 }
 
@@ -126,7 +133,7 @@ function Body({ row, matched, projects, applicants, pursuits, project, onDismiss
             ...(row.deadline_text && row.deadline_text !== row.next_deadline ? [['Funder’s schedule', plainDates(row.deadline_text)] as [string, string]] : []),
             ['Amount', row.amount || 'Not posted'],
             ['Typical award', row.typical_award || 'Not known'],
-            ...(row.tags.length ? [['Funds', row.tags.map(tagLabel).join(', ')] as [string, string]] : []),
+            ...(row.tags.length ? [['Topics', row.tags.map(tagLabel).join(', ')] as [string, string]] : []),
           ]}
         />
       </Section>
@@ -203,6 +210,8 @@ function Dismiss({ onDismiss, onCancel }: { onDismiss: (reason: string | null) =
   const [note, setNote] = useState('');
   const { busy, error, run } = useAction();
   const other = pick === 'Something else';
+  useUnsaved(note.trim() !== '');
+  useFocusBack();
   return (
     <form
       className="mt-3 rounded-lg border border-[var(--card-border)] bg-[var(--secondary)] p-4 space-y-3"

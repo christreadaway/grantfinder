@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 
 import { DraftNotice, linkClass } from '@/components/workspace/extras';
-import { useDraft } from '@/components/workspace/hooks';
+import { useDraft, useFocusBack, useMayLeave } from '@/components/workspace/hooks';
 import { NEXT_STAGES, STAGE_LABELS, stageTone } from '@/components/workspace/labels';
 import { Button, Chip, MoneyInput, Select, TextArea, TextInput, formatCents, formatDate } from '@/components/workspace/ui';
 import { workspace, type Applicant, type ProjectView, type Pursuit, type PursuitStage } from '@/lib/workspaceApi';
@@ -16,10 +16,12 @@ export function cycleText(cycle: string): string {
   return cycle === 'unscheduled' ? 'no date posted' : `${cycle} cycle`;
 }
 
-const LABELS: Record<string, string> = { stage: 'Stage', reason: 'Reason', submitted_on: 'Date submitted', submission_receipt: 'Confirmation', requested_cents: 'Amount requested', decision_on: 'Date of the decision', next_step: 'Next step', next_step_due: 'Due', owner_role: 'Who', project_id: 'Project', applicant_id: 'Who applies', hours_estimate: 'Hours' };
+const LABELS: Record<string, string> = { stage: 'Stage', reason: 'Reason', submitted_on: 'Date submitted', submission_receipt: 'Confirmation', requested_cents: 'Amount requested', decision_on: 'Date of the decision', next_step: 'Next step', next_step_due: 'Due', owner_role: 'Owner', project_id: 'Project', applicant_id: 'Who applies', hours_estimate: 'Hours' };
 
 export function PursuitItem({ pursuit, projects, applicants, highlight, underGrant, onSaved }: { pursuit: Pursuit; projects: ProjectView[]; applicants: Applicant[]; highlight: boolean; /** Shown inside its own grant's panel: name the project instead of the grant. */ underGrant?: boolean; onSaved: (pursuit: Pursuit) => void }) {
   const [form, setForm] = useState<'stage' | 'plan' | null>(null);
+  const mayLeave = useMayLeave();
+  const toggle = (next: 'stage' | 'plan') => (!form || mayLeave()) && setForm(form === next ? null : next);
   const item = useRef<HTMLLIElement>(null);
   useEffect(() => {
     if (highlight) item.current?.scrollIntoView({ block: 'center' });
@@ -45,8 +47,8 @@ export function PursuitItem({ pursuit, projects, applicants, highlight, underGra
       {pursuit.submitted_on && <p className="mt-1"><span className="text-[var(--muted)]">Submitted </span>{formatDate(pursuit.submitted_on)}{pursuit.submission_receipt ? `, confirmation ${pursuit.submission_receipt}` : ''}{pursuit.requested_cents !== null ? `, asking ${formatCents(pursuit.requested_cents)}` : ''}</p>}
       {pursuit.reason && <p className="mt-1 break-words"><span className="text-[var(--muted)]">Why: </span>{pursuit.reason}</p>}
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <Button className="!px-3 !py-1" aria-expanded={form === 'stage'} aria-label={`Change stage: ${pursuit.grant_name}`} onClick={() => setForm(form === 'stage' ? null : 'stage')}>Change stage</Button>
-        <Button className="!px-3 !py-1" aria-expanded={form === 'plan'} aria-label={`Plan next step: ${pursuit.grant_name}`} onClick={() => setForm(form === 'plan' ? null : 'plan')}>Plan next step</Button>
+        <Button className="!px-3 !py-1" aria-expanded={form === 'stage'} aria-label={`Change stage: ${pursuit.grant_name}`} onClick={() => toggle('stage')}>Change stage</Button>
+        <Button className="!px-3 !py-1" aria-expanded={form === 'plan'} aria-label={`Plan next step: ${pursuit.grant_name}`} onClick={() => toggle('plan')}>Plan next step</Button>
         {pursuit.application_id
           ? <Link href={`/writer?id=${encodeURIComponent(pursuit.application_id)}`} className={linkClass}>Open the application</Link>
           : !underGrant && <Link href={`/opportunities?grant=${encodeURIComponent(pursuit.grant_id)}`} className={linkClass}>See the grant</Link>}
@@ -69,6 +71,7 @@ function StageForm({ pursuit, onSaved, onCancel }: { pursuit: Pursuit; onSaved: 
   const [problem, setProblem] = useState<string | null>(null);
   const form = useDraft<Pursuit>(pursuit, async (changes) => onSaved(await workspace.pursuits.update(pursuit.id, changes)), latestPursuit(pursuit.id));
   const { values, set } = form;
+  useFocusBack();
   const why = { passed: 'Why are you not applying?', declined: 'What did the funder say?', withdrawn: 'Why are you withdrawing it?', lapsed: 'What got in the way? (optional)' }[stage as string];
   const submitted = stage === 'submitted';
   const decided = stage === 'awarded' || stage === 'declined';
@@ -121,6 +124,7 @@ function PlanForm({ pursuit, projects, applicants, onSaved, onCancel }: { pursui
   const form = useDraft<Pursuit>(pursuit, async (changes) => onSaved(await workspace.pursuits.update(pursuit.id, changes)), latestPursuit(pursuit.id));
   const { values, set } = form;
   const sent = Boolean(pursuit.submitted_on);
+  useFocusBack();
   return (
     <form
       className={formBox}
@@ -133,7 +137,7 @@ function PlanForm({ pursuit, projects, applicants, onSaved, onCancel }: { pursui
       <TextInput label="Next step" placeholder="Ask the pastor to approve the budget" maxLength={500} value={values.next_step ?? ''} onChange={(event) => set('next_step', event.target.value || null)} />
       <div className="grid sm:grid-cols-2 gap-4">
         <TextInput label="Due" type="date" value={values.next_step_due ?? ''} onChange={(event) => set('next_step_due', event.target.value || null)} />
-        <TextInput label="Who" hint="A role, such as Principal. Not a name." maxLength={100} value={values.owner_role ?? ''} onChange={(event) => set('owner_role', event.target.value || null)} />
+        <TextInput label="Owner" hint="A role, like Principal. Not a name." maxLength={100} value={values.owner_role ?? ''} onChange={(event) => set('owner_role', event.target.value || null)} />
         {!sent && (
           <>
             <Select label="Project" value={values.project_id ?? ''} onChange={(event) => set('project_id', event.target.value || null)}

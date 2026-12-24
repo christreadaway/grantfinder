@@ -128,7 +128,7 @@ export function LogMessage({ initial, onSaved, onClose }: { initial?: Partial<Va
         <TextInput label={incoming ? 'Date received' : 'Date sent'} type="date" max={localToday()} value={values.message_date} onChange={(event) => set({ message_date: event.target.value })} />
         <Select label="What it is about" value={values.category} options={categoryOptions} onChange={(event) => set({ category: event.target.value as CorrespondenceCategory })} />
         {incoming && <TextInput label="Reply due" type="date" hint="Leave empty if the message gives no date" value={values.response_due} onChange={(event) => set({ response_due: event.target.value })} />}
-        <TextInput label="Owner" hint="A role, like Principal or Business manager" value={values.owner_role} maxLength={120} onChange={(event) => set({ owner_role: event.target.value })} />
+        <TextInput label="Owner" hint="A role, like Principal. Not a name." value={values.owner_role} maxLength={120} onChange={(event) => set({ owner_role: event.target.value })} />
       </div>
       <fieldset>
         <legend className="text-sm font-semibold mb-2">Link it to (optional)</legend>
@@ -170,7 +170,7 @@ export function EditMessage({ message, onSaved, onReload, onClose }: { message: 
         <TextInput label={values.direction === 'incoming' ? 'Date received' : 'Date sent'} type="date" value={values.message_date} onChange={(event) => set({ message_date: event.target.value })} />
         <Select label="What it is about" value={values.category} options={categoryOptions} onChange={(event) => set({ category: event.target.value as CorrespondenceCategory })} />
         <TextInput label="Reply due" type="date" value={values.response_due} onChange={(event) => set({ response_due: event.target.value })} />
-        <TextInput label="Owner" hint="A role, like Principal or Business manager" value={values.owner_role} maxLength={120} onChange={(event) => set({ owner_role: event.target.value })} />
+        <TextInput label="Owner" hint="A role, like Principal. Not a name." value={values.owner_role} maxLength={120} onChange={(event) => set({ owner_role: event.target.value })} />
         <Select label="Status" hint="Approving and recording a sent reply are done from the reply itself" value={values.status}
           options={statuses.map((value) => ({ value, label: STATUSES[value].label }))}
           onChange={(event) => set({ status: event.target.value as CorrespondenceStatus })} />
