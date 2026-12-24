@@ -644,3 +644,52 @@ export interface AICallLog {
   error?: string | null;
   timestamp: string;
 }
+
+// =============================================================================
+// Eligibility decisions (services/eligibility.ts): rules in code, separate from fit
+// =============================================================================
+
+export type RuleOutcome = 'pass' | 'conditional' | 'unknown' | 'fail';
+
+export type EligibilityRuleId =
+  | 'religious_eligibility'
+  | 'applicant_type'
+  | 'geography'
+  | 'tax_status'
+  | 'program_status'
+  | 'deadline'
+  | 'invitation'
+  | 'use_of_funds'
+  | 'match_funds'
+  | 'source_freshness';
+
+export interface RuleCheck {
+  rule: EligibilityRuleId;
+  outcome: RuleOutcome;
+  /** One plain sentence a school principal understands. */
+  reason: string;
+  /** The grant words or field the rule read, and where they came from. */
+  evidence?: { text: string; source_url: string | null } | null;
+  /** conditional/unknown: the precise thing to do to resolve it. */
+  task?: string | null;
+}
+
+/**
+ * pursue: every rule passes (or is conditional with a clear task). verify: something is unknown.
+ * watch: may apply, but the window isn't open or no date is posted. not_eligible: a rule fails.
+ */
+export type OpportunityLane = 'pursue' | 'verify' | 'watch' | 'not_eligible';
+
+export interface EligibilityDecision {
+  grant_id: string;
+  applicant_id: string;
+  applicant_name: string;
+  project_id: string | null;
+  outcome: RuleOutcome;
+  lane: OpportunityLane;
+  /** Who submits, in words: "The parish applies", "Your teachers apply individually", "The diocese applies". */
+  route: string;
+  rules: RuleCheck[];
+  as_of: string;
+  engine_version: string;
+}

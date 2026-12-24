@@ -9,13 +9,16 @@ import { clientIp, errorResponse, jsonResponse, newRequestId, publicOrigin, type
 import { logger } from './log';
 import { Router } from './router';
 import { registerAuthRoutes } from './routes/auth';
+import { registerAwardRoutes } from './routes/awards';
 import { registerChecklistRoutes } from './routes/checklist';
+import { registerCorrespondenceRoutes } from './routes/correspondence';
 import { registerDiscoveryRoutes } from './routes/discovery';
 import { registerExportRoutes } from './routes/export';
 import { registerGrantRoutes } from './routes/grants';
 import { registerProcessingRoutes } from './routes/processing';
 import { registerProfileRoutes } from './routes/profile';
 import { registerSystemRoutes } from './routes/system';
+import { registerWorkspaceRoutes } from './routes/workspace';
 import { registerWriterRoutes } from './routes/writer';
 import type { User } from './types';
 
@@ -33,6 +36,9 @@ export function getRouter(): Router {
   registerExportRoutes(r);
   registerWriterRoutes(r);
   registerChecklistRoutes(r);
+  registerWorkspaceRoutes(r);
+  registerCorrespondenceRoutes(r);
+  registerAwardRoutes(r);
   router = r;
   return r;
 }

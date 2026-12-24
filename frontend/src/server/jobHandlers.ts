@@ -7,6 +7,7 @@
  */
 import type { JobHandler } from './jobs';
 import { discoveryJobs } from './handlers/discovery';
+import { lifecycleJobs } from './handlers/lifecycle';
 import { processingJobs } from './handlers/processing';
 import { writerJobs } from './handlers/writer';
 
@@ -14,4 +15,5 @@ export const JOB_HANDLERS: Record<string, JobHandler> = {
   ...processingJobs,
   ...discoveryJobs,
   ...writerJobs,
+  ...lifecycleJobs,
 };

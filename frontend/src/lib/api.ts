@@ -379,6 +379,24 @@ class ApiClient {
     }
   }
 
+  /**
+   * Any engine endpoint (the workspace screens: lib/workspaceApi.ts). Jobs are followed and
+   * errors shaped exactly like every other call here.
+   */
+  async request<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
+    const response = await this.client.request<T>({ method, url: path, data: body });
+    return response.data;
+  }
+
+  /** Upload a file with optional text fields. */
+  async uploadTo<T>(path: string, file: File, fields: Record<string, string> = {}): Promise<T> {
+    const form = new FormData();
+    form.append('file', file);
+    for (const [key, value] of Object.entries(fields)) form.append(key, value);
+    const response = await this.client.post<T>(path, form, { headers: { 'Content-Type': 'multipart/form-data' } });
+    return response.data;
+  }
+
   // Auth endpoints
   async getAuthOptions(): Promise<{ google: boolean; guest: boolean }> {
     const response = await this.client.get('/api/auth/options', { timeout: 15000 });

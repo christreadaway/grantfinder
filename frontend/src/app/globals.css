@@ -36,6 +36,8 @@
   --card-border: #30363d;
   --input-bg: #0d1117;
   --input-border: #30363d;
+  /* Secondary text: 4.5:1 or better on the page and on cards */
+  --muted: #9ca3af;
 }
 
 /* Light mode override (toggle in settings) */
@@ -49,6 +51,7 @@
   --input-border: #e2e8f0;
   --terminal-bg: #f6f8fa;
   --terminal-text: #24292f;
+  --muted: #4b5563;
 }
 
 @theme inline {
@@ -226,6 +229,13 @@ body {
 .btn-secondary:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--card-bg);
 }
+
+/* Deleting, or anything else that can't be undone */
+.btn-danger {
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.5);
+}
+.light .btn-danger { color: #991b1b; }
 
 /* A button that can't be used right now must look that way (and not react to hover).
    A "Browse Files" label can't be :disabled, so it says aria-disabled="true" instead. */
