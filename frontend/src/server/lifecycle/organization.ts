@@ -20,17 +20,40 @@ import { bump, listItems, listRecords, newBase, updateItems } from './repo';
 import { isStTheresa } from './stTheresa';
 import type { Applicant, ApplicantKind, TaxStatus } from './types';
 import type { OrganizationFact, OrganizationView } from './views';
-import { APPLICANT_DEFAULTS, asSaved } from './workspaceApplicants';
+import { APPLICANT_DEFAULTS, asSaved, assertNoEin } from './workspaceApplicants';
 
 const blank = (value: string | null | undefined) => !value?.trim();
+
+const PLACE_FIELDS = ['city', 'state', 'county', 'diocese'] as const;
+type PlaceField = (typeof PLACE_FIELDS)[number];
+const same = (a: string | null | undefined, b: string | null | undefined) => (a ?? '').trim().toLowerCase() === (b ?? '').trim().toLowerCase();
+
+/** Names setup or the profile wrote. Any other name is the person's own and stays. */
+const ourNames = (...profiles: Array<OrganizationProfile | null>) =>
+  new Set([...profiles.flatMap((profile) => (profile ? applicantsFromProfile(profile).map((item) => item.name) : [])), ...preset.APPLICANTS.map((item) => item.name)]);
+
+/** The one record that stands for the organization's own parish or school. Others of that kind belong to the person. */
+function mainApplicant(applicants: Applicant[], kind: ApplicantKind, names: Set<string>): Applicant | undefined {
+  const ofKind = applicants.filter((item) => item.kind === kind);
+  return ofKind.find((item) => item.id === `profile_${kind}`) ?? ofKind.find(madeHere) ?? ofKind.find((item) => names.has(item.name)) ?? ofKind[0];
+}
+
+const FROM_PROFILE = 'Saved from your organization profile';
+const FILLED = 'Filled in when the organization was set up';
+const MOVED = 'Moved with the organization profile';
+const madeHere = (item: Applicant) => item.history[0]?.what === FROM_PROFILE;
+/** Nobody has touched it since setup made it, so setup may take it away again. */
+const untouched = (item: Applicant) => madeHere(item) && item.history.every((line) => [FROM_PROFILE, FILLED, MOVED].includes(line.what));
 
 /** What is known about the organization, from the profile and whoever can apply. */
 export function organizationView(profile: OrganizationProfile | null, applicants: Applicant[]): OrganizationView {
   const missing: OrganizationFact[] = [];
-  const everyone = (field: 'city' | 'state' | 'county' | 'diocese') => applicants.length > 0 && applicants.every((item) => !blank(item[field]));
+  // Only the parish or school itself counts here. A foundation or a second school added by hand keeps its own facts.
+  const own = profile ? applicantsFromProfile(profile).map((standIn) => mainApplicant(applicants, standIn.kind, ourNames(profile)) ?? standIn) : applicants;
+  const everyone = (field: PlaceField) => own.length > 0 && own.every((item) => !blank(item[field]));
   if (blank(profile?.organization_name)) missing.push('name');
-  for (const field of ['city', 'state', 'county', 'diocese'] as const) if (!everyone(field)) missing.push(field);
-  const from = (field: 'city' | 'state' | 'county' | 'diocese') => applicants.find((item) => !blank(item[field]))?.[field] ?? null;
+  for (const field of PLACE_FIELDS) if (!everyone(field)) missing.push(field);
+  const from = (field: PlaceField) => own.find((item) => !blank(item[field]))?.[field] ?? null;
   return {
     name: profile?.organization_name ?? '',
     kind: profile ? (profile.organization_type === 'both' || (profile.organization_type === 'parish' && profile.has_school) ? 'both' : profile.organization_type === 'school' ? 'school' : 'parish') : null,
@@ -43,7 +66,7 @@ export function organizationView(profile: OrganizationProfile | null, applicants
     missing,
     // Without these nothing can be checked at all. County, diocese and tax status only leave some grants open.
     ready: !missing.some((fact) => fact === 'name' || fact === 'city' || fact === 'state'),
-    tax_known: applicants.length > 0 && applicants.every((item) => item.tax_status !== 'unknown'),
+    tax_known: own.length > 0 && own.every((item) => item.tax_status !== 'unknown'),
   };
 }
 
@@ -53,7 +76,7 @@ export async function getOrganization(userId: string): Promise<OrganizationView>
 }
 
 interface Known {
-  place: Pick<Applicant, 'city' | 'state' | 'county' | 'diocese'>;
+  place: Pick<Applicant, PlaceField>;
   /** The legal names, when they are known apart from the profile's name. */
   names: Partial<Record<ApplicantKind, string>>;
   tax: Pick<Applicant, 'tax_status' | 'tax_status_basis'> | null;
@@ -65,29 +88,75 @@ interface Known {
 async function saveApplicants(userId: string, profile: OrganizationProfile, before: OrganizationProfile | null, known: Known): Promise<void> {
   const [projects, pursuits, awards] = await Promise.all([listItems(userId, 'projects'), listItems(userId, 'pursuits'), listRecords(userId, 'awards')]);
   const used = new Set([...projects, ...pursuits, ...awards].map((item) => item.applicant_id));
-  // Names setup itself wrote. Any other name is the person's own and stays.
-  const ourNames = new Set([...(before ? applicantsFromProfile(before) : []), ...applicantsFromProfile(profile)].map((item) => item.name));
+  const names = ourNames(before, profile);
   await updateItems(userId, 'applicants', (saved) => {
     const standIns = applicantsFromProfile(profile);
-    // Answered "a school" after "a parish and its school": the parish that setup made no longer applies.
-    const kept = saved.filter((item) => !item.id.startsWith('profile_') || used.has(item.id) || standIns.some((standIn) => standIn.kind === item.kind));
+    // Answered "a school" after "a parish and its school": the parish that setup made goes, unless someone has worked on it.
+    const kept = saved.filter((item) => !untouched(item) || used.has(item.id) || standIns.some((standIn) => standIn.kind === item.kind));
     const items = kept.length ? kept : standIns.map(asSaved);
     for (const standIn of standIns) {
-      if (!items.some((item) => item.kind === standIn.kind)) items.push({ ...APPLICANT_DEFAULTS, ...newBase('applicants'), name: standIn.name, kind: standIn.kind });
+      if (!items.some((item) => item.kind === standIn.kind)) items.push({ ...APPLICANT_DEFAULTS, ...newBase('applicants'), name: standIn.name, kind: standIn.kind, history: asSaved(standIn).history });
     }
-    const ours = new Set(standIns.map((item) => item.kind));
+    const ours = new Set(standIns.map((item) => mainApplicant(items, item.kind, names)?.id));
     return items.map((before) => {
-      // The diocese or a separate nonprofit has its own address and papers.
-      if (!ours.has(before.kind)) return before;
+      // The diocese, a separate nonprofit or a second school has its own address and papers.
+      if (!ours.has(before.id)) return before;
       const after = { ...before };
-      for (const field of ['city', 'state', 'county', 'diocese'] as const) if (known.typed || blank(before[field])) after[field] = known.place[field];
+      for (const field of PLACE_FIELDS) if (known.typed || blank(before[field])) after[field] = known.place[field];
       const name = known.names[before.kind] ?? standIns.find((item) => item.kind === before.kind)?.name;
-      if (name && ourNames.has(before.name)) after.name = name;
+      if (name && names.has(before.name)) after.name = name;
+      // St. Theresa was the wrong pick: what was confirmed for it says nothing about anyone else.
+      if (!isStTheresa(profile) && before.tax_status_basis === PRESET_BASIS) Object.assign(after, { tax_status: 'unknown', tax_status_basis: null });
       if (known.tax && (known.typed || before.tax_status === 'unknown')) Object.assign(after, known.tax);
       const changed = (Object.keys(after) as Array<keyof Applicant>).some((field) => after[field] !== before[field]);
-      return changed || before.version === 0 ? bump(before, after, 'Filled in when the organization was set up') : before;
+      return changed || before.version === 0 ? bump(before, after, FILLED) : before;
     });
   });
+}
+
+const PRESET_BASIS = "Confirmed at setup: covered by the U.S. bishops' group ruling";
+
+/** St. Theresa's built-in facts, taken back out of a profile that turns out to be someone else's. Edited ones stay. */
+function withoutPreset(profile: OrganizationProfile, userId: string): OrganizationProfile {
+  const next: Record<string, unknown> = { ...profile };
+  const empty = minimalProfile(userId) as unknown as Record<string, unknown>;
+  for (const [field, value] of Object.entries(preset.PROFILE)) {
+    const now = next[field];
+    if (Array.isArray(value)) next[field] = Array.isArray(now) ? now.filter((item) => !value.includes(item)) : now;
+    else if (now === value) next[field] = empty[field] ?? null;
+  }
+  next.sources = profile.sources.filter((source) => !preset.SOURCES.includes(source));
+  next.is_501c3 = null;
+  return normalizeProfile(next as unknown as OrganizationProfile);
+}
+
+/** The profile's place was edited: the parish and school move with it, unless they already had a place of their own. */
+export async function followProfile(userId: string, before: OrganizationProfile | null, after: OrganizationProfile): Promise<void> {
+  if (!before) return;
+  const place = (profile: OrganizationProfile) => ({ city: profile.city, state: usStateCode(profile.state) ?? profile.state, diocese: profile.diocese });
+  const old = place(before);
+  const now = place(after);
+  const moved = !blank(now.city) && !blank(now.state) && (!same(old.city, now.city) || !same(old.state, now.state));
+  const diocese = !blank(now.diocese) && !same(old.diocese, now.diocese);
+  if (!moved && !diocese) return;
+  const names = ourNames(before, after);
+  let count = 0;
+  await updateItems(userId, 'applicants', (saved) => {
+    count = 0;
+    const ours = new Set(applicantsFromProfile(after).map((item) => mainApplicant(saved, item.kind, names)?.id));
+    const items = saved.map((item) => {
+      if (!ours.has(item.id)) return item;
+      const next = { ...item };
+      // The old county belongs to the old city, so it is asked for again.
+      if (moved && (blank(item.city) || (same(item.city, old.city) && same(item.state, old.state)))) Object.assign(next, { city: now.city, state: now.state }, item.city ? { county: null } : {});
+      if (diocese && (blank(item.diocese) || same(item.diocese, old.diocese))) next.diocese = now.diocese ?? null;
+      if (same(next.city, item.city) && same(next.state, item.state) && same(next.diocese, item.diocese)) return item;
+      count += 1;
+      return bump(item, next, MOVED);
+    });
+    return count ? items : undefined;
+  });
+  if (count) logger.info('applicants_followed_profile', { user_id: userId, applicants: count });
 }
 
 /** Whose account this already is, when it isn't the organization being set up. */
@@ -107,7 +176,8 @@ export async function setUpStTheresa(userId: string, body: Body): Promise<Organi
     const next: Record<string, unknown> = { ...base };
     for (const [field, value] of Object.entries(preset.PROFILE)) {
       const now = next[field];
-      if (!existing || now === null || now === undefined || now === '' || now === false || (Array.isArray(now) && !now.length)) next[field] = value;
+      // On a profile already filled in, "no" is an answer, not a blank.
+      if (!existing || now === null || now === undefined || now === '' || (now === false && blank(base.organization_name)) || (Array.isArray(now) && !now.length)) next[field] = value;
     }
     if (blank(base.organization_name)) next.organization_type = 'both';
     if (confirmed) next.is_501c3 = true;
@@ -117,7 +187,7 @@ export async function setUpStTheresa(userId: string, body: Body): Promise<Organi
   await saveApplicants(userId, profile, before, {
     place: preset.PLACE,
     names: Object.fromEntries(preset.APPLICANTS.map((item) => [item.kind, item.name])),
-    tax: confirmed ? { tax_status: '501c3_group_exemption', tax_status_basis: "Confirmed at setup: covered by the U.S. bishops' group ruling" } : null,
+    tax: confirmed ? { tax_status: '501c3_group_exemption', tax_status_basis: PRESET_BASIS } : null,
     typed: false,
   });
   await loadStarterDatabase(userId);
@@ -138,6 +208,7 @@ export async function setUpOrganization(userId: string, body: Body): Promise<Org
   if (!state) throw new HttpError(422, '"state" must be a US state, like TX.');
   const county = countyKey(text.county);
   if (!county || (state === 'TX' && !isTexasCounty(county))) throw new HttpError(422, `"county" isn't a county we know in ${state}. Check the spelling: enter just the name, like Travis.`);
+  assertNoEin({ name, ...text, service_counties: textListField(body, 'needs', 20, 200) ?? [] }, { service_counties: 'needs' });
   const students = numberField(body, 'student_count', 100_000);
   const tax = choiceField(body, 'tax_status', TAX);
   const needs = textListField(body, 'needs', 20, 200);
@@ -145,7 +216,8 @@ export async function setUpOrganization(userId: string, body: Body): Promise<Org
   const before = await getProfile(userId);
   const place = { city: text.city!, state, county: text.county!, diocese: text.diocese! };
   const profile = (await updateProfile(userId, (existing) => {
-    const base = existing ?? minimalProfile(userId);
+    const mine = existing ?? minimalProfile(userId);
+    const base = isStTheresa(mine) && !isStTheresa({ organization_name: name!, city: place.city, state }) ? withoutPreset(mine, userId) : mine;
     return normalizeProfile({
       ...base,
       organization_name: name!,

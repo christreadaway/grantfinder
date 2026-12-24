@@ -56,10 +56,15 @@ const TEXAS_COUNTIES = new Set(
   ).split(','),
 );
 
+/** "De Witt", "LaSalle" and "Mc Lennan" are the same counties as "dewitt", "la salle" and "mclennan". */
+const TEXAS_BY_LETTERS = new Map([...TEXAS_COUNTIES].map((name) => [name.replace(/ /g, ''), name]));
+
 /** "Travis County", "travis co." -> "travis". Empty -> null. */
 export function countyKey(value: string | null | undefined): string | null {
-  const key = asString(value).toLowerCase().replace(/[^a-z' -]/g, ' ').replace(/\b(?:county|counties|co|texas|tx)\b/g, ' ').replace(/\s+/g, ' ').trim();
-  return key || null;
+  const words = asString(value).toLowerCase().replace(/[^a-z' -]/g, ' ').replace(/\b(?:county|counties|co)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  // "Travis, Texas" is Travis, but Oklahoma and Missouri each have a Texas County.
+  const key = words.replace(/ (?:texas|tx)$/, '');
+  return TEXAS_BY_LETTERS.get(key.replace(/[ '-]/g, '')) ?? (key || null);
 }
 
 export function isTexasCounty(key: string): boolean {

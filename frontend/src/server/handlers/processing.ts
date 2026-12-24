@@ -11,6 +11,7 @@ import { JOB_MAX_RUNTIME_MS } from '../config';
 import { ClaudeError, errorMessage, HttpError, isFatalClaudeError } from '../errors';
 import { jobsPrefix, type Job, type JobContext, type JobContinuation, type JobHandler } from '../jobs';
 import { applicantsFor } from '../lifecycle/applicants';
+import { followProfile } from '../lifecycle/organization';
 import { listItems } from '../lifecycle/repo';
 import { logger } from '../log';
 import { crawlSite, type CrawlResult, type CrawlTiming } from '../net';
@@ -246,9 +247,11 @@ async function scanWebsite(ctx: JobContext): Promise<WebsiteScanResult> {
 
   await stopIfSuperseded(ctx, 'before_save');
   await ctx.progress('Saving what we found to your profile...');
-  await updateProfile(ctx.userId, (current) =>
+  const before = await getProfile(ctx.userId);
+  const saved = await updateProfile(ctx.userId, (current) =>
     mergeScanIntoProfile(current ?? minimalProfile(ctx.userId), result, { churchUrl, schoolUrl, urlsRead }),
   );
+  await followProfile(ctx.userId, before, saved!);
   logger.info('website_scan_done', {
     user_id: ctx.userId,
     urls_read: urlsRead,

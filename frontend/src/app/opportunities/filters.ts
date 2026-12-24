@@ -13,7 +13,7 @@ export const ADVICE: Record<Level, { label: string; tone: 'good' | 'muted' | 'ca
   unlikely: { label: 'Long shot', tone: 'caution' },
   no: { label: 'Skip it', tone: 'bad' },
 };
-export const APPLY_FOR = { school: 'The school', parish: 'The parish', teachers: 'Teachers', families: 'Families', diocese: 'The diocese' };
+export const APPLY_FOR = { school: 'The school', parish: 'The parish', teachers: 'Teachers', families: 'Families', diocese: 'The diocese', conference: "The parish's St. Vincent de Paul conference" };
 export const EFFORT = { low: 'Light', medium: 'Moderate', high: 'Heavy' };
 export const suits = (row: OpportunityRow) => !row.dismissed && row.lane !== 'not_eligible' && (row.advice?.level === 'strong' || row.advice?.level === 'possible');
 

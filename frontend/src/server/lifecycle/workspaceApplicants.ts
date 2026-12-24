@@ -20,10 +20,10 @@ const EIN_RE = /(?<!\d)\d{2}[\s\-\u2010-\u2015\u2212]*\d{7}(?!\d)/;
 const EIN_MESSAGE =
   "looks like it holds a tax ID (EIN). GrantFinder doesn't keep tax IDs, so your records stay safe to share with colleagues. Say how you know instead, for example \"IRS letter in the parish office files\".";
 
-function assertNoEin(fields: Partial<Applicant>): void {
+export function assertNoEin(fields: Partial<Applicant>, labels: Record<string, string> = {}): void {
   for (const [field, value] of Object.entries(fields)) {
     for (const text of Array.isArray(value) ? value : [value]) {
-      if (typeof text === 'string' && EIN_RE.test(text)) throw new HttpError(422, `"${field}" ${EIN_MESSAGE}`);
+      if (typeof text === 'string' && EIN_RE.test(text)) throw new HttpError(422, `"${labels[field] ?? field}" ${EIN_MESSAGE}`);
     }
   }
 }

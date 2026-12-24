@@ -46,6 +46,27 @@ module.exports = async (browser) => {
     check('Today moves on to the first project', await p.getByRole('link', { name: /Add your first project/ }).isVisible());
   });
 
+  const w = await person(browser);
+  await step('org-wrong-pick', p, async () => {
+    const m = await open(browser, w);
+    await m.goto(BASE + '/organization');
+    await m.getByRole('button', { name: 'Use St. Theresa' }).click();
+    await m.getByRole('tab', { name: /Best for St. Theresa/ }).waitFor();
+    await m.goto(BASE + '/organization');
+    await m.getByRole('button', { name: /This isn't us/ }).click();
+    check('picking St. Theresa by mistake can be undone, from a blank form', (await m.getByLabel('Name of your parish or school').inputValue()) === '' && (await m.getByLabel('City').inputValue()) === '');
+    await m.getByLabel('Name of your parish or school').fill('[Parish Name]');
+    await m.getByLabel('What are you looking for grants for?').selectOption('both');
+    await m.getByLabel('City').fill('Houston');
+    await m.getByLabel('State', { exact: true }).fill('TX');
+    await m.getByLabel('County').fill('Harris');
+    await m.getByLabel('Diocese').fill('Archdiocese of Galveston-Houston');
+    await m.getByRole('button', { name: 'Check grants for us' }).click();
+    await m.getByText(/Checked for \[Parish Name\] in Houston, Harris County, TX/).waitFor();
+    check('and no St. Theresa advice is left', (await m.getByRole('tab', { name: /St. Theresa/ }).count()) === 0);
+    await m.close();
+  });
+
   const v = await person(browser);
   const q = await open(browser, v, { width: 390, height: 844, touch: true, theme: 'light' });
   await step('org-other', q, async () => {

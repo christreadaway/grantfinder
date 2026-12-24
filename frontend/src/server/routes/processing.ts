@@ -27,6 +27,7 @@ import { optionalString, type RequestContext } from '../http';
 import { startJob } from '../jobs';
 import { logger } from '../log';
 import { normalizeUrl } from '../net';
+import { followProfile } from '../lifecycle/organization';
 import { getGrants, getMatchResults, getProfile, updateMatchResults, updateProfile } from '../repo';
 import type { Router } from '../router';
 import {
@@ -354,7 +355,9 @@ export function registerProcessingRoutes(router: Router): void {
   router.put('/api/processing/profile', async (ctx) => {
     const user = await ctx.user();
     const update = parseProfileBody(await ctx.json());
+    const before = await getProfile(user.id);
     const saved = await updateProfile(user.id, (existing) => applyProfileUpdate(existing, update, user.id));
+    await followProfile(user.id, before, saved!);
     logger.info('profile_updated', { user_id: user.id, via: 'PUT /api/processing/profile', fields: Object.keys(update) });
     return saved;
   });

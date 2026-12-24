@@ -25,7 +25,18 @@ export function OrganizationSetup({ onDone }: Onward) {
   const [other, setOther] = useState(false);
   if (!data) return error ? <ErrorNote message={error} onRetry={reload} /> : <p role="status" className="text-sm text-[var(--muted)]">Loading...</p>;
 
-  if (data.st_theresa) return <StTheresa known={data} onDone={onDone} />;
+  if (data.st_theresa && other) {
+    // Chosen by mistake: ask from the start, with nothing of St. Theresa's filled in.
+    return <Questions known={{ ...data, name: '', kind: null, city: '', state: '', county: '', diocese: '', student_count: null, tax_known: false }} onDone={onDone} onBack={() => setOther(false)} />;
+  }
+  if (data.st_theresa) {
+    return (
+      <>
+        <StTheresa known={data} onDone={onDone} />
+        <Button className="mt-4" onClick={() => setOther(true)}>This isn&apos;t us: set up a different parish or school</Button>
+      </>
+    );
+  }
   if (data.name || other) return <Questions known={data} onDone={onDone} onBack={data.name ? undefined : () => setOther(false)} />;
   return (
     <div className="max-w-4xl">

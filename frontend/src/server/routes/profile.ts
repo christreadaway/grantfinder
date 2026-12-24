@@ -9,6 +9,7 @@
 import { HttpError } from '../errors';
 import { logger } from '../log';
 import { deleteProfile, getProfile, updateProfile } from '../repo';
+import { followProfile } from '../lifecycle/organization';
 import type { Router } from '../router';
 import { addUnique, minimalProfile } from '../services/ai';
 import { normalizeProfile, type OrganizationProfile } from '../types';
@@ -142,6 +143,7 @@ export function registerProfileRoutes(router: Router): void {
   router.put('/api/profile', async (ctx) => {
     const user = await ctx.user();
     const update = parseProfileBody(await ctx.json());
+    const before = await getProfile(user.id);
     const saved = await updateProfile(user.id, (existing) => {
       const next = applyProfileUpdate(existing, update, user.id);
       if (existing) {
@@ -151,6 +153,7 @@ export function registerProfileRoutes(router: Router): void {
       }
       return next;
     });
+    await followProfile(user.id, before, saved!);
     logger.info('profile_updated', { user_id: user.id, via: 'PUT /api/profile', fields: Object.keys(update) });
     return saved;
   });

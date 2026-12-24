@@ -33,7 +33,7 @@ const advice: Any[] = read('st_theresa_grants.json');
 const seedNames = new Set([...seed.grants.map((g: Any) => g.grant_name), ...seed.foundations.map((f: Any) => f.foundation_name)]);
 check('every judgment is about a grant in the starter database', advice.every((a) => seedNames.has(a.grant_name)), advice.filter((a) => !seedNames.has(a.grant_name)).map((a) => a.grant_name));
 check('no grant is judged twice', new Set(advice.map((a) => `${a.grant_name}|${a.funder}`)).size === advice.length);
-check('levels, applicants and effort are known words', advice.every((a) => ['strong', 'possible', 'unlikely', 'no'].includes(a.level) && ['school', 'parish', 'teachers', 'families', 'diocese'].includes(a.for) && ['low', 'medium', 'high'].includes(a.effort)));
+check('levels, applicants and effort are known words', advice.every((a) => ['strong', 'possible', 'unlikely', 'no'].includes(a.level) && ['school', 'parish', 'teachers', 'families', 'diocese', 'conference'].includes(a.for) && ['low', 'medium', 'high'].includes(a.effort)));
 check('every judgment says why, and one worth pursuing says how to start', advice.every((a) => a.why.length > 20 && (a.level === 'strong' || a.level === 'possible' ? a.idea && a.first_step : a.idea === null)));
 check('an idea is an option, never a claimed need', advice.every((a) => !a.idea || /^If /.test(a.idea)), advice.filter((a) => a.idea && !/^If /.test(a.idea)).map((a) => a.idea));
 const text = JSON.stringify([advice, preset.PROFILE, preset.APPLICANTS]);
@@ -140,6 +140,65 @@ const school2 = await person();
 r = await school2.post(O, { ...full, kind: 'school', name: '[School Name]' });
 who = await applicants(school2);
 check('a school on its own is one applicant', who.length === 1 && who[0].kind === 'school' && who[0].county === 'Harris County', who);
+
+// --- Other records, other answers ------------------------------------------------------
+const many = await person();
+await many.post(O, { ...full, tax_status: '501c3_group_exemption' });
+await many.post('/api/workspace/applicants', { name: '[School] Foundation', kind: 'nonprofit' });
+r = await many.get(O);
+check('a foundation with no address yet does not lock the list', r.data.ready && !r.data.missing.length && r.data.tax_known, r.data);
+r = await many.post('/api/workspace/applicants', { name: '[Second School]', kind: 'school', city: 'Austin', state: 'TX', county: 'Travis', diocese: 'Diocese of Austin', tax_status: '501c3_own' });
+check('a second school is saved', r.status === 200 || r.status === 201, r);
+await many.post(O, { ...full, city: 'Katy', student_count: 230, tax_status: 'not_exempt' });
+who = await applicants(many);
+const second = who.find((a) => a.name === '[Second School]');
+check('answering again leaves the second school alone', second.city === 'Austin' && second.county === 'Travis' && second.tax_status === '501c3_own' && second.version === 1, second);
+check('and updates the main one', who.some((a) => a.kind === 'school' && a.name !== '[Second School]' && a.city === 'Katy' && a.tax_status === 'not_exempt') && who.find((a) => a.kind === 'nonprofit').city === null, who);
+
+const parish = who.find((a) => a.kind === 'parish');
+await many.put(`/api/workspace/applicants/${parish.id}`, { name: '[Parish] of [City], Inc.', notes: 'Deed is in the office', version: parish.version });
+await many.post(O, { ...full, kind: 'school' });
+who = await applicants(many);
+check('a parish someone worked on is never thrown away', who.some((a) => a.id === parish.id && a.notes === 'Deed is in the office'), who);
+await many.post(O, full);
+who = await applicants(many);
+check('and is used again when the answer changes back', who.filter((a) => a.kind === 'parish').length === 1 && who.find((a) => a.kind === 'parish').name === '[Parish] of [City], Inc.', who);
+
+const moving = await person();
+await moving.post(O, full);
+r = await moving.post('/api/workspace/projects', { name: '[Project]', applicant_id: (await applicants(moving)).find((a) => a.kind === 'parish').id });
+check('a project uses the parish', r.status === 200 || r.status === 201, r);
+r = await moving.post(O, { ...full, kind: 'school', city: 'Dallas', county: 'Dallas', diocese: 'Diocese of Dallas' });
+check('the answers shown are the ones just given', r.data.city === 'Dallas' && r.data.county === 'Dallas' && r.data.diocese === 'Diocese of Dallas', r.data);
+await moving.put('/api/processing/profile', { ...(await moving.get('/api/profile')).data, city: 'Tyler', diocese: 'Diocese of Tyler' });
+r = await moving.get(O);
+check('editing the city in the profile moves the school, and asks for the new county', r.data.city === 'Tyler' && r.data.diocese === 'Diocese of Tyler' && r.data.missing.join() === 'county', r.data);
+
+// Picked St. Theresa by mistake.
+const oops = await person();
+await oops.post(`${O}/st-theresa`, { tax_confirmed: true });
+r = await oops.post(O, { ...full, student_count: null });
+who = await applicants(oops);
+const after = (await oops.get('/api/profile')).data;
+check('St. Theresa by mistake can be undone', r.status === 200 && r.data.name === '[Parish Name]' && !r.data.st_theresa && !r.data.tax_known, r.data);
+check('nothing of St. Theresa stays behind', !/theresa|78731|1,600|taco|austin/i.test(JSON.stringify([after, who.map(({ history: _h, ...a }) => a)])) && after.student_count === null && after.is_501c3 === null && who.every((a) => a.tax_status === 'unknown'), [after, who]);
+
+const only = await person();
+await only.put('/api/profile', { organization_name: 'St. Theresa Catholic Church', organization_type: 'parish', has_school: false, city: 'Austin', state: 'TX' });
+r = await only.post(`${O}/st-theresa`, {});
+check('someone who works for the parish alone keeps it that way', r.data.kind === 'parish' && (await applicants(only)).length === 1, r.data);
+
+for (const bad of [{ name: '[School] 12-3456789' }, { diocese: 'EIN 12-3456789' }, { needs: ['EIN 12-3456789'] }]) {
+  r = await only.post(O, { ...full, ...bad });
+  check(`a tax ID in the ${Object.keys(bad)[0]} is refused`, r.status === 422 && String(r.data.detail).startsWith(`"${Object.keys(bad)[0]}"`), r);
+}
+for (const [state, county, ok] of [['TX', 'De Witt', true], ['TX', 'LaSalle', true], ['TX', 'Mc Lennan County', true], ['TX', 'Travis, Texas', true], ['OK', 'Texas County', true], ['TX', 'Texas County', false]] as const) {
+  r = await only.post(O, { ...full, state, county });
+  check(`${county}, ${state} is ${ok ? 'a county' : 'not one'}`, r.status === (ok ? 200 : 422), r);
+}
+const shots = list.rows.filter((row: Any) => row.advice.level === 'unlikely' && row.lane !== 'not_eligible');
+check('a long shot never says to start a pursuit', shots.length > 5 && shots.every((row: Any) => row.next_action === row.advice.first_step), shots.map((row: Any) => row.next_action));
+check('a due date is never called an opening date', list.rows.every((row: Any) => !/next round around/.test(row.next_action)));
 
 // --- Matching asks too -----------------------------------------------------------------
 const bare = await person();

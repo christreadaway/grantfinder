@@ -47,7 +47,7 @@ export interface OpportunityRow {
 export interface GrantAdvice {
   level: 'strong' | 'possible' | 'unlikely' | 'no';
   why: string;
-  for: 'school' | 'parish' | 'teachers' | 'families' | 'diocese';
+  for: 'school' | 'parish' | 'teachers' | 'families' | 'diocese' | 'conference';
   /** What St. Theresa could ask for: an option to confirm, never a known need. */
   idea: string | null;
   first_step: string | null;

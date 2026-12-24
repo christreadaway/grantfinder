@@ -89,9 +89,11 @@ export function nextAction(row: Omit<OpportunityRow, 'next_action'>, pursuits: P
   if (row.dismissed) return 'You dismissed this. Undo that if something changed.';
   if (row.lane === 'not_eligible') return `Skip it: ${row.decision.rules.find((rule) => rule.outcome === 'fail')?.reason ?? 'the rules for this grant rule you out.'}`;
   if (row.advice?.level === 'no') return `Skip it: ${row.advice.why}`;
+  // A long shot's next step is the judgment's own: often a reason to leave it alone.
+  if (row.advice?.level === 'unlikely' && !row.advice.outdated && row.advice.first_step) return row.advice.first_step;
   if (row.lane === 'verify') return taskOf(row.decision, 'unknown') ?? "Open the funder's page and confirm your organization may apply.";
   if (row.lane === 'watch') {
-    if (row.next_deadline && row.deadline_kind !== 'passed') return `Expect the next round around ${row.next_deadline}. Confirm the date on the funder's page.`;
+    if (row.next_deadline && row.deadline_kind !== 'passed') return `Due about ${row.next_deadline}. Check when it opens on the funder's page.`;
     return taskOf(row.decision, 'unknown') ?? "Check the funder's page for the next opening date.";
   }
   const condition = taskOf(row.decision, 'conditional');
