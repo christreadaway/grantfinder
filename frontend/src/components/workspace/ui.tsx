@@ -40,7 +40,7 @@ export function ErrorNote({ message, onRetry }: { message: string | null; onRetr
 export function Button({ busy, variant = 'secondary', className, children, disabled, ...rest }: React.ButtonHTMLAttributes<HTMLButtonElement> & { busy?: boolean; variant?: 'primary' | 'secondary' | 'danger' }) {
   return (
     <button type="button" {...rest} disabled={disabled || busy} aria-busy={busy || undefined}
-      className={clsx('btn text-sm', variant === 'primary' ? 'btn-primary' : 'btn-secondary', variant === 'danger' && 'btn-danger', className)}>
+      className={clsx('btn text-sm', variant === 'primary' ? 'btn-primary !bg-[var(--primary-hover)] hover:!bg-blue-700' : 'btn-secondary', variant === 'danger' && 'btn-danger', className)}>
       {busy && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
       {children}
     </button>
