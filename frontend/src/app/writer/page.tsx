@@ -25,6 +25,7 @@ import ClaimsPanel from './ClaimsPanel';
 import SubmissionCard from './SubmissionCard';
 import type { StepRunner } from './steps';
 import PasteMaterial from '../PasteMaterial';
+import { readableDay } from '@/server/lifecycle/money';
 import { NEEDS_INPUT } from '@/server/services/checklistKey';
 import type {
   Application, AttachmentItem, BudgetView, FitAnalysis, FunderProfile, FunderRecordView, Gap, GrantSpec, IntakeRequest, Preflight, RequiredSection, Scorecard, SectionDraft,
@@ -1086,7 +1087,7 @@ function WriterInner({ appId }: { appId: string | null }) {
           <span className={`text-xs ${s.over_limit ? 'text-red-400' : 'text-gray-500'}`}>
             {s.word_count} words{limits?.word_limit ? ` / ${limits.word_limit} max` : ''}
             {limits?.char_limit ? ` · ${s.char_count} / ${limits.char_limit} characters` : ''}
-            {s.over_limit && ' — OVER LIMIT'}
+            {s.over_limit && ' · OVER LIMIT'}
           </span>
         </div>
         {limits?.prompt ? <FunderAsks prompt={limits.prompt} /> : null}
@@ -1221,13 +1222,13 @@ function WriterInner({ appId }: { appId: string | null }) {
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <h1 className="text-2xl font-bold">{app.grant_name}</h1>
-            <p className="text-gray-400">{app.funder} · Deadline: {app.deadline || 'check guidelines'}</p>
+            <p className="text-gray-400">{app.funder} · Deadline: {readableDay(app.deadline ?? null) || 'check guidelines'}</p>
           </div>
           <div className="text-right space-y-1">
             <span className="text-xs bg-gray-800 rounded px-2 py-1">{APP_STATUS_LABELS[app.status] || app.status}</span>
             {app.urgent && (
               <div className="text-red-400 text-sm flex items-center gap-1 justify-end">
-                <AlertCircle className="w-4 h-4" /> Deadline soon — critical path
+                <AlertCircle className="w-4 h-4" /> Deadline soon
               </div>
             )}
           </div>
@@ -1291,7 +1292,7 @@ function WriterInner({ appId }: { appId: string | null }) {
             <div>
               <span className="font-semibold">{spec.required_sections.length} required sections</span>
               {spec.rubric_source === 'inferred' && (
-                <span className="ml-2 text-yellow-400">rubric INFERRED — verify against actual guidelines</span>
+                <span className="ml-2 text-yellow-400">Claude guessed this scoring guide (INFERRED). Check it against the funder&apos;s guidelines</span>
               )}
             </div>
             {spec.rubric_source === 'inferred' && (
@@ -1489,7 +1490,6 @@ function WriterInner({ appId }: { appId: string | null }) {
                   {g.description}
                   <span className="text-gray-500 ml-2">
                     → {g.suggested_owner_role || 'unassigned'} · {GAP_STATUS_LABELS[g.status] || g.status}
-                    {g.status === 'confirmed_gap' && <span className="text-gray-600"> (confirmed_gap)</span>}
                   </span>
                   {g.answer && <div className="text-gray-400 text-xs mt-1">Answer: {g.answer}</div>}
                 </div>

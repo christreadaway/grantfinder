@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 
 import { deadlinePassed, parseDeadline } from '../deadlines';
 import { applicantsFor } from '../lifecycle/applicants';
+import { readableDay } from '../lifecycle/money';
 import type {
   Application, AttachmentItem, BudgetView, EligibilityDecision, Gap, Grant, GrantSpec, OrganizationProfile, Preflight, PreflightCheck, SectionDraft,
 } from '../types';
@@ -119,7 +120,7 @@ export function buildPreflight(data: PackageData): Preflight {
 
   const due = parseDeadline(app.deadline, today);
   const late = deadlinePassed(app.deadline, today);
-  check('deadline_open', 'The deadline has not passed', late ? [`The deadline was ${app.deadline}.`] : [], due ? `Due ${longDate(due)}.` : 'No exact deadline is recorded. Check the date with the funder.', `The deadline (${app.deadline}) has passed. If the funder set a new date, update it on the grant.`, 'writer-header', 'Go to the top');
+  check('deadline_open', 'The deadline has not passed', late ? [`The deadline was ${readableDay(app.deadline ?? null)}.`] : [], due ? `Due ${longDate(due)}.` : 'No exact deadline is recorded. Check the date with the funder.', `The deadline (${readableDay(app.deadline ?? null)}) has passed. If the funder set a new date, update it on the grant.`, 'writer-header', 'Go to the top');
 
   const failed = data.eligibility?.outcome === 'fail' ? data.eligibility.rules.filter((rule) => rule.outcome === 'fail').map((rule) => rule.reason) : [];
   const excluded = data.grant?.religious_eligibility === 'excluded';

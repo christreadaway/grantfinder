@@ -18,7 +18,7 @@
 import type { Paragraph, Table, TextRun } from 'docx';
 
 import { todayIso } from '../deadlines';
-import { formatCents } from '../lifecycle/money';
+import { formatCents, readableDay } from '../lifecycle/money';
 import type { Application, AttachmentItem, BudgetView, GrantSpec, RequiredSection, SectionDraft, WriterExportFormat, WriterExportKind } from '../types';
 
 export const EXPORT_FORMATS: WriterExportFormat[] = ['docx', 'md', 'txt', 'form_map'];
@@ -79,7 +79,7 @@ export function buildMarkdown(kind: WriterExportKind, app: Application, spec: Gr
   lines.push(
     `# ${app.grant_name}`,
     `**Funder:** ${app.funder}  `,
-    `**Deadline:** ${app.deadline || 'Check guidelines'}  `,
+    `**Deadline:** ${readableDay(app.deadline ?? null) || 'Check guidelines'}  `,
     `**Exported:** ${exportedOn}`,
     '',
   );
@@ -102,7 +102,7 @@ export function buildPlainText(kind: WriterExportKind, app: Application, spec: G
   const blocks = isDraft(kind)
     ? [DRAFT_LABEL, DRAFT_NOTICE, ...(extras.unfinished.length ? ['Still unfinished:', ...extras.unfinished.map((item) => `- ${item}`)] : []), '='.repeat(60)]
     : [];
-  blocks.push(`${app.grant_name} - ${app.funder}`, `Deadline: ${app.deadline || 'Check guidelines'}`, '='.repeat(60));
+  blocks.push(`${app.grant_name} - ${app.funder}`, `Deadline: ${readableDay(app.deadline ?? null) || 'Check guidelines'}`, '='.repeat(60));
   const limits = sectionsById(spec);
   for (const d of ordered(drafts, spec)) {
     const section = limits.get(d.section_id);
@@ -192,7 +192,7 @@ export async function buildDocx(kind: WriterExportKind, app: Application, spec: 
   children.push(
     new Paragraph({ text: wordSafe(app.grant_name), heading: HeadingLevel.TITLE }),
     new Paragraph({
-      children: [new TextRun({ text: wordSafe(`Funder: ${app.funder}    Deadline: ${app.deadline || 'Check guidelines'}`), italics: true })],
+      children: [new TextRun({ text: wordSafe(`Funder: ${app.funder}    Deadline: ${readableDay(app.deadline ?? null) || 'Check guidelines'}`), italics: true })],
     }),
   );
   for (const d of ordered(drafts, spec)) {
