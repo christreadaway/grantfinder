@@ -317,6 +317,13 @@ check('an application started later shows up too', afterRetire.find((item: Any) 
 check('a pursuit still reads and saves after its grant is retired', afterRetire.find((item: Any) => item.id === withApp.id).grant_name === 'Program g_annual' && (await move({ stage: 'selected' }, withApp.id)).status === 200);
 
 // ---------------------------------------------------------------------------
+{
+  const t = await guest();
+  const grant = (await api('POST', '/api/workspace/opportunities', { token: t, json: { grant_name: 'Ending Grant', funder: 'Example Fund' } })).data.grant_id;
+  const pursuit = (await api('POST', '/api/workspace/pursuits', { token: t, json: { grant_id: grant, next_step: 'Ask the pastor', next_step_due: '2030-01-05' } })).data;
+  const passed = (await api('PUT', `/api/workspace/pursuits/${pursuit.id}`, { token: t, json: { stage: 'passed', reason: 'Too small' } })).data;
+  check('ending a pursuit drops its next step and keeps it in the history', passed.next_step === null && passed.next_step_due === null && passed.history.some((h: { what: string }) => h.what === 'Next step dropped: Ask the pastor'), passed);
+}
 console.log('\n== Tasks');
 const madeTasks = await Promise.all(Array.from({ length: 5 }, () => a.post('/tasks', { title: 'Send the budget', origin_key: 'correspondence:x:q1' })));
 check('an app-made task is made once', new Set(madeTasks.map((item) => item.data.id)).size === 1, madeTasks.map((item) => item.data));

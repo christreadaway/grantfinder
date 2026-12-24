@@ -44,8 +44,8 @@ function describe(key: ListKey, item: unknown): string {
   return metric.target ? `${metric.name}: ${metric.target}` : metric.name;
 }
 
-export function AddAward({ reading, onSaved, onClose }: { reading?: LetterReading; onSaved: (award: AwardView) => void; onClose: () => void }) {
-  const [start] = useState(() => valuesOf({ status: 'active', ...reading?.proposed }));
+export function AddAward({ reading, prefill, onSaved, onClose }: { reading?: LetterReading; prefill?: Partial<Award>; onSaved: (award: AwardView) => void; onClose: () => void }) {
+  const [start] = useState(() => valuesOf({ status: 'active', ...prefill, ...reading?.proposed }));
   const [values, setValues] = useState(start);
   const [left, setLeft] = useState<string[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
@@ -61,7 +61,7 @@ export function AddAward({ reading, onSaved, onClose }: { reading?: LetterReadin
     void save.run('save', async () => {
       const lists = Object.fromEntries(found.map(({ key }) => [key, kept(key)]));
       const { status, title, funder, ...rest } = changedFields(values, valuesOf({ status: 'pending' }));
-      onSaved(await awards.create({ status: status ?? values.status, title: title ?? values.title, funder: funder ?? values.funder, ...rest, ...lists, source_note: reading ? reading.proposed.source_note ?? 'award letter' : 'typed in' }));
+      onSaved(await awards.create({ status: status ?? values.status, title: title ?? values.title, funder: funder ?? values.funder, ...rest, ...lists, ...(prefill?.pursuit_id ? { pursuit_id: prefill.pursuit_id, application_id: prefill.application_id } : {}), source_note: reading ? reading.proposed.source_note ?? 'award letter' : 'typed in' }));
     });
   };
 

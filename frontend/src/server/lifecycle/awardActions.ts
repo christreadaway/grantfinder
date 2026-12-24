@@ -120,6 +120,7 @@ function readStatus(body: Body): AwardStatus | undefined {
 
 export async function createAward(userId: string, body: Body): Promise<AwardView> {
   const award: Award = { ...blankAward('Created'), ...readTerms(body, null), ...(await readLinks(userId, body, null)), status: readStatus(body) ?? 'pending' };
+  if (award.pursuit_id && !award.grant_id) award.grant_id = (await getItem(userId, 'pursuits', award.pursuit_id))?.grant_id ?? null;
   award.payments = (listField(body, 'payments') ?? []).map((item) => readPayment(item, null));
   award.expenses = (listField(body, 'expenses') ?? []).map((item) => readExpense(item, null));
   award.reports = (listField(body, 'reports') ?? []).map((item) => readReport(item, null));

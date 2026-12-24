@@ -637,6 +637,7 @@ check('every change was logged by id, never by content', logged.length > 30 && l
   const pursuit = await api('POST', '/api/workspace/pursuits', { token: t, json: { grant_id: grant.data.grant_id } });
   const linked = async () => (await api('GET', '/api/workspace/pursuits', { token: t })).data.items[0].award_id;
   const made = await api('POST', '/api/awards', { token: t, json: { title: 'Linked award', funder: 'Example Fund', pursuit_id: pursuit.data.id } });
+  check('and carries the grant the pursuit was for', made.data.grant_id === grant.data.grant_id, made.data);
   check('an award made from a pursuit is linked both ways', made.status < 300 && (await linked()) === made.data.id, made);
   await api('PUT', `/api/awards/${made.data.id}`, { token: t, json: { pursuit_id: null } });
   check('unlinking the award clears the pursuit too', (await linked()) === null);

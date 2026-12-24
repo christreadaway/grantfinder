@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useCallback, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 
 import { AddAward, LetterBanner, LetterDialog, type LetterReading } from '@/components/workspace/awards/AddAward';
 import { AwardDetail } from '@/components/workspace/awards/AwardDetail';
@@ -11,7 +11,7 @@ import { useAiStep } from '@/components/workspace/correspondence/aiSteps';
 import { linkVars, useHasApiKey, useKeptText } from '@/components/workspace/correspondence/common';
 import { Shell } from '@/components/workspace/Shell';
 import { Button, ErrorNote, useLoad } from '@/components/workspace/ui';
-import { awards, workspace, type AwardView } from '@/lib/workspaceApi';
+import { awards, workspace, type Award, type AwardView } from '@/lib/workspaceApi';
 
 type Adding = 'hand' | 'letter' | 'import' | null;
 const loadAwards = () => awards.list();
@@ -28,9 +28,30 @@ function AddButtons({ onAdd }: { onAdd: (how: Adding) => void }) {
   );
 }
 
+/** "Record the award" on a pursuit: the award form with what the pursuit already knows, or the award if it was recorded before. */
+function FromPursuit({ id, onSaved, onClose }: { id: string; onSaved: (award: AwardView) => void; onClose: () => void }) {
+  const router = useRouter();
+  const load = useCallback(async () => (await workspace.pursuits.list()).find((item) => item.id === id) ?? null, [id]);
+  const { data: pursuit, error, loading, reload } = useLoad(load);
+  const recorded = pursuit?.award_id;
+  useEffect(() => {
+    if (recorded) router.replace(`/awards?id=${encodeURIComponent(recorded)}`);
+  }, [recorded, router]);
+  if (error) return <ErrorNote message={error} onRetry={reload} />;
+  if (loading || recorded) return null;
+  if (!pursuit) return <ErrorNote message="That pursuit is no longer in your records. You can still add the award by hand." />;
+  const prefill: Partial<Award> = {
+    title: pursuit.grant_name, funder: pursuit.funder, requested_cents: pursuit.requested_cents, decision_on: pursuit.decision_on, owner_role: pursuit.owner_role,
+    project_id: pursuit.project_id, applicant_id: pursuit.applicant_id, pursuit_id: pursuit.id, application_id: pursuit.application_id,
+  };
+  return <AddAward prefill={prefill} onSaved={onSaved} onClose={onClose} />;
+}
+
 function Screen({ adding, setAdding }: { adding: Adding; setAdding: (how: Adding) => void }) {
   const router = useRouter();
-  const id = useSearchParams().get('id');
+  const params = useSearchParams();
+  const id = params.get('id');
+  const pursuitId = id ? null : params.get('pursuit');
   const { data, error, loading, reload } = useLoad(loadAwards);
   const { data: projects } = useLoad(loadProjects);
   const hasKey = useHasApiKey();
@@ -58,6 +79,7 @@ function Screen({ adding, setAdding }: { adding: Adding; setAdding: (how: Adding
           {data ? <AwardsTable awards={data} projects={projects ?? []} actions={<AddButtons onAdd={setAdding} />} /> : loading && <p role="status" className="text-sm text-[var(--muted)]">Loading your awards...</p>}
         </>
       )}
+      {pursuitId && !adding && !reading && <FromPursuit key={pursuitId} id={pursuitId} onSaved={open} onClose={() => router.replace('/awards')} />}
       {adding === 'hand' && <AddAward onSaved={open} onClose={() => setAdding(null)} />}
       {adding === 'letter' && <LetterDialog ai={ai} hasKey={hasKey} onTypeIt={() => setAdding('hand')} onClose={() => setAdding(null)} />}
       {adding === 'import' && <ImportAwards onImported={refresh} onClose={() => setAdding(null)} />}
