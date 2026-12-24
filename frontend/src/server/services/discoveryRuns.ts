@@ -30,6 +30,8 @@ export interface RunTotals {
   excluded: number;
   closed: number;
   not_open: number;
+  /** Nothing a school or parish does (Grants.gov matches any word of a search). */
+  off_topic?: number;
 }
 
 export interface DiscoveryRun<K extends RunKind = RunKind> {
@@ -55,7 +57,7 @@ export function newRun<K extends RunKind>(kind: K, pending: Array<RunPending[K]>
     created_at: new Date().toISOString(),
     focus,
     pending,
-    totals: { found: 0, added: 0, duplicates: 0, updated: 0, conflicts: 0, confirmed: 0, unconfirmed: 0, excluded: 0, closed: 0, not_open: 0 },
+    totals: { found: 0, added: 0, duplicates: 0, updated: 0, conflicts: 0, confirmed: 0, unconfirmed: 0, excluded: 0, closed: 0, not_open: 0, off_topic: 0 },
     notes,
     results: [],
   };

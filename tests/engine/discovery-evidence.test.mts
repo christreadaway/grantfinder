@@ -496,5 +496,22 @@ check('refresh-top in parts: all 10, each once', topParts.status === 200 && topP
 
 site.close();
 gov.close();
+{
+  const { fitsSchoolOrParish } = await import('../../frontend/src/server/services/grantsGov.ts');
+  const fits = (title: string, synopsis: string | null, keyword = 'faith-based community') => fitsSchoolOrParish({ title, keyword }, synopsis);
+  check('programs with nothing to do with a school or parish are left out',
+    !fits('Title X Family Planning Services Grants', 'Community clinics.') && !fits('Kidney Health Disparities', 'Education of patients.') && !fits('Critical Minerals Recovery', null));
+  check('school, pantry, worship and security programs stay',
+    fits('Harvest to Hallways', 'Equipment for school lunch.') && fits('Emergency Food Assistance', null) && fits('Nonprofit Security Grant Program', null) && fits('Preserving Houses of Worship', null) && fits('K-12 Reading', null));
+  check('a phrase the person searched for always counts', fits('Rural Broadband Loans', null, 'rural broadband'));
+}
+{
+  const { getGrants, saveGrants } = await import('../../frontend/src/server/repo.ts');
+  const old = { id: 'old_web', user_id: 'legacy_user', grant_name: 'Old Web Find', funder: 'Example Fund', deadline: 'Rolling', amount: '', source: 'web_discovery', confidence: 'verified', last_verified: '2026-10-20' } as never;
+  await saveGrants('legacy_user', [old]);
+  const [read] = await getGrants('legacy_user');
+  check('a web find saved before pages were checked reads as an unconfirmed lead, not verified', read.confidence === 'partial' && read.last_verified === null && read.lead_status === 'unconfirmed', read);
+}
+
 mock.stop();
 finish();

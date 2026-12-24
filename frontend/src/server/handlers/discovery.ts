@@ -120,7 +120,8 @@ async function runGrantsGov(ctx: JobContext): Promise<unknown> {
       continue;
     }
     updateOnly.push(verdict.grant);
-    run.totals[verdict.kind === 'ended' ? 'closed' : verdict.kind] += 1;
+    const tally = verdict.kind === 'ended' ? 'closed' : verdict.kind;
+    run.totals[tally] = (run.totals[tally] ?? 0) + 1;
     if (verdict.kind === 'not_open') ctx.note(`Left out ${verdict.grant.federal?.opportunity_number ?? 'an opportunity'}: ${verdict.why}`);
   }
   const merge = await mergeIntoDatabase(ctx.userId, keep, updateOnly);
@@ -138,6 +139,7 @@ async function runGrantsGov(ctx: JobContext): Promise<unknown> {
   if (totals.not_open) {
     notes.push(`Left out ${plural(totals.not_open, 'opportunity', 'opportunities')} that Grants.gov lists as not open to nonprofits or private schools (for example, only state governments or universities may apply)`);
   }
+  if (totals.off_topic) notes.push(`Left out ${plural(totals.off_topic, 'opportunity', 'opportunities')} whose official description has nothing to do with a school or parish`);
   if (totals.excluded) notes.push(`Left out ${plural(totals.excluded, 'opportunity', 'opportunities')} whose listing says religious organizations may not apply`);
   if (totals.closed) notes.push(`Left out ${plural(totals.closed, 'opportunity', 'opportunities')} that already closed or were forecast long ago and never opened`);
   if (totals.unconfirmed) notes.push(`Details couldn't be read for ${plural(totals.unconfirmed, 'opportunity', 'opportunities')}: saved as unconfirmed, check the listing before applying`);

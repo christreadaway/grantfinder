@@ -112,6 +112,7 @@ async function lookAtGrantsGov(grant: Grant, id: string, timeoutMs: number): Pro
   if (verdict.kind === 'unconfirmed') return failed('Grants.gov no longer has details for this opportunity. Check the listing before applying.');
   const notes = {
     keep: 'Read again from Grants.gov.',
+    off_topic: 'Read again from Grants.gov.',
     ended: 'Read again from Grants.gov: its closing date has passed.',
     excluded: 'Grants.gov says religious organizations may not apply.',
     not_open: 'Grants.gov lists it as not open to nonprofits or private schools.',

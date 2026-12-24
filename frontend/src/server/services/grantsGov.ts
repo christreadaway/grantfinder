@@ -110,6 +110,12 @@ async function post(url: string, body: unknown, timeoutMs: number): Promise<Reco
 // Search
 // =============================================================================
 
+/**
+ * Grants.gov matches any word of a search, so "nonprofit security" brings back embassy programs, lab
+ * research, public health and defense projects by the dozen. None of these agencies fund a US parish or school directly.
+ */
+const NOT_FOR_SCHOOLS = /^(DOS|MCC|USAID|DOD|NSF|HHS-(?:NIH\d*|CDC|OPHS|HRSA)|USDOJ-BOP-NIC|USDA-FAS)(-|$)/;
+
 export interface GrantsGovHit {
   id: string;
   number: string;
@@ -192,6 +198,7 @@ export async function searchGrantsGov(
   const failures: string[] = [];
   const seen = new Set<string>();
   let skipped = 0;
+  let elsewhere = 0;
   for (const [index, keyword] of keywords.entries()) {
     const outcome = outcomes[index];
     if ('skipped' in outcome) {
@@ -212,6 +219,10 @@ export async function searchGrantsGov(
       const title = unescaped(textOf(hit.title));
       if (!id || !title || seen.has(id)) continue;
       seen.add(id);
+      if (NOT_FOR_SCHOOLS.test(textOf(hit.agencyCode).toUpperCase())) {
+        elsewhere += 1;
+        continue;
+      }
       hits.push({
         id,
         number: textOf(hit.number),
@@ -223,7 +234,8 @@ export async function searchGrantsGov(
       });
     }
   }
-  logger.info('grants_gov_search_done', { keywords: keywords.length, failed: failures.length, skipped, found: hits.length });
+  if (elsewhere) notes.push(`${elsewhere} listing${elsewhere === 1 ? '' : 's'} left out: overseas, military, medical or laboratory research programs`);
+  logger.info('grants_gov_search_done', { keywords: keywords.length, failed: failures.length, skipped, found: hits.length, elsewhere });
   return { hits, notes, failures, searched: keywords.length - skipped, skipped };
 }
 
@@ -417,12 +429,23 @@ export function grantFromOpportunity(userId: string, hit: GrantsGovHit, read: No
 /** A forecast whose estimated due date went by this long ago was never opened. */
 const FORECAST_ABANDONED_DAYS = 90;
 
+/** Something a school or parish does. Words like "community" or "education" alone match almost every federal program. */
+const SCHOOL_OR_PARISH_WORK =
+  /\b(?:schools?|k-?12|kindergarten|pre-?k|classrooms?|teachers?|literacy|librar(?:y|ies)|child ?care|early childhood|after-?school|summer (?:program|learning|meals?)|playgrounds?|gardens?|food (?:banks?|pantr(?:y|ies)|assistance)|houses? of worship|places of worship|church(?:es)?|parish(?:es)?|nonprofit security|historic (?:preservation|buildings?|properties)|community facilit(?:y|ies)|humanities|arts education)\b/i;
+
+/** Would a school or parish recognize this as its own work? A phrase the person searched for always counts. */
+export function fitsSchoolOrParish(hit: Pick<GrantsGovHit, 'title' | 'keyword'>, synopsis: string | null): boolean {
+  const text = `${hit.title} ${synopsis ?? ''}`;
+  return SCHOOL_OR_PARISH_WORK.test(text) || (hit.keyword.length > 2 && text.toLowerCase().includes(hit.keyword.toLowerCase()));
+}
+
 export type DetailVerdict =
   | { kind: 'keep'; grant: Grant }
   | { kind: 'unconfirmed'; grant: Grant }
   /** Left out of the list. `grant` still refreshes a copy the person already has. */
   | { kind: 'not_open'; grant: Grant; why: string }
   | { kind: 'excluded'; grant: Grant }
+  | { kind: 'off_topic'; grant: Grant }
   | { kind: 'ended'; grant: Grant };
 
 export function judgeOpportunity(userId: string, hit: GrantsGovHit, payload: Record<string, unknown>, today = todayIso()): DetailVerdict {
@@ -439,6 +462,8 @@ export function judgeOpportunity(userId: string, hit: GrantsGovHit, payload: Rec
   if (federal.close_date && federal.close_date < (federal.forecast ? addDaysIso(today, -FORECAST_ABANDONED_DAYS) : today)) {
     return { kind: 'ended', grant: { ...grant, status: 'CLOSED' } };
   }
+  // A line or two (many forecasts) says too little to rule anything out.
+  if ((federal.synopsis?.length ?? 0) >= 120 && !fitsSchoolOrParish(hit, federal.synopsis)) return { kind: 'off_topic', grant };
   return { kind: 'keep', grant };
 }
 
