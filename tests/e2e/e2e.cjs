@@ -446,7 +446,8 @@ function writeState(patch) {
   fs.writeFileSync(statePath, JSON.stringify({ ...current, ...patch }, null, 2));
 }
 
-async function newContext(browser, options = {}) {
+/** The results list opens with its first 25 grants. Checks read every card, so these browsers remember "show all"; firstLook leaves it as a new person sees it. */
+async function newContext(browser, { firstLook = false, ...options } = {}) {
   const context = await browser.newContext({
     viewport: { width: 1280, height: 900 },
     acceptDownloads: true,
@@ -454,6 +455,12 @@ async function newContext(browser, options = {}) {
   });
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE });
   context.setDefaultTimeout(30000);
+  if (!firstLook) {
+    await context.addInitScript(() => {
+      const key = 'grantfinder_results_view';
+      if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify({ showAll: true }));
+    });
+  }
   return context;
 }
 
@@ -1711,7 +1718,7 @@ async function basics(browser) {
   await mock.reset();
   await mock.fixtures(FX.journeyFixtures());
   await mock.latency({ default: 200, web_discovery_v2: 3000, grant_match_batch_v2: 800 });
-  const context = await newContext(browser);
+  const context = await newContext(browser, { firstLook: true });
   const page = await newPage(context, 'basics');
   let token = null;
 
@@ -1931,6 +1938,9 @@ async function basics(browser) {
     check('no document lines when none were uploaded', !lines.some((l) => /Processing \d+ document/.test(l)), lines);
     await page.getByRole('heading', { name: 'Match Results' }).waitFor({ timeout: 30000 });
     const counts = await tierCounts(page);
+    const all = Object.values(counts).reduce((a, b) => a + b, 0);
+    check('the list opens with its first 25 grants and says how many there are', (await page.getByRole('button', { name: WRITE_BUTTON }).count()) === 25 && (await page.getByText(`Showing 25 of ${all} grants.`).isVisible()), all);
+    await page.getByRole('button', { name: `Show all ${all} grants`, exact: true }).click();
     const cards = await page.getByRole('button', { name: WRITE_BUTTON }).count();
     check('results render for the second guest', cards >= SEED_COUNT && Object.values(counts).reduce((a, b) => a + b, 0) === cards, `${JSON.stringify(counts)} cards=${cards}`);
     check('Kenedy listed for the second guest too', (await page.getByRole('heading', { name: KENEDY, exact: true }).count()) === 1);

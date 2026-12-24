@@ -352,18 +352,21 @@ interface ResultsView {
   sort: ResultsSort;
   hideNotEligible: boolean;
   lane: LaneFilter;
+  /** The whole list, not just the first FIRST_MATCHES. */
+  showAll: boolean;
 }
 
 /** How the person last chose to see the results (this browser only). */
 const RESULTS_VIEW_KEY = 'grantfinder_results_view';
-const DEFAULT_RESULTS_VIEW: ResultsView = { sort: 'best', hideNotEligible: false, lane: 'all' };
+const DEFAULT_RESULTS_VIEW: ResultsView = { sort: 'best', hideNotEligible: false, lane: 'all', showAll: false };
 const TOP_PICKS = 5;
+const FIRST_MATCHES = 25;
 
 function readResultsView(): ResultsView {
   if (typeof window === 'undefined') return DEFAULT_RESULTS_VIEW;
   try {
     const saved = JSON.parse(window.localStorage.getItem(RESULTS_VIEW_KEY) || 'null') as Partial<ResultsView> | null;
-    return { sort: saved?.sort === 'deadline' ? 'deadline' : 'best', hideNotEligible: saved?.hideNotEligible === true, lane: isLaneFilter(saved?.lane) ? saved.lane : 'all' };
+    return { sort: saved?.sort === 'deadline' ? 'deadline' : 'best', hideNotEligible: saved?.hideNotEligible === true, lane: isLaneFilter(saved?.lane) ? saved.lane : 'all', showAll: saved?.showAll === true };
   } catch {
     return DEFAULT_RESULTS_VIEW;
   }
@@ -2498,11 +2501,15 @@ export default function Dashboard() {
               {resultsView.lane !== 'all' && !(matchResults.matches as MatchItem[]).some((m) => !isRemoved(m) && laneOf(m) === resultsView.lane) && (
                 <p className="text-gray-400">No grants here right now. Choose All to see the full list.</p>
               )}
-              {(matchResults.matches as MatchItem[])
+              {(() => {
+                const listed = (matchResults.matches as MatchItem[])
                 .filter((match) => resultsView.lane === 'all' || (!isRemoved(match) && laneOf(match) === resultsView.lane))
                 .filter((match) => !(resultsView.hideNotEligible && resultsView.lane !== 'not_eligible' && (match.score_tier === 'not_eligible' || isRemoved(match))))
-                .sort(removedLast(resultsView.sort === 'deadline' ? byDeadline : byScore))
-                .map((match) => {
+                .sort(removedLast(resultsView.sort === 'deadline' ? byDeadline : byScore));
+                const shown = resultsView.showAll ? listed : listed.slice(0, FIRST_MATCHES);
+                return (
+                  <>
+              {shown.map((match) => {
                 if (isRemoved(match)) {
                   // Its grant is gone: no score, no eligibility chips, nothing to apply to.
                   return (
@@ -2601,6 +2608,17 @@ export default function Dashboard() {
                   </div>
                 );
               })}
+              {listed.length > FIRST_MATCHES && (
+                <div className="flex flex-wrap items-center justify-center gap-3 py-2 text-sm text-gray-400">
+                  <span role="status">{`Showing ${shown.length} of ${listed.length} grants.`}</span>
+                  <button type="button" className="btn-secondary" onClick={() => updateResultsView({ showAll: !resultsView.showAll })}>
+                    {resultsView.showAll ? `Show only the first ${FIRST_MATCHES}` : `Show all ${listed.length} grants`}
+                  </button>
+                </div>
+              )}
+                  </>
+                );
+              })()}
             </div>
           )}
         </div>
