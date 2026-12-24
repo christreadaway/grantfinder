@@ -225,6 +225,12 @@ export async function updatePursuit(userId: string, id: string, body: Body): Pro
         after.decision_on = null;
       }
       const detail = after.stage === 'submitted' && after.submitted_on ? ` on ${after.submitted_on}` : before.submitted_on && !after.submitted_on ? ` (it had been marked submitted on ${before.submitted_on})` : '';
+      // A finished pursuit has nothing left to do; the step it had stays in the history.
+      if ((NEEDS_REASON.includes(after.stage) || after.stage === 'lapsed') && before.next_step && fields.next_step === undefined) {
+        after.next_step = null;
+        after.next_step_due = null;
+        lines.push(`Next step dropped: ${before.next_step}`);
+      }
       lines.push(`Stage changed from ${stageWords(before.stage)} to ${stageWords(after.stage)}${detail}${fields.reason ? `: ${fields.reason}` : ''}`);
     }
     assertStage(after, fields, moved, today);

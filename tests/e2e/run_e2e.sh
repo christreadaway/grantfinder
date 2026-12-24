@@ -25,7 +25,7 @@
 #
 # Options (put them in front of the command):
 #   E2E_SKIP_BUILD=1          reuse the last build in frontend/.next (faster re-runs)
-#   E2E_PHASES="journey"      run only some phases (journey basics errors expired persist locked down)
+#   E2E_PHASES="journey"      run only some phases (journey basics errors expired workspace persist locked down)
 #   E2E_HEADED=1              show the browser while it runs
 #   E2E_KEEP=1                keep the temporary data folder for inspection
 #   E2E_NO_LATENCY=1          let the mock Claude answer instantly (no realistic delay)
@@ -48,7 +48,7 @@ MOCK_PORT="${E2E_MOCK_PORT:-4999}"
 SITE_PORT="${E2E_SITE_PORT:-4998}"
 PROXY_PORT="${E2E_PROXY_PORT:-4996}"
 E2E_SECRET="e2e-secret-key-0123456789-abcdefghijklmnopqrstuvwxyz"
-PHASES="${E2E_PHASES:-journey basics errors expired persist locked down}"
+PHASES="${E2E_PHASES:-journey basics errors expired workspace persist locked down}"
 
 APP_PID=""; MOCK_PID=""; SITE_PID=""; PROXY_PID=""
 CLAUDE_URL="http://127.0.0.1:$MOCK_PORT"; PROXY_URL=""
@@ -245,7 +245,7 @@ run_phase() {
   E2E_BASE_URL="http://127.0.0.1:$APP_PORT" E2E_MOCK_URL="http://127.0.0.1:$MOCK_PORT" E2E_PROXY_URL="$PROXY_URL" \
   E2E_SITE_URL="http://127.0.0.1:$SITE_PORT" E2E_ARTIFACTS="$ART" E2E_SECRET_KEY="$E2E_SECRET" E2E_DATA_DIR="$DATA_DIR" \
   NODE_PATH="$E2E/node_modules${NODE_PATH:+:$NODE_PATH}" \
-    node "$E2E/e2e.cjs" "$phase" "$STATE" 2>&1 | tee "$LOGS/phase-$phase.log"
+    node "$E2E/$([ "$phase" = workspace ] && printf workspace.cjs || printf e2e.cjs)" "$phase" "$STATE" 2>&1 | tee "$LOGS/phase-$phase.log"
   code=${PIPESTATUS[0]}
   line="$(grep -E '^SUMMARY phase=' "$LOGS/phase-$phase.log" | tail -1)"
   if [ -z "$line" ]; then
@@ -280,7 +280,7 @@ health="$(curl --noproxy '*' -s "http://127.0.0.1:$APP_PORT/api/health")"
 say "   health: $health"
 case "$health" in *'"store":"fs"'*'"runtime":"local"'*|*'"runtime":"local"'*'"store":"fs"'*) harness_check "health: local runtime, file storage" 0 ;; *) harness_check "health: local runtime, file storage" 1 "$health" ;; esac
 
-for phase in journey basics errors expired; do
+for phase in journey basics errors expired workspace; do
   if want "$phase"; then run_phase "$phase"; app_alive_check "$phase"; fi
 done
 

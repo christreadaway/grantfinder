@@ -5,7 +5,7 @@ import clsx from 'clsx';
 import { Bug, CalendarCheck, FolderKanban, LogOut, Mail, Moon, Search, Settings, Sun, Table2, Trophy } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 import { api, errorDetail, isSessionEnded } from '@/lib/api';
 
@@ -17,6 +17,9 @@ const NAV = [
   { href: '/awards', label: 'Awards', icon: Trophy },
   { href: '/dashboard', label: 'Find & set up', icon: Settings },
 ];
+
+/** The session this tab has already checked, so moving between screens doesn't stop to check it again. */
+let checkedToken: string | null = null;
 
 const THEME_KEY = 'grantfinder_theme';
 const themeListeners = new Set<() => void>();
@@ -51,18 +54,23 @@ export function Shell({ title, intro, actions, children }: { title: string; intr
   const path = usePathname();
   const router = useRouter();
   const [theme, toggleTheme] = useTheme();
-  const [state, setState] = useState<'checking' | 'ready' | 'offline'>('checking');
+  const [state, setState] = useState<'checking' | 'ready' | 'offline'>(() => (checkedToken && api.loadToken() === checkedToken ? 'ready' : 'checking'));
   const [problem, setProblem] = useState('');
   const [note, setNote] = useState('');
 
   useEffect(() => {
     let live = true;
-    if (!api.loadToken()) {
+    const token = api.loadToken();
+    if (!token) {
       router.replace('/');
       return;
     }
+    if (token === checkedToken) return;
     api.getMe().then(
-      () => live && setState('ready'),
+      () => {
+        checkedToken = token;
+        if (live) setState('ready');
+      },
       (error) => {
         if (!live) return;
         if (isSessionEnded(error)) {
@@ -81,9 +89,21 @@ export function Shell({ title, intro, actions, children }: { title: string; intr
   }, [router]);
 
   useEffect(() => {
-    document.documentElement.classList.toggle('light', theme === 'light');
-    return () => document.documentElement.classList.remove('light');
+    const root = document.documentElement;
+    root.classList.toggle('light', theme === 'light');
+    root.style.colorScheme = theme; // date pickers, select menus and scrollbars
+    return () => {
+      root.classList.remove('light');
+      root.style.colorScheme = '';
+    };
   }, [theme]);
+
+  // On a phone the menu scrolls sideways: keep the current screen's link in view.
+  const nav = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const link = nav.current?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (nav.current && link) nav.current.scrollLeft = link.offsetLeft - (nav.current.clientWidth - link.offsetWidth) / 2;
+  }, [path]);
 
   const copyReport = async () => {
     try {
@@ -98,14 +118,14 @@ export function Shell({ title, intro, actions, children }: { title: string; intr
   return (
     <div className="min-h-screen lg:flex">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 btn btn-primary">Skip to content</a>
-      <header className="border-b lg:border-b-0 lg:border-r border-[var(--card-border)] bg-[var(--card-bg)] lg:w-56 lg:shrink-0 lg:h-screen lg:sticky lg:top-0 lg:flex lg:flex-col">
+      <header className="relative border-b lg:border-b-0 lg:border-r border-[var(--card-border)] bg-[var(--card-bg)] lg:w-56 lg:shrink-0 lg:h-screen lg:sticky lg:top-0 lg:flex lg:flex-col">
         <div className="flex items-center justify-between px-4 py-3 lg:py-5">
           <Link href="/today" className="flex items-center gap-2 font-bold">
             <span className="w-7 h-7 rounded-lg bg-[var(--primary)] text-white flex items-center justify-center"><Search className="w-4 h-4" aria-hidden="true" /></span>
             GrantFinder
           </Link>
         </div>
-        <nav aria-label="Workspace" className="px-2 pb-2 flex lg:flex-col gap-1 overflow-x-auto">
+        <nav ref={nav} aria-label="Workspace" className="px-2 pb-2 flex lg:flex-col gap-1 overflow-x-auto">
           {NAV.map(({ href, label, icon: Icon }) => {
             const active = path === href || path.startsWith(`${href}/`);
             return (
@@ -115,7 +135,7 @@ export function Shell({ title, intro, actions, children }: { title: string; intr
                 aria-current={active ? 'page' : undefined}
                 className={clsx(
                   'flex items-center gap-2 px-3 py-2 rounded-lg text-sm whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[var(--primary)]',
-                  active ? 'bg-[var(--primary)] text-white font-semibold' : 'text-[var(--muted)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)]',
+                  active ? 'bg-[var(--primary-hover)] text-white font-semibold' : 'text-[var(--muted)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)]',
                 )}
               >
                 <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -124,7 +144,7 @@ export function Shell({ title, intro, actions, children }: { title: string; intr
             );
           })}
         </nav>
-        <div className="flex gap-1 px-3 pb-2 lg:mt-auto lg:pb-4">
+        <div className="flex gap-1 absolute top-2 right-2 lg:static lg:px-3 lg:mt-auto lg:pb-4">
           <button type="button" className={iconButton} onClick={toggleTheme} aria-label={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'} title={theme === 'light' ? 'Dark mode' : 'Light mode'}>
             {theme === 'light' ? <Moon className="w-4 h-4" aria-hidden="true" /> : <Sun className="w-4 h-4" aria-hidden="true" />}
           </button>
@@ -137,7 +157,7 @@ export function Shell({ title, intro, actions, children }: { title: string; intr
         <div className="flex flex-wrap items-start justify-between gap-3 mb-6">
           <div className="min-w-0">
             <h1 className="text-2xl font-bold">{title}</h1>
-            {intro && <p className="mt-1 text-sm text-[var(--muted)] max-w-2xl">{intro}</p>}
+            {intro && <p className="mt-1 text-sm text-[var(--muted)] max-w-2xl text-pretty">{intro}</p>}
           </div>
           {state === 'ready' && actions && <div className="flex flex-wrap gap-2">{actions}</div>}
         </div>

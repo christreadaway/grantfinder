@@ -672,7 +672,7 @@ async function journey(browser) {
 
   await mock.reset();
   await mock.fixtures(FX.journeyFixtures());
-  await mock.latency({ default: 250, website_scan_v1: 1200, grant_match_batch_v2: 4000, section_draft_v1: 1600, voice_enforce_v1: 400, self_score_v1: 1200 });
+  await mock.latency({ default: 250, website_scan_v1: 1200, grant_match_batch_v2: 4000, section_draft_v2: 1600, voice_enforce_v1: 400, self_score_v1: 1200 });
   await site.reset();
 
   const context = await newContext(browser);
@@ -1202,7 +1202,7 @@ async function journey(browser) {
     await shot('back-from-writer');
     const appsText = await apps.innerText();
     check('"Your applications" lists the Kenedy application', appsText.includes(KENEDY), appsText);
-    check('application row shows the funder and status', /Kenedy Memorial Foundation/.test(appsText) && /·\s*(Ready to export|Reviewing the draft|Drafting|Gathering information|Reading requirements|Getting started)/i.test(appsText), appsText);
+    check('application row shows the funder and status', /Kenedy Memorial Foundation/.test(appsText) && /·\s*(Ready to submit|Submitted|Reviewing the draft|Drafting|Gathering information|Reading requirements|Getting started)/i.test(appsText), appsText);
     if (urgency.urgent) check('application row says "deadline soon"', /deadline soon/i.test(appsText), appsText);
 
     // Pretend this guest loaded an older starter database, so the reload shows the update notice.
@@ -1486,10 +1486,10 @@ async function writerFlow(page, S, urgency) {
     check('banned phrase ("We are thrilled") was rewritten by Enforce', !/we are thrilled/i.test(sectionTexts) && sectionTexts.includes(FX.MARKERS.enforced), sectionTexts.slice(0, 600));
     check('the section notes that Enforce rewrote a banned phrase', /Voice enforcement rewrote banned phrases/i.test(text), text.slice(0, 600));
     check('no "Banned phrases present" warnings', !/Banned phrases present/.test(text));
-    check('unsupported claim flagged for review', /Unsupported claims: .*Enrollment grew 12 percent/.test(text), text.slice(0, 900));
-    const drafts = await promptsFor('section_draft_v1', before);
+    check('a claim with no fact behind it is listed to settle', /Claims to back up[\s\S]*Enrollment grew 12 percent/.test(text) && /This is true/.test(text), text.slice(0, 900));
+    const drafts = await promptsFor('section_draft_v2', before);
     const enforces = await promptsFor('voice_enforce_v1', before);
-    check('one section_draft_v1 call per section', drafts.length === FX.SECTIONS.length, drafts.length);
+    check('one section_draft_v2 call per section', drafts.length === FX.SECTIONS.length, drafts.length);
     check('Enforce ran for the banned phrase', enforces.length >= 1, enforces.length);
     check('draft prompts carry the confirmed (edited) strategy', drafts.every((d) => d.prompt.includes('EDITED-STRATEGY-MARKER')), drafts.length);
     check('a strategy edited after confirming is either locked or used (never silently ignored)',
@@ -1604,7 +1604,85 @@ async function writerFlow(page, S, urgency) {
     check('form map has every section', FX.SECTIONS.every((s) => flat.includes(s.title)), flat.slice(0, 300));
     check('form map carries limits for portal fields', /1000/.test(flat) && /300/.test(flat), flat.slice(0, 400));
     const app = await appApi();
-    check('application status becomes "export"', app.application?.status === 'export', app.application?.status);
+    check('a working draft does not change the application status', app.application?.status === 'review', app.application?.status);
+    check('every working draft says so first', wordText.includes('WORKING DRAFT') && /^> \*\*WORKING DRAFT/.test(mdText) && /^WORKING DRAFT/.test(txtText) && /^WORKING DRAFT/.test(parsed?.document || ''), mdText.slice(0, 200));
+    check('the file names say working draft', [docx, md, txt, map].every((f) => /WORKING_DRAFT/.test(f.name)), docx.name);
+  });
+
+  await step('Writer 11b: settle claims, budget, attachments, final checks, approval, submission', async () => {
+    const errorBox = alertBox(page);
+    const base = `/api/writer/applications/${S.appId}`;
+    const submitCard = page.locator('#writer-submit');
+    const idle = () => page.locator('[role="status"]').waitFor({ state: 'detached', timeout: 30000 });
+    check('the final checks list what is left, and the package cannot be downloaded yet',
+      /checks still to pass/.test(await submitCard.innerText()) && (await submitCard.getByRole('button', { name: 'Final Word file' }).isDisabled()), (await submitCard.innerText()).slice(0, 400));
+
+    // One claim by hand in the browser; the rest the same way through the API.
+    const need = page.locator('[data-claims-for]').first();
+    const before = await need.getByRole('button', { name: 'This is true' }).count();
+    await need.getByRole('button', { name: 'This is true' }).first().click();
+    await waitUntil(async () => (await need.getByRole('button', { name: 'This is true' }).count()) < before, 30000, 'the confirmed claim to leave the list');
+    check('"This is true" settles a claim', true);
+    for (let pass = 0; pass < 3; pass++) {
+      for (const section of (await appApi()).sections) {
+        const path = `${base}/sections/${section.section_id}`;
+        let now = section;
+        if (!now.claim_check.current) now = (await api('PUT', `${path}/claims-review`, { token: S.token, json: { text_hash: now.claim_check.text_hash } })).data;
+        for (const claim of now.claims.filter((c) => c.flagged)) await api('PUT', `${path}/claims/${claim.id}`, { token: S.token, json: { decision: 'confirmed' } });
+        for (const text of new Set(now.claim_check.uncovered.map((u) => u.sentence))) await api('POST', `${path}/claims`, { token: S.token, json: { sentence: text, decision: 'confirmed' } });
+      }
+    }
+    await page.reload();
+    await page.locator('#writer-budget').waitFor({ timeout: 30000 });
+    const budget = page.locator('#writer-budget');
+    await budget.getByRole('button', { name: 'Add a line' }).click();
+    await budget.getByLabel(/what it pays for/).fill('Gym roof repair');
+    await budget.getByLabel('Requested').fill('12,500.50');
+    await budget.getByLabel('Most the funder gives').fill('10,000');
+    await budget.getByRole('button', { name: 'Save the budget' }).click();
+    await budget.getByText(/over the funder's limit/).waitFor({ timeout: 30000 });
+    check('the budget adds up in code and says it is over the cap', /\$12,500\.50 in all/.test(await budget.innerText()) && /\$2,500\.50 over/.test(await budget.innerText()), (await budget.innerText()).slice(0, 500));
+    await budget.getByLabel('Most the funder gives').fill('50,000');
+    await budget.getByRole('button', { name: 'Save the budget' }).click();
+    await budget.getByText('The budget adds up.').waitFor({ timeout: 30000 });
+
+    const documents = page.locator('#writer-attachments');
+    const total = await documents.locator('li').count();
+    check('the documents the funder asks for are listed', total > 0, total);
+    for (let i = 0; i < total; i++) {
+      const item = documents.locator('li').nth(i);
+      await item.getByLabel('Status').selectOption('ready');
+      await item.getByLabel('Where it is kept').fill('Office drive, Grants folder');
+      await item.getByRole('button', { name: 'Save' }).click();
+      await item.getByRole('button', { name: 'Save' }).waitFor({ state: 'detached', timeout: 30000 });
+      await idle();
+    }
+    const left = (await appApi()).preflight.checks.filter((c) => !c.passed).map((c) => `${c.id}: ${c.message} ${c.details.join(' ')}`);
+    check('only the approval is left', left.length === 1 && left[0].startsWith('approved'), left);
+
+    await page.setViewportSize({ width: 375, height: 800 });
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    check('the writer page fits a phone (no sideways scrolling)', wide <= 1, `${wide}px too wide`);
+    await page.locator('#writer-submit').screenshot({ path: path.join(ARTIFACTS, 'writer-submit-phone.png') });
+    await page.locator('#writer-budget').screenshot({ path: path.join(ARTIFACTS, 'writer-budget-phone.png') });
+    await page.locator('[data-section-id]').first().screenshot({ path: path.join(ARTIFACTS, 'writer-section-phone.png') });
+    await page.setViewportSize({ width: 1280, height: 900 });
+
+    await submitCard.getByLabel(/I read the whole application/).check();
+    await submitCard.getByLabel('Your role').fill('Principal');
+    await submitCard.getByRole('button', { name: 'Approve this version' }).click();
+    await submitCard.getByText(/Approved .* by Principal/).waitFor({ timeout: 30000 });
+    const final = await downloadFrom(page, () => submitCard.getByRole('button', { name: 'Final Markdown file' }).click(), errorBox);
+    check('the submission package downloads without the draft label', /_submission_/.test(final.name) && !/WORKING DRAFT/.test(final.buf.toString('utf8')) && /Gym roof repair/.test(final.buf.toString('utf8')), final.name);
+    await submitCard.getByLabel('Date you sent it').fill(new Date(Date.now() - 86400000).toISOString().slice(0, 10));
+    await submitCard.getByLabel(/Receipt/).fill('Confirmation 12345');
+    await submitCard.getByRole('button', { name: 'Record that it was submitted' }).click();
+    await submitCard.getByText(/Receipt: Confirmation 12345/).waitFor({ timeout: 30000 });
+    check('recording the submission sets the status', (await appApi()).application.status === 'submitted');
+    // The draft that the restart check compares with is the one saved now.
+    const md = await api('POST', `${base}/export`, { token: S.token, json: { format: 'md' } });
+    S.mdExport = md.text;
+    writeState({ mdExportSha: mdHash(md.text) });
   });
 
   await step('Writer 12: Copy debug bundle', async () => {
@@ -1616,7 +1694,7 @@ async function writerFlow(page, S, urgency) {
     const clip = await page.evaluate(() => navigator.clipboard.readText()).catch((e) => `clipboard error: ${e.message}`);
     check('clipboard has the GrantFinder Debug Bundle', clip.includes('GrantFinder Debug Bundle'), clip.slice(0, 200));
     check('bundle names the application and correlation id', clip.includes(S.appId) && /corr_/.test(clip), clip.slice(0, 400));
-    for (const id of ['grant_spec_v1', 'fit_gap_v1', 'intake_packets_v1', 'section_draft_v1', 'voice_enforce_v1', 'section_refine_v1', 'self_score_v1']) {
+    for (const id of ['grant_spec_v1', 'fit_gap_v1', 'intake_packets_v1', 'section_draft_v2', 'voice_enforce_v1', 'section_refine_v1', 'self_score_v1']) {
       check(`bundle AI timeline includes ${id}`, clip.includes(id), clip.slice(0, 200));
     }
     check('bundle never contains the API key', !KEY_RE.test(clip));
@@ -2072,7 +2150,7 @@ async function basics(browser) {
 async function errors(browser) {
   await mock.reset();
   await mock.fixtures(FX.journeyFixtures());
-  await mock.latency({ default: 150, section_draft_v1: 300 });
+  await mock.latency({ default: 150, section_draft_v2: 300 });
   const failNext = (promptId, times, status = 529, type = 'overloaded_error') =>
     http('POST', `${MOCK}/__fail`, { json: { prompt_id: promptId, status, type, times } });
   const clearFailures = async () => {
@@ -2198,7 +2276,7 @@ async function errors(browser) {
     // Each section call is tried 3 times (client retries), then failed sections get one more
     // pass. 15 failures: all 4 sections fail the first pass (12), the first one retried fails
     // again (3), the other 3 succeed -> "Drafted and saved 3 of 4 sections".
-    await failNext('section_draft_v1', 15);
+    await failNext('section_draft_v2', 15);
     try {
       await expectingErrors([{ text: /writer\.draft failed|writer step "draft" failed/ }], async () => {
         await page.getByRole('button', { name: /Draft All Sections/ }).click();
@@ -2231,7 +2309,7 @@ async function errors(browser) {
     await waitUntil(async () => ((await api('GET', `/api/writer/applications/${appId}`, { token })).data?.sections || []).length === 4, JOB_TIMEOUT, 'all 4 sections');
     await waitUntil(async () => (await page.locator('[role=status]').count()) === 0, JOB_TIMEOUT, 'drafting to finish');
     check('drafting again fills in the missing sections (4 of 4)', (await card(page, /4 · Draft/).locator('[data-section-id]').count()) === 4);
-    const finishCalls = await promptsFor('section_draft_v1', beforeFinish);
+    const finishCalls = await promptsFor('section_draft_v2', beforeFinish);
     check('"Draft missing sections" drafts only the unfinished section(s)', finishCalls.length === 4 - saved, `${finishCalls.length} draft call(s) for ${4 - saved} missing section(s)`);
 
     check('no error left on the page', (await alertBox(page).count()) === 0, (await alertBox(page).allInnerTexts()).join(' '));
@@ -2288,7 +2366,7 @@ async function errors(browser) {
 
   await step('Reloading the page while drafting', async () => {
     if (!appId) throw new Error('no application from the previous step');
-    await mock.latency({ default: 150, section_draft_v1: 5000 });
+    await mock.latency({ default: 150, section_draft_v2: 5000 });
     const portalBefore = (((await api('GET', `/api/writer/applications/${appId}`, { token })).data || {}).sections || []).find((x) => x.title === 'Portal Summary');
     const jobsBefore = (((await api('GET', '/api/jobs', { token })).data || {}).jobs || []).map((job) => job.id);
     let redraftAsked = '';
@@ -2340,9 +2418,9 @@ async function errors(browser) {
     if (await oneSection.getByRole('button', { name: /^Redraft$/ }).count()) {
       const before = await requestCount();
       await oneSection.getByRole('button', { name: /^Redraft$/ }).click();
-      await waitUntil(async () => (await promptsFor('section_draft_v1', before)).length >= 1, JOB_TIMEOUT, 'the one-section draft call');
+      await waitUntil(async () => (await promptsFor('section_draft_v2', before)).length >= 1, JOB_TIMEOUT, 'the one-section draft call');
       await waitUntil(async () => (await page.locator('[role=status]').count()) === 0, JOB_TIMEOUT, 'the one-section draft to finish');
-      const calls = await promptsFor('section_draft_v1', before);
+      const calls = await promptsFor('section_draft_v2', before);
       check('one-section "Redraft" drafts only that section', calls.length === 1 && calls[0].prompt.includes('SECTION: Project Description'), calls.map((c) => (/SECTION: (.*)/.exec(c.prompt) || [])[1]));
     } else {
       info('(no per-section Redraft button on this build)');
@@ -2499,8 +2577,10 @@ async function persist(browser) {
 
   await step('Browser: the saved session opens the dashboard where the user left off', async () => {
     await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
-    await page.waitForURL(/\/dashboard$/, { timeout: 30000 });
-    check('landing forwards a signed-in user to the dashboard', true);
+    await page.waitForURL(/\/today$/, { timeout: 30000 });
+    check('landing forwards a signed-in user with a profile to Today', true);
+    await page.getByRole('heading', { name: 'Today', exact: true }).waitFor({ timeout: 20000 });
+    await page.goto(`${BASE}/dashboard`, { waitUntil: 'domcontentloaded' });
     await page.getByText('Guest', { exact: true }).first().waitFor({ timeout: 20000 });
     await waitForDashboard(page);
     check('a returning user with results lands on Results', await onStep(page, 'results'));
@@ -2566,7 +2646,7 @@ async function persist(browser) {
     await page.getByRole('button', { name: /Copy debug bundle/ }).click();
     await page.getByText(/Debug bundle copied|Could not copy/).first().waitFor({ timeout: 20000 });
     const clip = await page.evaluate(() => navigator.clipboard.readText()).catch(() => '');
-    check('debug bundle still has the AI calls from before the restart', clip.includes('section_draft_v1') && clip.includes('grant_spec_v1'), clip.slice(0, 300));
+    check('debug bundle still has the AI calls from before the restart', clip.includes('section_draft_v2') && clip.includes('grant_spec_v1'), clip.slice(0, 300));
   });
   await step('Writer: a wrong or missing application id shows a clear message', async () => {
     await expectingErrors([{ url: /\/api\/writer\/applications\/app_doesnotexist$/, text: /status of 404/ }], async () => {

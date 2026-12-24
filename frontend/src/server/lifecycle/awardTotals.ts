@@ -5,7 +5,7 @@
  * partial payment counts only what arrived, and matching funds never use up the award.
  */
 import { todayIso } from '../deadlines';
-import { formatCents } from './money';
+import { formatCents, readableDay } from './money';
 import type { Award, AwardExpense, AwardPayment, AwardReport, AwardTotals, AwardView } from './types';
 
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
@@ -82,8 +82,8 @@ export function awardTotals(award: Award, today = todayIso()): AwardTotals {
     if (award.match_required_cents !== null && matched < award.match_required_cents) {
       warnings.push(`Matching funds are ${formatCents(award.match_required_cents - matched)} short: ${formatCents(matched)} recorded of ${formatCents(award.match_required_cents)} required.`);
     }
-    for (const payment of late) warnings.push(`Payment "${payment.label}" was expected by ${payment.expected_on} and ${formatCents(paymentShort(payment))} hasn't arrived.`);
-    for (const report of overdueReports(award, today)) warnings.push(`Report "${report.title}" was due ${report.due_date} and isn't marked submitted.`);
+    for (const payment of late) warnings.push(`Payment "${payment.label}" was expected by ${readableDay(payment.expected_on)} and ${formatCents(paymentShort(payment))} hasn't arrived.`);
+    for (const report of overdueReports(award, today)) warnings.push(`Report "${report.title}" was due ${readableDay(report.due_date)} and isn't marked submitted.`);
     for (const condition of unmetConditions(award)) warnings.push(`Condition not met yet: ${condition.text}`);
   }
 

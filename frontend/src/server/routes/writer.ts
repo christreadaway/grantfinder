@@ -20,6 +20,7 @@ import crypto from 'node:crypto';
 
 import { requireApiKey } from '../auth';
 import { maxUploadBytes } from '../config';
+import { todayIso } from '../deadlines';
 import { HttpError } from '../errors';
 import { fileResponse, optionalString, requireString, type RequestContext } from '../http';
 import { findActiveJob, listJobs, newCorrelationId, startJob, type Job } from '../jobs';
@@ -47,22 +48,24 @@ import {
   funderRecordView,
   hasFunderMaterial,
   limitsFor,
-  liveCompliance,
   loadApplication,
   loadWriterProfile,
   MAX_SECTION_CHARS,
   newId,
   normalizeLineBreaks,
   draftFitsSection,
-  draftsVsSpec,
   openGapsByCoverage,
   overLimitLabel,
   replacedQuestionMessage,
+  sectionsJobKey,
   orderDrafts,
   withUrgency,
   WRITER_MESSAGES,
 } from '../services/writer';
 import { buildExport, EXPORT_FORMATS } from '../services/writerExport';
+import { liveSection, liveSections, loadEvidence } from '../services/writerState';
+import { buildPreflight, loadPackage, refusal, unfinishedList } from '../services/submission';
+import { registerSubmissionRoutes } from './writerSubmission';
 import {
   createApplicationIfNew,
   getFitAnalysis,
@@ -89,16 +92,12 @@ import type {
   IntakeRequest,
   SectionDraft,
   WriterExportFormat,
+  WriterExportKind,
 } from '../types';
 
 /** Every job for one application shares its correlation id, so the debug bundle can trace it. */
 function jobOptions(app: Application) {
   return { applicationId: app.id, correlationId: app.correlation_id };
-}
-
-/** Drafting and refining write the same section records, so they share one exclusive job key (hand edits check it too). */
-function sectionsJobKey(appId: string): string {
-  return `writer.sections:${appId}`;
 }
 
 /** One application per grant per user: the id is derived from both, so a double click can't make two. */
@@ -122,6 +121,12 @@ function parseBool(value: unknown, field: string, fallback: boolean): boolean {
 function exportFormat(value: unknown): WriterExportFormat {
   if (typeof value === 'string' && (EXPORT_FORMATS as string[]).includes(value)) return value as WriterExportFormat;
   throw new HttpError(422, `Field "format" must be one of: ${EXPORT_FORMATS.join(', ')}.`);
+}
+
+function exportKind(value: unknown): WriterExportKind {
+  if (value === undefined || value === null || value === 'draft') return 'draft';
+  if (value === 'submission') return value;
+  throw new HttpError(422, 'Field "kind" must be "draft" or "submission".');
 }
 
 // =============================================================================
@@ -186,21 +191,17 @@ async function listUserApplications(ctx: RequestContext): Promise<Application[]>
 async function getApplicationState(ctx: RequestContext): Promise<Record<string, unknown>> {
   const user = await ctx.user();
   const app = await loadApplication(user.id, ctx.params.appId);
-  const [gaps, profile, spec, analysis, intake, drafts, scorecard, funder] = await Promise.all([
-    getGaps(user.id, app.id),
-    getProfile(user.id),
-    getGrantSpec(user.id, app.grant_id),
+  // Sections are re-checked on every read against the CURRENT requirements, banned phrases and
+  // facts, and so are the final checks (nothing is saved).
+  const [data, analysis, intake, scorecard, funder] = await Promise.all([
+    loadPackage(user.id, app, todayIso()),
     getFitAnalysis(user.id, app.id),
     getIntakeRequests(user.id, app.id),
-    listSectionDrafts(user.id, app.id),
     getScorecard(user.id, app.id),
     getFunderRecord(user.id, app.grant_id),
   ]);
+  const { gaps, profile, spec, sections } = data;
   const voice = profile?.voice_profile ?? null;
-  const coverage = spec ? draftsVsSpec(drafts, spec) : null;
-  // Over-limit flags, counts and banned phrases re-checked against the CURRENT
-  // requirements and banned phrases on every read (copies; nothing is saved).
-  const sections = liveCompliance(orderDrafts(drafts, spec), spec, profile);
   return {
     application: app,
     has_voice_profile: Boolean(voice && voice.style_guidelines),
@@ -212,12 +213,15 @@ async function getApplicationState(ctx: RequestContext): Promise<Record<string, 
     intake_requests: intake,
     sections,
     // Required sections with no draft yet, and drafts the current requirements no longer ask for.
-    missing_sections: coverage ? coverage.missing.map((section) => ({ id: section.id, title: section.title })) : [],
-    stale_section_ids: coverage ? coverage.stale.map((draft) => draft.section_id) : [],
+    missing_sections: data.missing.map((section) => ({ id: section.id, title: section.title })),
+    stale_section_ids: spec ? data.stale.map((draft) => draft.section_id) : [],
+    budget: data.budget,
+    attachments: data.attachments,
+    preflight: buildPreflight(data),
     // The pass/fail checklist describes the text as it is now (a hand edit after scoring
     // can go over a limit), from the same live check export uses. The score itself is kept.
     scorecard: scorecard
-      ? { ...scorecard, compliance_results: complianceResults(spec ? draftsVsSpec(sections, spec).current : sections) }
+      ? { ...scorecard, compliance_results: complianceResults(spec ? data.current : sections) }
       : null,
     // What this funder has actually funded (notes, files, web research and the profile built from them).
     funder_profile: funderRecordView(funder),
@@ -784,7 +788,7 @@ async function editSectionRoute(ctx: RequestContext): Promise<SectionDraft> {
     return changed ? applyHandEdit(draft, text, limitsFor(draft, spec), profile) : undefined;
   });
   if (!saved) throw new HttpError(404, WRITER_MESSAGES.sectionDraftNotFound);
-  if (!changed) return saved; // the same text: nothing to save
+  if (!changed) return liveSection(user.id, app, saved); // the same text: nothing to save
   await touchApplication(user.id, app.id);
   logger.info('writer_section_edited', {
     correlation_id: app.correlation_id,
@@ -794,7 +798,7 @@ async function editSectionRoute(ctx: RequestContext): Promise<SectionDraft> {
     over_limit: saved.over_limit,
     banned_hits: saved.banned_phrase_hits.length,
   });
-  return saved;
+  return liveSection(user.id, app, saved);
 }
 
 // =============================================================================
@@ -805,21 +809,19 @@ async function exportApplication(ctx: RequestContext): Promise<Response> {
   const user = await ctx.user();
   const body = await ctx.json();
   const format = exportFormat(body.format);
+  const kind = exportKind(body.kind);
   const app = await loadApplication(user.id, ctx.params.appId);
-  const [spec, stored, profile] = await Promise.all([
-    getGrantSpec(user.id, app.grant_id),
-    listSectionDrafts(user.id, app.id),
-    getProfile(user.id),
-  ]);
-  if (!spec || !stored.length) throw new HttpError(400, WRITER_MESSAGES.nothingToExport);
-
+  const data = await loadPackage(user.id, app, todayIso());
   // Only sections the CURRENT requirements ask for are exported (re-analyzing
   // the grant can drop or add sections). Undrafted ones get a visible placeholder.
-  const { current, stale, missing } = draftsVsSpec(stored, spec);
-  if (!current.length) throw new HttpError(400, WRITER_MESSAGES.nothingToExport);
-
-  // Re-check every section against the CURRENT limits and banned phrases (never trust a stale flag).
-  const checkedDrafts = liveCompliance(current, spec, profile);
+  // Limits, banned phrases and claims were all re-checked just now (never trust a stale flag).
+  const { spec, current: checkedDrafts, stale, missing } = data;
+  if (!spec || !checkedDrafts.length) throw new HttpError(400, WRITER_MESSAGES.nothingToExport);
+  const preflight = buildPreflight(data);
+  if (kind === 'submission' && !preflight.ready) {
+    logger.info('submission_package_refused', { correlation_id: app.correlation_id, app_id: app.id, failed: preflight.checks.filter((item) => !item.passed).map((item) => item.id) });
+    throw new HttpError(409, refusal(preflight));
+  }
 
   // Hard rule: never export over-limit content. Say by how much, and both ways to fix it.
   const overLimit = checkedDrafts.filter((draft) => draft.over_limit);
@@ -860,8 +862,10 @@ async function exportApplication(ctx: RequestContext): Promise<Response> {
   }));
   const drafts = orderDrafts([...checkedDrafts, ...placeholders], spec);
 
-  const file = await buildExport(format, app, spec, drafts);
-  await touchApplication(user.id, app.id, { status: 'export' });
+  const unfinished = kind === 'draft' ? unfinishedList(preflight) : [];
+  const file = await buildExport(format, kind, app, spec, drafts, { unfinished, budget: data.budget, attachments: data.attachments });
+  // A working draft changes nothing. The checked package moves the application to "Ready to submit".
+  if (kind === 'submission') await touchApplication(user.id, app.id, { status: 'export', package_exported_at: new Date().toISOString() });
   // [NEEDS INPUT ...] placeholders never block an export, but the person is told where they are.
   const withPlaceholders = checkedDrafts
     .map((draft) => ({ title: draft.title, count: findPlaceholders(draft.current_draft).length }))
@@ -880,6 +884,8 @@ async function exportApplication(ctx: RequestContext): Promise<Response> {
     correlation_id: app.correlation_id,
     app_id: app.id,
     format,
+    kind,
+    unfinished: unfinished.length,
     file: file.filename,
     missing_sections: missing.length,
     stale_sections: stale.length,
@@ -944,7 +950,7 @@ async function debugBundle(ctx: RequestContext): Promise<{ bundle_markdown: stri
   const appJobs = jobs.filter((job) => job.application_id === app.id).reverse(); // oldest first
   const calls: AICallLog[] = appJobs.flatMap((job) => job.ai_calls).sort((a, b) => a.timestamp.localeCompare(b.timestamp));
   // The same live flags the writer page shows.
-  const drafts = liveCompliance(orderDrafts(stored, spec), spec, profile);
+  const drafts = liveSections(stored, spec, profile, await loadEvidence(user.id, app.id, profile, gaps));
   const limits = new Map((spec?.required_sections ?? []).map((section) => [section.id, section]));
   const statusCounts = Array.from(new Set(gaps.map((gap) => gap.status)))
     .map((status) => `${status} ${gaps.filter((gap) => gap.status === status).length}`)
@@ -978,7 +984,7 @@ async function debugBundle(ctx: RequestContext): Promise<{ bundle_markdown: stri
       return (
         `  - ${d.section_id} ${d.title}: ${d.word_count} words / ${d.char_count} chars (${limit})` +
         `${d.over_limit ? ' OVER LIMIT' : ''}${d.banned_phrase_hits.length ? ` banned: ${d.banned_phrase_hits.join(', ')}` : ''}` +
-        ` | ${d.claims.filter((c) => c.flagged).length} unsupported claim(s) | ${findPlaceholders(d.current_draft).length} [NEEDS INPUT]` +
+        ` | ${d.claims.filter((c) => c.flagged).length} unsupported claim(s), ${d.claim_check?.uncovered.length ?? 0} number(s) with no claim | ${findPlaceholders(d.current_draft).length} [NEEDS INPUT]` +
         ` | ${d.versions.length} earlier version(s)`
       );
     }),
@@ -1052,4 +1058,5 @@ export function registerWriterRoutes(router: Router): void {
   router.post('/api/writer/applications/:appId/export', exportApplication);
   router.get('/api/writer/applications/:appId/debug-bundle', debugBundle);
   router.get('/api/writer/logs/recent', recentAiLogs);
+  registerSubmissionRoutes(router);
 }

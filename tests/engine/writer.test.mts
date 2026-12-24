@@ -607,16 +607,17 @@ check(
   sections.map((s) => [s.word_count, s.char_count, s.over_limit]),
 );
 check(
-  'unsupported claims are flagged (null and "null" evidence)',
-  JSON.stringify(sections[0].claims.map((c: { flagged: boolean }) => c.flagged)) === JSON.stringify([false, false, true, true]) &&
-    sections[0].claims[2].reason === 'No supporting evidence in profile' && sections[0].claims[3].criterion_ref === null,
+  'every claim is flagged when none cites a real fact id (words in evidence_ref prove nothing; null and "null" cite nothing)',
+  JSON.stringify(sections[0].claims.map((c: { flagged: boolean }) => c.flagged)) === JSON.stringify([true, true, true, true]) &&
+    sections[0].claims.every((c: { evidence_ref: unknown }) => c.evidence_ref === null) &&
+    sections[0].claims[2].evidence_ids.length === 0 && sections[0].claims[3].criterion_ref === null,
   sections[0].claims,
 );
-const draftPrompts = await prompts('section_draft_v1');
+const draftPrompts = await prompts('section_draft_v2');
 const s1Prompt = draftPrompts.find((p) => p.includes('SECTION: Organization Background')) ?? '';
 const s2Prompt = draftPrompts.find((p) => p.includes('SECTION: Statement of Need')) ?? '';
 const s3Prompt = draftPrompts.find((p) => p.includes('SECTION: Project Description and Budget Narrative')) ?? '';
-check('one section_draft_v1 and one voice_enforce_v1 call per section', draftPrompts.length === 4 && (await prompts('voice_enforce_v1')).length === 4, draftPrompts.length);
+check('one section_draft_v2 and one voice_enforce_v1 call per section', draftPrompts.length === 4 && (await prompts('voice_enforce_v1')).length === 4, draftPrompts.length);
 check(
   'draft prompts carry the hard limits',
   s1Prompt.includes('HARD LIMIT: 250 words maximum. Target 230 words.') && s2Prompt.includes('HARD LIMIT: 300 words maximum. Target 276 words.') &&
@@ -687,9 +688,9 @@ check(
   refined.data,
 );
 check(
-  'a refine notes that the claim check is from the earlier draft',
-  refined.data?.compliance_notes?.includes('Revised: the claim check is from the earlier draft. Re-check any new numbers or names.'),
-  refined.data?.compliance_notes,
+  'a refine makes the claim check out of date and says what to do',
+  refined.data?.claim_check?.current === false && refined.data.claim_check.message.startsWith('The text changed after its claims were checked. Check claims again'),
+  refined.data?.claim_check,
 );
 const refinePrompt = await lastPrompt('section_refine_v1');
 check(
@@ -711,7 +712,7 @@ const md = await api('POST', `${appPath}/export`, { token: tokenA, json: { forma
 check(
   'export md: headers',
   md.status === 200 && md.headers.get('content-type') === 'text/markdown; charset=utf-8' &&
-    md.headers.get('content-disposition') === `attachment; filename="Kenedy_Memorial_Foundation_Grants_application_${stamp}.md"`,
+    md.headers.get('content-disposition') === `attachment; filename="Kenedy_Memorial_Foundation_Grants_WORKING_DRAFT_${stamp}.md"`,
   [md.status, md.headers.get('content-type'), md.headers.get('content-disposition'), md.text.slice(0, 200)],
 );
 const mdNotice = decodeURIComponent(md.headers.get('x-grantfinder-notice') || '');
@@ -725,10 +726,10 @@ check(
 );
 check(
   'export md: content and checklist',
-  md.text.startsWith('# Kenedy Memorial Foundation Grants\n**Funder:** The John G. and Marie Stella Kenedy Memorial Foundation  \n**Deadline:** Annual: October 15  \n') &&
+  md.text.startsWith('> **WORKING DRAFT - NOT READY TO SUBMIT**') && md.text.includes('\n\n# Kenedy Memorial Foundation Grants\n**Funder:** The John G. and Marie Stella Kenedy Memorial Foundation  \n**Deadline:** Annual: October 15  \n') &&
     md.text.includes(`## Organization Background\n\n${refineText}\n`) && md.text.indexOf('## Statement of Need') < md.text.indexOf('## Evaluation and Sustainability') &&
     md.text.includes('---\n## Submission Checklist\n- [ ] Format: Submit through the online portal after passing the Eligibility Quiz') &&
-    md.text.includes('- [ ] Deliverable: Exhibit G: Most recent Form 990'),
+    md.text.includes('- [ ] Deliverable: Exhibit G: Most recent Form 990 (still needed)'),
   md.text.slice(0, 500),
 );
 
@@ -736,8 +737,8 @@ const txt = await api('POST', `${appPath}/export`, { token: tokenA, json: { form
 check(
   'export txt: portal paste-in with per-field counts and limits',
   txt.status === 200 && txt.headers.get('content-type') === 'text/plain; charset=utf-8' &&
-    txt.headers.get('content-disposition') === `attachment; filename="Kenedy_Memorial_Foundation_Grants_application_${stamp}.txt"` &&
-    txt.text.startsWith(`Kenedy Memorial Foundation Grants - The John G. and Marie Stella Kenedy Memorial Foundation\nDeadline: Annual: October 15\n${'='.repeat(60)}`) &&
+    txt.headers.get('content-disposition') === `attachment; filename="Kenedy_Memorial_Foundation_Grants_WORKING_DRAFT_${stamp}.txt"` &&
+    txt.text.startsWith('WORKING DRAFT - NOT READY TO SUBMIT\n') && txt.text.includes(`\nKenedy Memorial Foundation Grants - The John G. and Marie Stella Kenedy Memorial Foundation\nDeadline: Annual: October 15\n${'='.repeat(60)}`) &&
     txt.text.includes(`FIELD: Organization Background (limit 250 words)\n[${writer.countWords(refineText)} words / ${writer.countChars(refineText)} characters]\n${'-'.repeat(60)}\n${refineText}`) &&
     txt.text.includes('FIELD: Project Description and Budget Narrative (limit 2500 chars)') && txt.text.includes('FIELD: Evaluation and Sustainability\n'),
   txt.text.slice(0, 400),
@@ -747,8 +748,8 @@ const formMap = await api('POST', `${appPath}/export`, { token: tokenA, json: { 
 check(
   'export form_map: JSON field map',
   formMap.status === 200 && formMap.headers.get('content-type') === 'application/json' &&
-    formMap.headers.get('content-disposition') === `attachment; filename="Kenedy_Memorial_Foundation_Grants_form_map_${stamp}.json"` &&
-    formMap.data.grant === 'Kenedy Memorial Foundation Grants' && formMap.data.deadline === 'Annual: October 15' && formMap.data.fields.length === 4 &&
+    formMap.headers.get('content-disposition') === `attachment; filename="Kenedy_Memorial_Foundation_Grants_WORKING_DRAFT_form_map_${stamp}.json"` &&
+    formMap.data.document === 'WORKING DRAFT - NOT READY TO SUBMIT' && formMap.data.unfinished.length > 0 && formMap.data.grant === 'Kenedy Memorial Foundation Grants' && formMap.data.deadline === 'Annual: October 15' && formMap.data.fields.length === 4 &&
     formMap.data.fields[0].field === 'Organization Background' && formMap.data.fields[0].word_limit === 250 && formMap.data.fields[2].char_limit === 2500 &&
     formMap.data.fields[0].content === refineText && formMap.data.submission_checklist.length === 6,
   formMap.data,
@@ -758,7 +759,7 @@ const docx = await api('POST', `${appPath}/export`, { token: tokenA, json: { for
 check(
   'export docx: headers',
   docx.status === 200 && docx.headers.get('content-type') === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' &&
-    docx.headers.get('content-disposition') === `attachment; filename="Kenedy_Memorial_Foundation_Grants_application_${stamp}.docx"` && docx.bytes.length > 2000,
+    docx.headers.get('content-disposition') === `attachment; filename="Kenedy_Memorial_Foundation_Grants_WORKING_DRAFT_${stamp}.docx"` && docx.bytes.length > 2000,
   [docx.status, docx.headers.get('content-type'), docx.headers.get('content-disposition')],
 );
 let documentXml = '';
@@ -782,7 +783,7 @@ check(
 );
 check('docx keeps single line breaks as Word line breaks', /The parish hall will host monthly family reading nights/.test(documentXml) && documentXml.includes('<w:br/>'));
 const afterExport = await api('GET', appPath, { token: tokenA });
-check('status export after an explicit export', afterExport.data.application.status === 'export', afterExport.data.application);
+check('downloading a working draft does not change the status', afterExport.data.application.status === 'review', afterExport.data.application);
 
 // ---------------------------------------------------------------------------
 // Export gates: over limit (after one auto-tighten) and banned phrases
@@ -810,9 +811,10 @@ check(
   blockedOver.data,
 );
 check(
-  'a refine adds the "re-check new numbers" claim note exactly once (even with the auto-tighten pass)',
-  tooLong.data?.compliance_notes?.filter((n: string) => n === writer.SECTION_NOTES.refinedClaims).length === 1,
-  tooLong.data?.compliance_notes,
+  'after a refine and its auto-tighten pass, claims whose words are gone need review',
+  tooLong.data?.claim_check?.current === false && tooLong.data.claims.length === 4 &&
+    tooLong.data.claims.every((c: { state: string; sentence: string | null }) => c.state === 'needs_review' && c.sentence === null),
+  tooLong.data?.claims,
 );
 
 await mock.fixtures({
@@ -894,11 +896,10 @@ check(
   [edited.data?.word_count, edited.data?.char_count, edited.data?.over_limit, edited.data?.banned_phrase_hits],
 );
 check(
-  'hand edit keeps the claims and adds the two notes',
-  JSON.stringify(edited.data?.claims) === JSON.stringify(s2Before.claims) &&
-    edited.data.compliance_notes.includes('Edited by hand.') &&
-    edited.data.compliance_notes.includes('The claim check is from the AI draft; re-check any numbers or names you added.'),
-  edited.data?.compliance_notes,
+  'hand edit keeps the claims on the list, marks the check out of date, and says it was edited by hand',
+  JSON.stringify(edited.data?.claims.map((c: { claim: string }) => c.claim)) === JSON.stringify(s2Before.claims.map((c: { claim: string }) => c.claim)) &&
+    edited.data.claims.length > 0 && edited.data.claim_check.current === false && edited.data.compliance_notes.includes('Edited by hand.'),
+  [edited.data?.compliance_notes, edited.data?.claim_check],
 );
 const s2AfterEdit = await sectionOf('s2');
 const appAfterEdit = (await api('GET', appPath, { token: tokenA })).data.application;
@@ -912,8 +913,7 @@ const edited2 = await api('PUT', `${appPath}/sections/s2`, { token: tokenA, json
 check(
   'a second edit adds one more version and never duplicates the notes',
   edited2.status === 200 && edited2.data.versions.length === s2Before.versions.length + 2 &&
-    edited2.data.compliance_notes.filter((n: string) => n === 'Edited by hand.').length === 1 &&
-    edited2.data.compliance_notes.filter((n: string) => n.startsWith('The claim check is from the AI draft')).length === 1,
+    edited2.data.compliance_notes.filter((n: string) => n === 'Edited by hand.').length === 1,
   edited2.data?.compliance_notes,
 );
 const appBeforeSame = (await api('GET', appPath, { token: tokenA })).data.application;
@@ -1013,10 +1013,10 @@ const unauthEdit = await api('PUT', `${appPath}/sections/s2`, { json: { text: 'S
 check('hand edit needs sign-in (401)', unauthEdit.status === 401, unauthEdit.data);
 
 // While drafting or refining runs for this application, an edit is refused (not attached to the job).
-await mock.delay('section_draft_v1', 1500);
+await mock.delay('section_draft_v2', 1500);
 const slowDraft = await api('POST', `${appPath}/draft`, { token: tokenA, json: { section_id: 's4' } });
 const busyEdit = await api('PUT', `${appPath}/sections/s2`, { token: tokenA, json: { text: 'An edit while drafting runs.' } });
-await mock.delay('section_draft_v1', 0);
+await mock.delay('section_draft_v2', 0);
 const slowDone = await finishJob(slowDraft, tokenA);
 check(
   'edit while a drafting job runs -> 409 with what to do, and no "running" flag',
@@ -1058,7 +1058,7 @@ check(
 );
 
 const before = (await api('GET', appPath, { token: tokenA })).data.sections.map((s: { id: string }) => s.id).join(',');
-await mock.fail('section_draft_v1', 401, 'authentication_error', 10);
+await mock.fail('section_draft_v2', 401, 'authentication_error', 10);
 const fatal = await run('POST', `${appPath}/draft`, tokenA, {});
 const after = (await api('GET', appPath, { token: tokenA })).data.sections.map((s: { id: string }) => s.id).join(',');
 check(
@@ -1069,7 +1069,7 @@ check(
 check('fatal error leaves the saved drafts untouched', before === after && before.split(',').length === 4, [before, after]);
 await mock.reset();
 
-await mock.fixtures({ section_draft_v1: { text: '{"draft": "[School Name] has taught the children of [City] since 1952. Today 214 students', stop_reason: 'max_tokens' } });
+await mock.fixtures({ section_draft_v2: { text: '{"draft": "[School Name] has taught the children of [City] since 1952. Today 214 students', stop_reason: 'max_tokens' } });
 const cutOff = await run('POST', `${appPath}/draft`, tokenA, { section_id: 's3' });
 const s3 = cutOff.data?.sections?.[0];
 check(
@@ -1078,7 +1078,7 @@ check(
     s3.compliance_notes.some((n: string) => /cut off/.test(n)) && s3.claims.some((c: { flagged: boolean; claim: string }) => c.flagged && /Claims list missing/.test(c.claim)),
   cutOff.data,
 );
-await restore('section_draft_v1');
+await restore('section_draft_v2');
 
 // ---------------------------------------------------------------------------
 // Draft-all with one failing section (handler run directly with a stub client)
@@ -1704,7 +1704,7 @@ for (const gap of fpAfterFit.gaps ?? []) {
 }
 mark = await requestCount();
 const fpDrafted = await run('POST', `${funderPath}/draft`, tokenD, { section_id: 's1' });
-const fpDraftPrompt = (await callsSince('section_draft_v1', mark))[0]?.prompt ?? '';
+const fpDraftPrompt = (await callsSince('section_draft_v2', mark))[0]?.prompt ?? '';
 check(
   'drafting prompt: funder history for emphasis (positioning, comparable grants found in the material, the ask), never the unverified one',
   fpDrafted.status === 200 && fpDraftPrompt.includes('FUNDER HISTORY (emphasize what this funder demonstrably funds') &&
@@ -1891,14 +1891,14 @@ check(
     md2.includes(`- **Application:** ${appId} - Kenedy Memorial Foundation Grants (The John G. and Marie Stella Kenedy Memorial Foundation)`) &&
     md2.includes('strategy_confirmed=True') && md2.includes('## State summary') && md2.includes('- Grant spec: yes') &&
     md2.includes('| time | stage | prompt | in_tok | out_tok | ms | $est | status |') &&
-    ['grant_spec_v1', 'fit_gap_v1', 'intake_packets_v1', 'section_draft_v1', 'voice_enforce_v1', 'self_score_v1', 'section_refine_v1'].every((id) => md2.includes(`| ${id} |`)) &&
+    ['grant_spec_v1', 'fit_gap_v1', 'intake_packets_v1', 'section_draft_v2', 'voice_enforce_v1', 'self_score_v1', 'section_refine_v1'].every((id) => md2.includes(`| ${id} |`)) &&
     md2.includes('**Total estimated AI cost for this application: $'),
   md2.slice(0, 600),
 );
 check(
   'debug bundle: steps with notes, and the errors section (failed calls and steps)',
   md2.includes('## Steps (background jobs, oldest first)') && md2.includes('`writer.draft`') && md2.includes('## Errors') &&
-    md2.includes('section_draft_v1: Anthropic rejected your Claude API key') && md2.includes('Guidelines pasted'),
+    md2.includes('section_draft_v2: Anthropic rejected your Claude API key') && md2.includes('Guidelines pasted'),
   md2.slice(md2.indexOf('## Errors'), md2.indexOf('## Errors') + 400),
 );
 check('debug bundle never contains the API key', !md2.includes('sk-ant-test-key') && !/sk-ant-[A-Za-z0-9]/.test(md2));

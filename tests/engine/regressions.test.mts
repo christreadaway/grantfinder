@@ -61,7 +61,7 @@ for (const gap of fit.data?.gaps ?? []) {
 await api('POST', `${base}/confirm-strategy`, { token, json: { strategy: 'Lead with outcomes.' } });
 
 // --- 1. A second click while drafting runs attaches instead of starting a duplicate job
-await mock.delay('section_draft_v1', 1500);
+await mock.delay('section_draft_v2', 1500);
 const first = await api('POST', `${base}/draft`, { token, json: {} });
 const second = await api('POST', `${base}/draft`, { token, json: {} });
 check('first draft click starts a job (202)', first.status === 202 && Boolean(first.data.job_id), first.data);
@@ -70,7 +70,7 @@ check(
   second.status === 409 && second.data.running === true && second.data.job_id === first.data.job_id && /already running/.test(second.data.detail),
   second.data,
 );
-await mock.delay('section_draft_v1', 0);
+await mock.delay('section_draft_v2', 0);
 /** Poll a job until it settles. */
 const waitJob = async (jobId: string) => {
   let job = (await api('GET', `/api/jobs/${jobId}`, { token })).data;
@@ -158,7 +158,7 @@ const LATE_STRATEGY = 'Lead with outcomes, then the families. LATE-STRATEGY-MARK
 const resaved = await api('POST', `${base}/confirm-strategy`, { token, json: { strategy: LATE_STRATEGY } });
 const requestsBefore = (await mock.requests()).length;
 const redraftBudget = await call('POST', `${base}/draft`, { token, json: { section_id: 'budget' } });
-const budgetPrompts = (await mock.requests()).slice(requestsBefore).filter((r) => r.prompt_id === 'section_draft_v1');
+const budgetPrompts = (await mock.requests()).slice(requestsBefore).filter((r) => r.prompt_id === 'section_draft_v2');
 check(
   'a strategy saved again after confirming is used by the next draft',
   resaved.status === 200 && resaved.data.strategy === LATE_STRATEGY && resaved.data.strategy_confirmed === true &&
@@ -215,12 +215,12 @@ check(
 // --- 8. A different step on the same sections while a redraft runs gets a plain 409 (never the redraft's
 // result, no Claude call); the identical click still waits for the running redraft.
 const promptCount = async (promptId: string) => (await mock.requests()).filter((r) => r.prompt_id === promptId).length;
-await mock.delay('section_draft_v1', 1500);
+await mock.delay('section_draft_v2', 1500);
 const runningRedraft = await api('POST', `${base}/draft`, { token, json: { section_id: oldIds[0] } });
 const refineCallsBefore = await promptCount('section_refine_v1');
 const refineWhileDrafting = await api('POST', `${base}/sections/budget/refine`, { token, json: { instruction: 'warm it up' } });
 const sameRedraft = await api('POST', `${base}/draft`, { token, json: { section_id: oldIds[0] } });
-await mock.delay('section_draft_v1', 0);
+await mock.delay('section_draft_v2', 0);
 const redraftFinished = runningRedraft.status === 202 ? await waitJob(runningRedraft.data.job_id) : null;
 const refineCallsAfter = await promptCount('section_refine_v1');
 check(
@@ -266,13 +266,13 @@ check(
 );
 
 const HAND_TEXT_2 = 'Typed by hand while the section was being redrafted.';
-const draftsBeforeRace = await promptCount('section_draft_v1');
-await mock.delay('section_draft_v1', 1500);
+const draftsBeforeRace = await promptCount('section_draft_v2');
+await mock.delay('section_draft_v2', 1500);
 const racingDraft = await api('POST', `${base}/draft`, { token, json: { section_id: 'budget' } });
-const draftReachedClaude = await waitForPrompt('section_draft_v1', draftsBeforeRace);
+const draftReachedClaude = await waitForPrompt('section_draft_v2', draftsBeforeRace);
 const budgetMidDraft = (await getSectionDraft(me.id, app.id, 'budget'))!;
 await saveSectionDraft(me.id, { ...budgetMidDraft, current_draft: HAND_TEXT_2, versions: [...budgetMidDraft.versions, budgetMidDraft.current_draft] });
-await mock.delay('section_draft_v1', 0);
+await mock.delay('section_draft_v2', 0);
 const racingDraftJob = racingDraft.status === 202 ? await waitJob(racingDraft.data.job_id) : null;
 const budgetAfterDraftRace = await getSectionDraft(me.id, app.id, 'budget');
 const newestVersion = budgetAfterDraftRace?.versions[budgetAfterDraftRace.versions.length - 1] ?? '';

@@ -34,7 +34,8 @@ import type { RequestContext } from '../http';
 import { logger } from '../log';
 import type { Router } from '../router';
 import { loadApplication } from '../services/writer';
-import { keyPart, kv, update } from '../store';
+import { checklistKey } from '../services/writerRepo';
+import { kv, update } from '../store';
 import type { Application } from '../types';
 
 export const MAX_CHECKLIST_KEY_CHARS = 200;
@@ -59,7 +60,7 @@ export interface ChecklistState {
   deadline_passed: boolean;
 }
 
-export const checklistKey = (userId: string, appId: string) => `writer/${keyPart(userId)}/checklist/${keyPart(appId)}`;
+export { checklistKey };
 
 const isMap = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);

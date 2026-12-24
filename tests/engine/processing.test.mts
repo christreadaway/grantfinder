@@ -772,7 +772,7 @@ check(
     evidence.filter((e) => /^school enrollment grew 12% over the last two years\.?$/i.test(e.summary)).length === 1,
   evidence.map((e) => e.summary),
 );
-// services/writer.ts builds the Map (fit_gap_v1) and Draft (section_draft_v1) prompts from profileSlice(profile).
+// services/writer.ts builds the Map (fit_gap_v1) and Draft (section_draft_v2) prompts from profileSlice(profile).
 const sliceForWriter = typeof writer.profileSlice === 'function' ? JSON.stringify(writer.profileSlice(docProfile)) : '(writer.profileSlice not found)';
 check(
   'the writer\'s profile slice (Map and Draft prompts) carries the key facts and their source',

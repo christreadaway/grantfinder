@@ -18,6 +18,8 @@ import { asRecord, asString, asStringList } from '../json';
 import { logger } from '../log';
 import { getProfile, updateProfile } from '../repo';
 import { getGrantOrFoundation } from '../services/ai';
+import { checkClaims } from '../services/claimCheck';
+import { mergeCheckedClaims, reviewOf, textHash } from '../services/claims';
 import {
   addNote,
   analyzeFit,
@@ -28,6 +30,7 @@ import {
   emptyFunderRecord,
   enrichGrantSpec,
   fetchGuidelines,
+  GUIDELINES_LIMIT,
   FUNDER_MATERIAL_LIMIT,
   FUNDER_MATERIAL_LIMIT_DIRECT,
   FUNDER_MESSAGES,
@@ -53,6 +56,8 @@ import {
   scoreDraft,
   SECTION_NOTES,
   usefulResearch,
+  VOICE_SAMPLE_CHARS,
+  VOICE_SAMPLES,
   WRITER_MESSAGES,
   type WriterAI,
   type WriterRun,
@@ -76,6 +81,7 @@ import {
   updateSectionDraft,
   writeSectionDraft,
 } from '../services/writerRepo';
+import { liveSection, liveSections, loadEvidence } from '../services/writerState';
 import type { FunderProfile, RequiredSection, SectionDraft } from '../types';
 
 /** Sections drafted at the same time. */
@@ -156,6 +162,16 @@ function failureStatus(error: unknown): number {
 // 4.1 Voice profile (writer extension of the shared org profile)
 // =============================================================================
 
+/** Says so when the voice analysis could not read every word it was given. */
+function voiceNotice(samples: string[]): string | null {
+  const long = samples.slice(0, VOICE_SAMPLES).filter((sample) => sample.length > VOICE_SAMPLE_CHARS).length;
+  const parts = [
+    samples.length > VOICE_SAMPLES ? `Only the first ${VOICE_SAMPLES} of ${samples.length} samples were read.` : '',
+    long ? `Only the first ${VOICE_SAMPLE_CHARS.toLocaleString('en-US')} characters of ${long === 1 ? 'one long sample' : `${long} long samples`} were read.` : '',
+  ].filter(Boolean);
+  return parts.length ? parts.join(' ') : null;
+}
+
 async function voiceAnalyzeJob(ctx: JobContext): Promise<unknown> {
   const samples = asStringList(input(ctx).samples).filter((sample) => sample.trim());
   if (!samples.length) throw new HttpError(400, WRITER_MESSAGES.noSamples);
@@ -163,6 +179,8 @@ async function voiceAnalyzeJob(ctx: JobContext): Promise<unknown> {
   await ctx.progress('Reading your writing samples...');
   const run = runFor(ctx, await ctx.claude());
   const voice = await analyzeVoice(run, samples);
+  const notice = voiceNotice(samples);
+  if (notice) ctx.note(notice);
   const saved = await updateProfile(ctx.userId, (profile) =>
     profile ? { ...profile, voice_profile: voice, sources: [...profile.sources, 'Voice samples analyzed'] } : undefined,
   );
@@ -173,7 +191,7 @@ async function voiceAnalyzeJob(ctx: JobContext): Promise<unknown> {
     samples: samples.length,
     banned_phrases: asStringList(voice.banned_phrases).length,
   });
-  return { voice_profile: voice };
+  return { voice_profile: voice, ...(notice ? { note: notice } : {}) };
 }
 
 // =============================================================================
@@ -211,6 +229,12 @@ async function grantSpecJob(ctx: JobContext): Promise<unknown> {
   } else {
     note = 'No guidelines were pasted and the grant record has no website; requirements were inferred. Paste the guidelines for an exact spec.';
     ctx.note(note);
+  }
+
+  if (guidelines && guidelines.length >= GUIDELINES_LIMIT) {
+    const cut = `Only the first ${GUIDELINES_LIMIT.toLocaleString('en-US')} characters of the guidelines were read. If the questions come later, paste just that part.`;
+    if (!note?.includes('Only the first')) note = joinNotices(note, cut);
+    ctx.note(cut);
   }
 
   await ctx.progress('Extracting the application requirements...');
@@ -577,6 +601,7 @@ async function draftJob(ctx: JobContext): Promise<unknown> {
   const analysis = await getFitAnalysis(ctx.userId, app.id);
   const confirmedGaps = gaps.filter((gap) => gap.status === 'confirmed_gap');
   const funder = await funderProfileFor(ctx, app.grant_id);
+  const evidence = await loadEvidence(ctx.userId, app.id, profile, gaps);
 
   // Sections that have no draft yet go first, so a run cut short still fills the holes.
   const existing = covered;
@@ -600,7 +625,7 @@ async function draftJob(ctx: JobContext): Promise<unknown> {
   /** Draft one section and save it the moment it is finished, so nothing finished is ever lost. */
   const draftOne = async (section: RequiredSection): Promise<void> => {
     try {
-      const draft = await draftSection(run, app, section, spec, profile, analysis, confirmedGaps, funder);
+      const draft = await draftSection(run, app, section, spec, profile, analysis, confirmedGaps, funder, evidence);
       const prior = priorDrafts.get(section.id);
       // Compare-and-swap: if the section's text changed after this run read it (a hand edit
       // that slipped in), that text stays current and the new draft goes into its history.
@@ -611,14 +636,16 @@ async function draftJob(ctx: JobContext): Promise<unknown> {
         if (prior && stored.current_draft === prior.current_draft) {
           // Keep what this replaces (including refinements and hand edits), newest last, capped.
           const replaced = stored.current_draft ? [stored.current_draft] : [];
-          return { ...draft, versions: [...(stored.versions ?? []), ...replaced, ...draft.versions].slice(-MAX_SECTION_VERSIONS) };
+          // A sentence that came back word for word keeps what a person decided about it.
+          const claims = mergeCheckedClaims(stored.claims ?? [], draft.claims, draft.current_draft);
+          return { ...draft, claims, versions: [...(stored.versions ?? []), ...replaced, ...draft.versions].slice(-MAX_SECTION_VERSIONS) };
         }
         keptTheirs = true;
         const kept: SectionDraft = { ...stored, versions: [...(stored.versions ?? []), draft.current_draft].slice(-MAX_SECTION_VERSIONS) };
         addNote(kept, SECTION_NOTES.redraftKept);
         return kept;
       });
-      const result = saved ?? draft;
+      const result = liveSections([saved ?? draft], spec, profile, evidence)[0];
       drafted.set(section.id, result);
       if (keptTheirs) {
         ctx.note(`Section ${section.id} "${section.title}" changed while drafting: kept the saved text; the new draft is in its earlier versions.`);
@@ -628,7 +655,7 @@ async function draftJob(ctx: JobContext): Promise<unknown> {
       ctx.note(
         `Drafted ${section.id} "${section.title}": ${result.word_count} words, ${result.char_count} chars` +
           `${result.over_limit ? ', OVER LIMIT' : ''}${result.banned_phrase_hits.length ? `, banned: ${result.banned_phrase_hits.join(', ')}` : ''}` +
-          `, ${result.claims.filter((claim) => claim.flagged).length} unsupported claim(s)`,
+          `, ${result.claims.filter((claim) => claim.flagged).length} unsupported claim(s), ${result.claim_check?.uncovered.length ?? 0} number(s) with no claim`,
       );
       logger.info('section_drafted', {
         correlation_id: app.correlation_id,
@@ -747,8 +774,10 @@ async function scoreJob(ctx: JobContext): Promise<unknown> {
   const app = await loadApplication(ctx.userId, appIdOf(ctx));
   const spec = await getGrantSpec(ctx.userId, app.grant_id);
   // Only sections the current requirements ask for are scored.
-  const drafts = spec ? draftsVsSpec(await listSectionDrafts(ctx.userId, app.id), spec).current : [];
-  if (!spec || !drafts.length) throw new HttpError(400, WRITER_MESSAGES.draftFirst);
+  const saved = spec ? draftsVsSpec(await listSectionDrafts(ctx.userId, app.id), spec).current : [];
+  if (!spec || !saved.length) throw new HttpError(400, WRITER_MESSAGES.draftFirst);
+  const profile = await getProfile(ctx.userId);
+  const drafts = liveSections(saved, spec, profile, await loadEvidence(ctx.userId, app.id, profile));
 
   const funder = await funderProfileFor(ctx, app.grant_id);
 
@@ -812,7 +841,42 @@ async function refineJob(ctx: JobContext): Promise<unknown> {
     over_limit: revised.over_limit,
     banned_hits: revised.banned_phrase_hits.length,
   });
-  return revised;
+  return liveSection(ctx.userId, app, revised);
+}
+
+// =============================================================================
+// Check claims again (the text itself is never changed)
+// =============================================================================
+
+async function claimsCheckJob(ctx: JobContext): Promise<unknown> {
+  const app = await loadApplication(ctx.userId, appIdOf(ctx));
+  const sectionId = asString(input(ctx).section_id);
+  const draft = await getSectionDraft(ctx.userId, app.id, sectionId);
+  if (!draft) throw new HttpError(404, WRITER_MESSAGES.sectionDraftNotFound);
+  const evidence = await loadEvidence(ctx.userId, app.id, await loadWriterProfile(ctx.userId));
+  const hash = textHash(draft.current_draft);
+
+  await ctx.progress(`Checking the claims in "${draft.title}"...`);
+  const { claims, note } = await checkClaims(runFor(ctx, await ctx.claude()), draft, evidence);
+  let changedMeanwhile = false as boolean;
+  const saved = await updateSectionDraft(ctx.userId, app.id, sectionId, (stored) => {
+    changedMeanwhile = textHash(stored.current_draft) !== hash;
+    if (changedMeanwhile) return undefined;
+    return { ...stored, claims: mergeCheckedClaims(stored.claims ?? [], claims, stored.current_draft), claims_review: reviewOf(stored.current_draft, 'check') };
+  });
+  if (!saved) throw new HttpError(404, WRITER_MESSAGES.sectionDraftNotFound);
+  if (changedMeanwhile) throw new HttpError(409, `"${draft.title}" changed while its claims were being checked, so the result was not saved. Check again.`);
+  await touchApplication(ctx.userId, app.id);
+  const section = await liveSection(ctx.userId, app, saved);
+  logger.info('claims_checked', {
+    correlation_id: app.correlation_id,
+    app_id: app.id,
+    section_id: sectionId,
+    claims: section.claims.length,
+    open: section.claim_check?.open ?? 0,
+    uncovered: section.claim_check?.uncovered.length ?? 0,
+  });
+  return { section, note };
 }
 
 export const writerJobs: Record<string, JobHandler> = {
@@ -825,4 +889,5 @@ export const writerJobs: Record<string, JobHandler> = {
   'writer.draft': draftJob,
   'writer.score': scoreJob,
   'writer.refine': refineJob,
+  'writer.claims_check': claimsCheckJob,
 };

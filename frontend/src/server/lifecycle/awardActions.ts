@@ -18,7 +18,7 @@ import {
 import { approvalBlockers, checkDraft, reportEvidence } from './awardReport';
 import { assertConditionsMet, assertMove, assertNotClosed, assertSound, decideAmendment } from './awardRules';
 import { awardView, openItems } from './awardTotals';
-import { formatCents } from './money';
+import { formatCents, readableDay } from './money';
 import { bump, deleteRecord, getItem, getRecord, listItems, listRecords, newBase, recordKey, requireRecord, SAVED_ELSEWHERE, updateItems, updateRecord } from './repo';
 import type { Award, AwardReport, AwardStatus, AwardView, DraftClaim, Task } from './types';
 
@@ -120,6 +120,7 @@ function readStatus(body: Body): AwardStatus | undefined {
 
 export async function createAward(userId: string, body: Body): Promise<AwardView> {
   const award: Award = { ...blankAward('Created'), ...readTerms(body, null), ...(await readLinks(userId, body, null)), status: readStatus(body) ?? 'pending' };
+  if (award.pursuit_id && !award.grant_id) award.grant_id = (await getItem(userId, 'pursuits', award.pursuit_id))?.grant_id ?? null;
   award.payments = (listField(body, 'payments') ?? []).map((item) => readPayment(item, null));
   award.expenses = (listField(body, 'expenses') ?? []).map((item) => readExpense(item, null));
   award.reports = (listField(body, 'reports') ?? []).map((item) => readReport(item, null));
@@ -204,10 +205,10 @@ function find<K extends PartKind>(award: Award, kind: K, partId: string): Award[
 const swap = <T extends { id: string }>(items: T[], next: T) => items.map((item) => (item.id === next.id ? next : item));
 
 function partLine(kind: PartKind, part: Award[PartKind][number]): string {
-  if ('spent_on' in part) return `${formatCents(part.amount_cents)} on ${part.spent_on} for ${part.description.slice(0, 200)}${part.fund === 'match' ? ' (matching funds)' : ''}`;
+  if ('spent_on' in part) return `${formatCents(part.amount_cents)} on ${readableDay(part.spent_on)} for ${part.description.slice(0, 200)}${part.fund === 'match' ? ' (matching funds)' : ''}`;
   if ('expected_cents' in part) {
     const got = part.received_cents === null ? 'not received' : `${formatCents(part.received_cents)} received${part.received_on ? ` ${part.received_on}` : ''}`;
-    return `${part.label}, ${formatCents(part.expected_cents)} expected${part.expected_on ? ` ${part.expected_on}` : ''}, ${got}`;
+    return `${part.label}, ${formatCents(part.expected_cents)} expected${part.expected_on ? ` ${readableDay(part.expected_on)}` : ''}, ${got}`;
   }
   return 'title' in part ? part.title : part.description.slice(0, 300);
 }
@@ -411,7 +412,7 @@ export async function closeAward(userId: string, awardId: string, body: Body): P
     }
     return {
       next: { ...award, status: 'closed', closed_on: on },
-      what: [`Closed ${on}`, ...(open.length ? [`Closed with these still open: ${open.join('; ')}`.slice(0, 4000), `Reason given: ${reason}`] : [])],
+      what: [`Closed ${readableDay(on)}`, ...(open.length ? [`Closed with these still open: ${open.join('; ')}`.slice(0, 4000), `Reason given: ${reason}`] : [])],
     };
   });
 }

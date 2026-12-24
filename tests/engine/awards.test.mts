@@ -70,7 +70,7 @@ console.log('\n--- Totals (pure, whole cents) ---');
 
   t = awardTotals(award({ awarded_cents: 1_000_000, payments: [pay(600_000, 250_001, '2025-05-31'), pay(400_000, null, '2025-06-02')] }), '2025-06-01');
   check('a partial payment counts only what arrived, and only the shortfall due by today is overdue', t.received_cents === 250_001 && t.overdue_cents === 349_999, t);
-  check('the overdue payment is named in plain words', t.warnings.some((w) => w.includes('"P600000"') && w.includes('$3,499.99') && w.includes('2025-05-31')), t.warnings);
+  check('the overdue payment is named in plain words', t.warnings.some((w) => w.includes('"P600000"') && w.includes('$3,499.99') && w.includes('May 31, 2025')), t.warnings);
   check('due today counts as due, tomorrow does not', awardTotals(award({ payments: [pay(5, null, '2025-06-01')] }), '2025-06-01').overdue_cents === 5 && awardTotals(award({ payments: [pay(5, null, '2025-06-02')] }), '2025-06-01').overdue_cents === 0);
   check('an overpaid installment is not overdue', awardTotals(award({ payments: [pay(100, 150, '2025-01-01')] }), '2025-06-01').overdue_cents === 0);
   check('a payment with no date is never overdue', awardTotals(award({ payments: [pay(100, null)] }), '2025-06-01').overdue_cents === 0);
@@ -94,7 +94,7 @@ console.log('\n--- Totals (pure, whole cents) ---');
   check('spending with no award amount says what is missing', t.remaining_cents === null && t.warnings.some((w) => w.includes("award amount isn't recorded")));
 
   const report = { id: 'rpt_1', kind: 'final' as const, title: 'Final', due_date: '2025-05-31', requirements: null, status: 'approved' as const, draft: 'x', claims: [], approved_at: null, submitted_on: null, receipt: null };
-  check('a report due yesterday and only approved is overdue', awardTotals(award({ reports: [report] }), '2025-06-01').warnings.some((w) => w.includes('"Final" was due 2025-05-31')));
+  check('a report due yesterday and only approved is overdue', awardTotals(award({ reports: [report] }), '2025-06-01').warnings.some((w) => w.includes('"Final" was due May 31, 2025')));
   check('due today, or submitted, is not', awardTotals(award({ reports: [{ ...report, due_date: '2025-06-01' }, { ...report, status: 'submitted' }] }), '2025-06-01').warnings.length === 0);
   check('a closed or declined award expects nothing more', (['closed', 'declined'] as const).every((status) => {
     const totals = awardTotals(award({ status, match_required_cents: 5, reports: [report], payments: [pay(5, null, '2025-01-01')] }), '2025-06-01');
@@ -619,10 +619,25 @@ check('every change was logged by id, never by content', logged.length > 30 && l
 }
 {
   const t = await guest();
+  const made = (await api('POST', '/api/awards', { token: t, json: { title: 'Promise award', funder: 'Example Fund', status: 'active' } })).data;
+  const withReport = (await api('POST', `/api/awards/${made.id}/reports`, { token: t, json: { kind: 'progress', title: 'Progress' } })).data;
+  const report = `/api/awards/${made.id}/reports/${withReport.reports[0].id}`;
+  const typed = (await api('PUT', report, { token: t, json: { draft: 'Thank you for your support. We will send photos in the spring.' } })).data;
+  const claims = typed.reports[0].claims;
+  check('a typed promise with no figure is listed as a commitment', claims.length === 1 && claims[0].kind === 'commitment' && claims[0].text === 'We will send photos in the spring.', claims);
+  check('and the report is not approved until it is confirmed', (await api('POST', `${report}/approve`, { token: t })).status === 409);
+  await api('PUT', report, { token: t, json: { claims: [{ id: claims[0].id, confirmed: true }] } });
+  const approved = await api('POST', `${report}/approve`, { token: t });
+  check('once confirmed, it can be approved', approved.status === 200 && approved.data.reports[0].status === 'approved', approved);
+}
+
+{
+  const t = await guest();
   const grant = await api('POST', '/api/workspace/opportunities', { token: t, json: { grant_name: 'Link Test Grant', funder: 'Example Fund' } });
   const pursuit = await api('POST', '/api/workspace/pursuits', { token: t, json: { grant_id: grant.data.grant_id } });
   const linked = async () => (await api('GET', '/api/workspace/pursuits', { token: t })).data.items[0].award_id;
   const made = await api('POST', '/api/awards', { token: t, json: { title: 'Linked award', funder: 'Example Fund', pursuit_id: pursuit.data.id } });
+  check('and carries the grant the pursuit was for', made.data.grant_id === grant.data.grant_id, made.data);
   check('an award made from a pursuit is linked both ways', made.status < 300 && (await linked()) === made.data.id, made);
   await api('PUT', `/api/awards/${made.data.id}`, { token: t, json: { pursuit_id: null } });
   check('unlinking the award clears the pursuit too', (await linked()) === null);

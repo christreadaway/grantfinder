@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   Search, Upload, Globe, FileText, MessageSquare, Play,
@@ -144,7 +145,8 @@ const APPLICATION_STATUS_LABELS: Record<string, string> = {
   intake: 'Gathering information',
   drafting: 'Drafting',
   review: 'Reviewing the draft',
-  export: 'Ready to export',
+  export: 'Ready to submit',
+  submitted: 'Submitted',
 };
 
 /** Keyboard focus ring for a "Browse Files" label that sits right after its (visually hidden) file input. */
@@ -1503,6 +1505,7 @@ export default function Dashboard() {
             <span className="text-lg sm:text-xl font-bold truncate">GrantFinder AI</span>
           </div>
           <div className="flex items-center gap-3 sm:gap-4 shrink-0">
+            <Link href="/today" className="text-sm text-gray-400 hover:text-white">Workspace</Link>
             <button
               type="button"
               onClick={copyDebugReport}

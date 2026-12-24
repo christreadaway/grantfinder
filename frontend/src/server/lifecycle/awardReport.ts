@@ -12,6 +12,7 @@ import { todayIso } from '../deadlines';
 import { HttpError } from '../errors';
 import { asRecord, asString, asStringList, extractJsonObject } from '../json';
 import { awardTotals } from './awardTotals';
+import { isCommitment } from './correspondenceText';
 import { backedFigures, figures } from './figures';
 import { formatCents } from './money';
 import { newLifecycleId } from './repo';
@@ -190,9 +191,10 @@ export function checkDraft(body: string, known: DraftClaim[], list: Evidence[]):
     }
   }
   for (const sentence of sentences(rest)) {
-    if (!statedFigures(sentence, evidence.get('award')).size) continue;
+    const promise = COMMITS.test(sentence) || isCommitment(sentence);
+    if (!promise && !statedFigures(sentence, evidence.get('award')).size) continue;
     const ids = citeFor(sentence, list);
-    claims.push(claim(sentence, ids, problemWith(sentence, ids, evidence) === null, COMMITS.test(sentence) ? 'commitment' : 'fact'));
+    claims.push(claim(sentence, ids, problemWith(sentence, ids, evidence) === null, promise ? 'commitment' : 'fact'));
   }
   return claims.sort((a, b) => body.indexOf(a.text) - body.indexOf(b.text));
 }

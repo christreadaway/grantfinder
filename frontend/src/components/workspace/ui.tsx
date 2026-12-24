@@ -40,7 +40,7 @@ export function ErrorNote({ message, onRetry }: { message: string | null; onRetr
 export function Button({ busy, variant = 'secondary', className, children, disabled, ...rest }: React.ButtonHTMLAttributes<HTMLButtonElement> & { busy?: boolean; variant?: 'primary' | 'secondary' | 'danger' }) {
   return (
     <button type="button" {...rest} disabled={disabled || busy} aria-busy={busy || undefined}
-      className={clsx('btn text-sm', variant === 'primary' ? 'btn-primary' : 'btn-secondary', variant === 'danger' && 'btn-danger', className)}>
+      className={clsx('btn text-sm', variant === 'primary' ? 'btn-primary !bg-[var(--primary-hover)] hover:!bg-blue-700' : 'btn-secondary', variant === 'danger' && 'btn-danger', className)}>
       {busy && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
       {children}
     </button>
@@ -89,12 +89,27 @@ export function MoneyInput({ label, hint, cents, onCents, required }: { label: s
   );
 }
 
+/** These dialogs open from state, not from a trigger the library knows, so put the keyboard back where it was by hand. */
+export function useReturnFocus() {
+  const from = useRef<HTMLElement | null>(null);
+  return {
+    keep: () => {
+      from.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    },
+    back: (event: Event) => {
+      event.preventDefault();
+      if (from.current?.isConnected) from.current.focus();
+    },
+  };
+}
+
 export function Modal({ open, onClose, title, children, wide }: { open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean }) {
+  const focus = useReturnFocus();
   return (
     <Dialog.Root open={open} onOpenChange={(next) => !next && onClose()}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 bg-black/60 z-40" />
-        <Dialog.Content aria-describedby={undefined} className={clsx('fixed z-50 left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100vw-2rem)] max-h-[calc(100vh-2rem)] overflow-y-auto card', wide ? 'max-w-3xl' : 'max-w-lg')}>
+        <Dialog.Content aria-describedby={undefined} onOpenAutoFocus={focus.keep} onCloseAutoFocus={focus.back} className={clsx('fixed z-50 left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100vw-2rem)] max-h-[calc(100vh-2rem)] overflow-y-auto card', wide ? 'max-w-3xl' : 'max-w-lg')}>
           <div className="flex items-start justify-between gap-3 mb-4">
             <Dialog.Title className="text-lg font-bold">{title}</Dialog.Title>
             <Dialog.Close className="p-1 text-[var(--muted)] hover:text-[var(--foreground)]" aria-label="Close"><X className="w-5 h-5" aria-hidden="true" /></Dialog.Close>

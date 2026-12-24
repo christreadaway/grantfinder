@@ -22,6 +22,9 @@ export function formatDate(iso: string | null | undefined, missing = 'No date'):
   return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
+/** "It is due 2027-01-15." -> "It is due Jan 15, 2027.", for sentences the engine wrote. */
+export const plainDates = (text: string): string => text.replace(/\b\d{4}-\d{2}-\d{2}\b/g, (date) => formatDate(date, date));
+
 export function daysText(days: number | null): string {
   if (days === null) return '';
   if (days < 0) return days === -1 ? '1 day overdue' : `${-days} days overdue`;
