@@ -25,7 +25,7 @@ import { budgetView, emptyBudget, parseBudget } from '../services/budget';
 import { decide, liveClaims, locateSentence, personClaim, reviewOf, sentencesOf, textHash } from '../services/claims';
 import { evidenceMap } from '../services/facts';
 import { buildPreflight, loadPackage, packageFingerprint, refusal } from '../services/submission';
-import { loadApplication, loadWriterProfile, sectionsJobKey, withUrgency, WRITER_MESSAGES } from '../services/writer';
+import { loadApplication, loadWriterProfile, sectionsJobKey, liveApplication, WRITER_MESSAGES } from '../services/writer';
 import { getBudget, getGrantSpec, getSectionDraft, touchApplication, updateAttachments, updateBudget, updateSectionDraft } from '../services/writerRepo';
 import { liveSection, loadAttachments, loadEvidence } from '../services/writerState';
 import type { Application, AttachmentItem, BudgetView, ClaimFlag, Preflight, SectionDraft } from '../types';
@@ -242,7 +242,7 @@ async function approve(ctx: RequestContext): Promise<Preflight> {
   const updated = await touchApplication(userId, app.id, { approval });
   if (!updated) throw new HttpError(404, WRITER_MESSAGES.appNotFound);
   logger.info('application_approved', { correlation_id: app.correlation_id, app_id: app.id });
-  return buildPreflight(await loadPackage(userId, withUrgency(updated), todayIso()));
+  return buildPreflight(await loadPackage(userId, await liveApplication(userId, updated), todayIso()));
 }
 
 async function withdrawApproval(ctx: RequestContext): Promise<Preflight> {
@@ -250,7 +250,7 @@ async function withdrawApproval(ctx: RequestContext): Promise<Preflight> {
   const updated = await touchApplication(userId, app.id, { approval: null });
   if (!updated) throw new HttpError(404, WRITER_MESSAGES.appNotFound);
   logger.info('application_approval_withdrawn', { correlation_id: app.correlation_id, app_id: app.id });
-  return buildPreflight(await loadPackage(userId, withUrgency(updated), todayIso()));
+  return buildPreflight(await loadPackage(userId, await liveApplication(userId, updated), todayIso()));
 }
 
 async function recordSubmission(ctx: RequestContext): Promise<Application> {
@@ -274,7 +274,7 @@ async function recordSubmission(ctx: RequestContext): Promise<Application> {
   });
   if (!updated) throw new HttpError(404, WRITER_MESSAGES.appNotFound);
   logger.info('application_submission_recorded', { correlation_id: app.correlation_id, app_id: app.id, package_approved: updated.submission?.package_approved ?? false });
-  return withUrgency(updated);
+  return liveApplication(userId, updated);
 }
 
 /** Undo a submission recorded by mistake. */
@@ -283,7 +283,7 @@ async function clearSubmission(ctx: RequestContext): Promise<Application> {
   const updated = await touchApplication(userId, app.id, { submission: null });
   if (!updated) throw new HttpError(404, WRITER_MESSAGES.appNotFound);
   logger.info('application_submission_cleared', { correlation_id: app.correlation_id, app_id: app.id });
-  return withUrgency(updated);
+  return liveApplication(userId, updated);
 }
 
 export function registerSubmissionRoutes(router: Router): void {

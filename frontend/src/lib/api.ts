@@ -618,9 +618,10 @@ class ApiClient {
     return response.data;
   }
 
-  async confirmStrategy(appId: string, strategy?: string) {
+  async confirmStrategy(appId: string, strategy?: string, previous?: string | null) {
     const response = await this.client.post(`/api/writer/applications/${appId}/confirm-strategy`, {
       strategy: strategy || null,
+      ...(previous !== undefined ? { previous } : {}),
     });
     return response.data;
   }
@@ -630,10 +631,10 @@ class ApiClient {
     return response.data;
   }
 
-  async answerIntake(appId: string, requestId: string, responseText: string, isConfirmedGap: boolean) {
+  async answerIntake(appId: string, requestId: string, responseText: string, isConfirmedGap: boolean, replace = false) {
     const response = await this.client.put(
       `/api/writer/applications/${appId}/intake/${requestId}/answer`,
-      { response: responseText, is_confirmed_gap: isConfirmedGap },
+      { response: responseText, is_confirmed_gap: isConfirmedGap, ...(replace ? { replace } : {}) },
     );
     return response.data;
   }
@@ -669,8 +670,8 @@ class ApiClient {
   }
 
   /** Save a hand edit of one section (limits and banned phrases are re-checked on the server). */
-  async editSection(appId: string, sectionId: string, text: string) {
-    const response = await this.client.put(`/api/writer/applications/${appId}/sections/${sectionId}`, { text });
+  async editSection(appId: string, sectionId: string, text: string, textHash?: string) {
+    const response = await this.client.put(`/api/writer/applications/${appId}/sections/${sectionId}`, { text, ...(textHash ? { text_hash: textHash } : {}) });
     return response.data;
   }
 

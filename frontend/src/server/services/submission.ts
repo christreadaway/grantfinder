@@ -63,7 +63,8 @@ export async function loadPackage(userId: string, app: Application, today: strin
 export function packageFingerprint(data: PackageData): string {
   const { app, spec, budget } = data;
   const parts = [
-    [app.grant_name, app.funder, app.deadline, app.strategy ?? null, app.strategy_confirmed],
+    // The date too: once "Every October 15" passes, the approval was for last year's.
+    [app.grant_name, app.funder, app.deadline, parseDeadline(app.deadline, data.today), app.strategy ?? null, app.strategy_confirmed],
     [spec?.required_sections ?? [], spec?.format_constraints ?? [], spec?.deliverables ?? []],
     data.current.map((d) => [d.section_id, d.title, d.current_draft, d.claims.map((c) => [c.claim, c.sentence, c.state, c.decided_at ?? null, c.evidence_ids])]),
     [budget.lines, budget.request_cap_cents, budget.match_rate_bps, budget.match_basis, budget.stated_total_cents],
@@ -83,9 +84,9 @@ export function buildPreflight(data: PackageData): Preflight {
   };
   const inSections = (id: string, title: string, problems: string[], ok: string, bad: string) => check(id, title, problems, ok, bad, 'writer-sections', 'Go to the sections');
 
-  const undrafted = spec ? quoted(missing) : ['The grant requirements have not been read yet.'];
+  const undrafted = spec ? (missing.length || current.length ? quoted(missing) : ['The requirements list no sections. Paste the guidelines and analyze them again.']) : ['The grant requirements have not been read yet.'];
   const nothing = !current.length;
-  inSections('sections_drafted', 'Every required section is drafted', undrafted, 'Every required section has a draft.', spec ? `Not drafted yet: ${undrafted.join(', ')}.` : 'Read the grant requirements first, then draft every section.');
+  inSections('sections_drafted', 'Every required section is drafted', undrafted, 'Every required section has a draft.', spec ? (missing.length ? `Not drafted yet: ${undrafted.join(', ')}.` : undrafted[0]) : 'Read the grant requirements first, then draft every section.');
 
   const placeholders = current.flatMap((d) => findPlaceholders(d.current_draft).map((text) => `"${d.title}": ${text}`));
   inSections('no_placeholders', 'No placeholders are left', placeholders, 'No [NEEDS INPUT] placeholders are left.', `${plural(placeholders.length, 'placeholder')} still to fill in.`);

@@ -155,14 +155,22 @@ export function buildFormMap(kind: WriterExportKind, app: Application, spec: Gra
 
 /** One paragraph's runs; single newlines become line breaks, as python-docx's run.text does. */
 /** Control characters (and U+FFFE/U+FFFF) make Word refuse to open the file. */
-const WORD_INVALID = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
+const WORD_INVALID = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|\p{Cs}/gu;
 
 export function wordSafe(text: string): string {
   return text.replace(WORD_INVALID, '');
 }
 
 function bodyRuns(docx: typeof import('docx'), text: string): TextRun[] {
-  return wordSafe(text).split('\n').map((line, index) => new docx.TextRun({ text: line, size: 22, break: index > 0 ? 1 : undefined }));
+  return wordSafe(text).split('\n').flatMap((raw, index) => {
+    // Markdown marks become what they mean: Word would show the symbols to the funder.
+    const heading = /^#{1,6}\s+(.*)$/.exec(raw);
+    const line = heading ? heading[1] : raw.replace(/^(\s*)[-*]\s+/, '$1\u2022 ');
+    return line.split(/(\*\*[^*]+\*\*)/).filter((part, i) => part || i === 0).map((part, i) => {
+      const bold = /^\*\*([^*]+)\*\*$/.exec(part);
+      return new docx.TextRun({ text: bold ? bold[1] : part, size: 22, bold: Boolean(bold || heading) || undefined, break: index > 0 && i === 0 ? 1 : undefined });
+    });
+  });
 }
 
 /** Clean, formatted Word document ready to attach (mirrors the python-docx layout). */
@@ -213,11 +221,11 @@ export async function buildDocx(kind: WriterExportKind, app: Application, spec: 
   if (checklist.length) {
     children.push(new Paragraph({ children: [new PageBreak()] }));
     children.push(new Paragraph({ text: 'Submission Checklist', heading: HeadingLevel.HEADING_1 }));
-    for (const item of checklist) children.push(new Paragraph({ text: item, bullet: { level: 0 } }));
+    for (const item of checklist) children.push(new Paragraph({ text: wordSafe(item), bullet: { level: 0 } }));
   }
   const doc = new Document({
     creator: 'GrantFinder',
-    title: app.grant_name,
+    title: wordSafe(app.grant_name),
     styles: { default: { document: { run: { font: 'Calibri', size: 22 } } } },
     sections: [
       {
