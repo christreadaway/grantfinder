@@ -224,7 +224,7 @@ function richTextOf(value: unknown): string | null {
 }
 
 /** A cell's value like openpyxl's data_only=True: cached formula results, plain text for rich text. */
-function primitiveOf(value: CellValue): Primitive {
+export function primitiveOf(value: CellValue): Primitive {
   if (value === null || value === undefined) return null;
   if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return value;
   if (value instanceof Date) return value;
