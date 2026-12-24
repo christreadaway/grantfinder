@@ -619,14 +619,14 @@ check('every change was logged by id, never by content', logged.length > 30 && l
 }
 {
   const t = await guest();
-  const grant = await api('POST', '/api/workspace/opportunities', { token: t, body: { grant_name: 'Link Test Grant', funder: 'Example Fund' } });
-  const pursuit = await api('POST', '/api/workspace/pursuits', { token: t, body: { grant_id: grant.data.grant_id } });
+  const grant = await api('POST', '/api/workspace/opportunities', { token: t, json: { grant_name: 'Link Test Grant', funder: 'Example Fund' } });
+  const pursuit = await api('POST', '/api/workspace/pursuits', { token: t, json: { grant_id: grant.data.grant_id } });
   const linked = async () => (await api('GET', '/api/workspace/pursuits', { token: t })).data.items[0].award_id;
-  const made = await api('POST', '/api/awards', { token: t, body: { title: 'Linked award', funder: 'Example Fund', pursuit_id: pursuit.data.id } });
+  const made = await api('POST', '/api/awards', { token: t, json: { title: 'Linked award', funder: 'Example Fund', pursuit_id: pursuit.data.id } });
   check('an award made from a pursuit is linked both ways', made.status < 300 && (await linked()) === made.data.id, made);
-  await api('PUT', `/api/awards/${made.data.id}`, { token: t, body: { pursuit_id: null } });
+  await api('PUT', `/api/awards/${made.data.id}`, { token: t, json: { pursuit_id: null } });
   check('unlinking the award clears the pursuit too', (await linked()) === null);
-  await api('PUT', `/api/awards/${made.data.id}`, { token: t, body: { pursuit_id: pursuit.data.id } });
+  await api('PUT', `/api/awards/${made.data.id}`, { token: t, json: { pursuit_id: pursuit.data.id } });
   await api('DELETE', `/api/awards/${made.data.id}`, { token: t });
   check('deleting the award leaves no dead link on the pursuit', (await linked()) === null);
 }
