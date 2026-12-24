@@ -151,5 +151,26 @@ for (const [key, label] of [['sk-ant-spendcap-test-1', 'monthly spend cap (429)'
   );
 }
 
+// A hostile page can't freeze the engine: the HTML parser's time grows with the square of the
+// nesting depth (88 seconds for 1 MB of nested <div>s) and then overflows the stack.
+{
+  const { htmlToText } = await import('../../frontend/src/server/net.ts');
+  const timed = (html: string) => {
+    const started = Date.now();
+    const result = htmlToText(html, 'https://funder.example/a');
+    return { ...result, ms: Date.now() - started };
+  };
+  const nested = timed(`<body><a href="/apply">Apply</a>${'<div>'.repeat(200_000)}Deadline May 1${'</div>'.repeat(200_000)}</body>`);
+  check('200,000 nested tags -> read in under 3 seconds, text and links kept',
+    nested.ms < 3000 && nested.text.includes('Deadline May 1') && nested.links[0] === 'https://funder.example/apply', { ms: nested.ms, links: nested.links });
+  for (const [name, piece] of [['unclosed comments', '<!-- '], ['unclosed scripts', '<script> '], ['unclosed links', '<a href="/x" '], ['nested bold and paragraphs', '<b><p>'], ['bare angle brackets', '< ']] as const) {
+    const result = timed(`Hello ${piece.repeat(300_000)}`);
+    check(`1 to 4 MB of ${name} -> read in under 3 seconds`, result.ms < 3000 && result.text.startsWith('Hello'), { ms: result.ms });
+  }
+  const ordinary = timed(`<nav>Menu</nav><ul>${'<li>Item<p>Text<br>'.repeat(5000)}</ul><script>var a = '<div>';</script><a href="/b#x">Next</a>`);
+  check('an ordinary long page with unclosed <li> and <p> still goes through the parser (menus left out)',
+    !ordinary.text.includes('Menu') && !ordinary.text.includes('var a') && ordinary.links[0] === 'https://funder.example/b', ordinary.links);
+}
+
 mock.stop();
 finish();
