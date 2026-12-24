@@ -40,6 +40,7 @@ for (const url of [
   'http://198.18.0.1/', 'http://224.0.0.1/', 'http://240.0.0.1/', 'http://255.255.255.255/',
   'http://[fec0::1]/', 'http://[2002:7f00:1::]/', 'http://[64:ff9b::7f00:1]/', 'http://[::7f00:1]/',
   'http://[::ffff:127.0.0.1]/', 'http://169.254.169.254/', 'http://10.1.2.3/', 'http://localhost/',
+  'http://[64:ff9b:1::7f00:1]/', 'http://[::ffff:0:7f00:1]/', 'http://[2001::1]/', 'http://[2001:db8::1]/', 'http://192.88.99.1/', 'http://2130706433/', 'http://0x7f.1/',
 ]) {
   const result = await checkUrl(url);
   check(`blocked: ${url}`, !result.ok, result);
@@ -202,13 +203,16 @@ for (const [label, secret] of [
   ['a website address', 'https://www.st-example.example/our-staff?name=Pat'],
   ['a home folder', '/Users/patexample/grantfinder'],
   ['a quoted file name', '"Pat Example letter.pdf"'],
+  ['what the person searched for', `Search 'Pat Example leaky roof': 10 results`],
+  ['the same in a progress line', 'Searching Grants.gov for "pat example leaky roof" (1 of 2)...'],
+  ['a mistyped school address', "Couldn't find a website at www.patexample.org (check the address for typos)"],
   ['a quoted name', '"St. Example School"'],
   ['the start of an answer', 'It began: Dear Pat, our school'],
   ['text JSON.parse choked on', `Unexpected token 'D', "Dear Pat, "... is not valid JSON`],
 ]) {
   const cleaned = redactText(`before ${secret} after`);
-  const core = secret.replace(/^(Bearer |password=|It began: |Unexpected token )/, '').slice(0, 14);
-  check(`redacted: ${label}`, cleaned.startsWith('before ') && !cleaned.includes(core) && !/Pat\b|patexample|hunter2|0142/.test(cleaned) && redactText(cleaned) === cleaned, cleaned);
+  const core = secret.replace(/^(Bearer |password=|Search '|Searching Grants\.gov for "|Couldn't find a website at |It began: |Unexpected token )/, '').slice(0, 14);
+  check(`redacted: ${label}`, cleaned.startsWith('before ') && !cleaned.includes(core) && !/[Pp]at\b|patexample|hunter2|0142/.test(cleaned) && redactText(cleaned) === cleaned, cleaned);
 }
 for (const kept of [
   'job_20261224T170354Z_ab12cd34', 'corr_0123456789ab', '2026-12-24T17:03:54.123Z', 'section_draft_v1 claude-sonnet-5-5 ok 1234ms in=5125550142 out=310',

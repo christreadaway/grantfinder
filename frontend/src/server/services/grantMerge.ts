@@ -4,7 +4,7 @@
  * values always stay (a source that disagrees goes to `conflicts`), and an unproven claim changes
  * nothing. Nothing here deletes a grant.
  */
-import { parseDate } from '../deadlines';
+import { daysUntil, deadlinePassed, parseDate, parseDeadline } from '../deadlines';
 import { listItems, listRecords } from '../lifecycle/repo';
 import { listApplications, updateFoundations, updateGrants } from '../repo';
 import type { DiscoveryResult, DiscoverySource, Foundation, Grant, GrantChange, GrantConflict } from '../types';
@@ -43,6 +43,16 @@ const isPersons = (grant: Grant, field: string): boolean =>
 export const provesCurrent = (grant: Grant, proven: ReadonlySet<string>): boolean =>
   isUnknown(grant.deadline) && grant.status !== 'Rolling' ? KEY_CLAIMS.some((field) => proven.has(field)) : proven.has('deadline');
 
+/** A page still showing an earlier cycle's date: it says nothing against a later or a yearly deadline already on record. */
+const LAST_CYCLE_DAYS = 120;
+function isLastCycle(existing: Grant, incoming: Grant): boolean {
+  const theirs = parseDate(incoming.deadline);
+  if (!theirs || !deadlinePassed(incoming.deadline) || isUnknown(existing.deadline)) return false;
+  if (!parseDate(existing.deadline)) return true;
+  const saved = parseDeadline(existing.deadline);
+  return saved !== null && !deadlinePassed(existing.deadline) && daysUntil(saved, theirs) > LAST_CYCLE_DAYS;
+}
+
 export interface RefreshedGrant {
   grant: Grant;
   changes: GrantChange[];
@@ -74,9 +84,11 @@ export function refreshGrant(existing: Grant, incoming: Grant, at = new Date().t
   };
 
   const applied = new Set<string>();
+  const lastCycle = !official && isLastCycle(existing, incoming);
   for (const field of PROVABLE) {
     const value = theirs[field];
     if (isUnknown(value) || (!official && !proof.has(field) && !(field === 'status' && value === 'Rolling'))) continue;
+    if (field === 'deadline' && lastCycle) continue;
     // "Now open" says nothing new about a grant that takes applications all year.
     if (field === 'status' && value === 'OPEN' && existing.status === 'Rolling') continue;
     // The researched starter list says a Catholic school may apply; one page saying otherwise makes it a question, not a no.
@@ -108,6 +120,7 @@ export function refreshGrant(existing: Grant, incoming: Grant, at = new Date().t
   if (evidence.length || existing.evidence) next.evidence = evidence;
   const proven = new Set(evidence.map((item) => item.field));
   const unconfirmed = (incoming.unconfirmed ?? []).filter((claim) => isUnknown(out[claim.field]));
+  if (lastCycle) unconfirmed.push({ field: 'deadline', value: incoming.deadline, reason: "the funder's page still shows this earlier date; it has passed" });
   if (unconfirmed.length || existing.unconfirmed) next.unconfirmed = unconfirmed;
   if (incoming.federal) next.federal = incoming.federal;
   if (existing.lead_status !== 'confirmed' && existing.source !== 'seed' && FOUND_BY_US.has(existing.source)) next.lead_status = 'confirmed';

@@ -13,6 +13,7 @@
  *   applications/{userId}/{appId}        Application         (writer)
  *   writer/{userId}/...                  writer artifacts     (writer, see services/writerRepo.ts)
  *   jobs/{userId}/{jobId}                Job                 (jobs.ts)
+ *   jobclaims/{userId}/{keyHash}         which job holds an exclusive key (jobs.ts)
  *   ratelimit/{bucket}/{ipHash}          rate-limit window   (auth.ts)
  */
 import { HttpError } from './errors';

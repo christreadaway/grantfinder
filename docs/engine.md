@@ -161,6 +161,7 @@ life/{userId}/{applicants,projects,pursuits,tasks,dismissals}  small lists, one 
 life/{userId}/correspondence/{id}  one funder message with its questions and replies
 life/{userId}/awards/{id}         one award with payments, expenses, results, changes and reports
 jobs/{userId}/{jobId}             Job (input, status, result, error, AI call log, notes)
+jobclaims/{userId}/{key}          which job holds an exclusive key (two clicks at once start one job)
 ratelimit/{bucket}/{ipHash}       sign-in rate-limit window
 ```
 

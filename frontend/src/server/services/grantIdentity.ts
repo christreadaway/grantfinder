@@ -37,14 +37,33 @@ export function identityKey(grant: Grant): string {
 }
 
 const GENERIC = new Set(['the', 'and', 'for', 'of', 'to', 'in', 'a', 'an', 'grant', 'grants', 'program', 'programs', 'award', 'awards', 'fund', 'funds', 'funding', 'foundation', 'initiative', 'application']);
-const nameTokens = (name: string) => new Set(name.toLowerCase().normalize('NFKC').split(/[^\p{L}\p{N}]+/u).filter((word) => word && !GENERIC.has(word) && !/^(?:19|20)\d\d$/.test(word)));
+/** Who a grant is for doesn't say which grant it is: a "School Grant" and a "School Security Grant" are two. */
+const AUDIENCE = new Set(['catholic', 'school', 'parish', 'parishe', 'church', 'churche', 'private', 'faith', 'based', 'education', 'educational', 'nonprofit', 'k', '12']);
 
-/** One page can list several programs, so a shared address counts only when the names are close too. */
-function similarNames(a: string, b: string): boolean {
-  const [x, y] = [nameTokens(a), nameTokens(b)];
-  if (!x.size || !y.size) return a.trim().toLowerCase() === b.trim().toLowerCase();
-  const shared = [...x].filter((word) => y.has(word)).length;
-  return shared / Math.min(x.size, y.size) >= 0.6 && shared / Math.max(x.size, y.size) >= 0.34;
+/** The words that tell this program from the funder's others, and the ones that say who it is for. */
+function nameParts(grant: Grant): { own: Set<string>; audience: Set<string> } {
+  const words = (name: string) => name.toLowerCase().normalize('NFKC').split(/[^\p{L}\p{N}]+/u).filter((word) => word && !GENERIC.has(word) && !/^(?:19|20)\d\d$/.test(word)).map((word) => word.replace(/(?<=\p{L}{3})s$/u, ''));
+  const funder = new Set(words(grant.funder));
+  const all = words(grant.grant_name);
+  const audience = new Set(all.filter((word) => AUDIENCE.has(word)));
+  return { own: new Set(all.filter((word) => !audience.has(word) && !funder.has(word))), audience };
+}
+
+const within = (small: Set<string>, big: Set<string>) => [...small].every((word) => big.has(word));
+
+/**
+ * One page can list several programs, so a shared address counts only when the names say the same
+ * thing: 2 for the same words, 1 when one name only leaves some out, 0 for two programs.
+ */
+function nameMatch(a: Grant, b: Grant): number {
+  const [x, y] = [nameParts(a), nameParts(b)];
+  const [fewer, more] = x.own.size <= y.own.size ? [x, y] : [y, x];
+  if (!within(fewer.own, more.own) || !(within(x.audience, y.audience) || within(y.audience, x.audience))) return 0;
+  if (fewer.own.size === more.own.size) {
+    if (x.audience.size === y.audience.size) return 2;
+    return x.own.size || !x.audience.size || !y.audience.size ? 1 : 0;
+  }
+  return fewer.own.size >= 2 && fewer.own.size / more.own.size >= 0.6 ? 1 : 0;
 }
 
 /** Finds the record a grant is already saved as. */
@@ -78,10 +97,13 @@ export class GrantIndex {
     };
     const url = canonicalUrl(grant.url);
     const official = /^grants\.gov\/search-results-detail\//.test(url);
-    const sameUrl = (url ? this.byUrl.get(url) ?? [] : []).find(
-      (position) => !otherCycle(position) && (official || similarNames(this.grants[position].grant_name, grant.grant_name)),
-    );
-    if (sameUrl !== undefined) return sameUrl;
-    return (this.byName.get(dedupKey(grant.grant_name, grant.funder)) ?? []).find((position) => !otherCycle(position)) ?? -1;
+    const named = (this.byName.get(dedupKey(grant.grant_name, grant.funder)) ?? []).filter((position) => !otherCycle(position));
+    const here = (url ? this.byUrl.get(url) ?? [] : []).filter((position) => !otherCycle(position));
+    if (official && here.length) return here[0];
+    // The very same name wins over a similar one listed on the same page.
+    const exact = named.find((position) => here.includes(position)) ?? named[0];
+    if (exact !== undefined) return exact;
+    const close = here.map((position) => ({ position, match: nameMatch(this.grants[position], grant) })).filter(({ match }) => match > 0).sort((a, b) => b.match - a.match);
+    return close[0]?.position ?? -1;
   }
 }

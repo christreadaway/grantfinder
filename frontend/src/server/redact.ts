@@ -21,7 +21,7 @@ const SECRETS: Array<[RegExp, string]> = [
 ];
 
 const PERSONAL: Array<[RegExp, string]> = [
-  [/(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+'-]{1,64}(?:@|%40)(?:[\p{L}\p{N}-]{1,63}\.){1,6}\p{L}{2,24}/giu, '[email]'],
+  [/(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+'’-]{1,64}(?:@|%40)(?:[\p{L}\p{N}-]{1,63}\.){1,6}\p{L}{2,24}/giu, '[email]'],
   [/(?<![\w.-])(?:\+?1[-. ]?)?(?:\(\d{3}\)[ -]?|\d{3}[-. ])\d{3}[-. ]\d{4}(?![\w-])/g, '[phone]'],
   [/(?<!\w)\+\d{10,15}\b/g, '[phone]'],
   [/\b(phone|tel|telephone|cell|mobile|fax|call)([:. ]{1,3})\d{10,11}\b/gi, '$1$2[phone]'],
@@ -64,6 +64,9 @@ export function redactText(value: string): string {
       .replace(/\/(?:Users|home)\/[^/\s"']+/g, '~')
       // Where the engine quotes the start of an answer or what the person typed.
       .replace(/\b(It began|Start|focus|Grants\.gov keywords): *([^\n]+)/g, (whole, label: string, rest: string) => (/^\[\d+ chars\]/.test(rest) ? whole : `${label}: [${rest.length} chars]`))
+      // What the person searched for, and the address they typed (often their own school's).
+      .replace(/\b(Search(?:ing Grants\.gov for)?) (['"])([^\n]{1,200}?)\2(?=:| failed| skipped| \()/g, (whole, label: string, _quote: string, words: string) => (/^\[\d+ chars\]$/.test(words) ? whole : `${label} "[${words.length} chars]"`))
+      .replace(/\b(website at|Blocked:) ([\p{L}\d.-]+\.\p{L}{2,})/gu, (_whole, label: string, host: string) => `${label} [site ${tag(host.toLowerCase())}]`)
       // JSON.parse errors quote the text they choked on.
       .replace(/(Unexpected (?:token|non-whitespace character)[^\n]{0,20}?),? [^\n]{0,400}? (is not valid JSON)/g, '$1 (text removed) $2')
       .replace(/"([^"\n]{1,400})"|“([^”\n]{1,400})”/g, (whole, straight?: string, curly?: string) => {

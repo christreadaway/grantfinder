@@ -32,15 +32,14 @@ BLOCKED.addSubnet('198.51.100.0', 24, 'ipv4');
 BLOCKED.addSubnet('203.0.113.0', 24, 'ipv4');
 BLOCKED.addSubnet('224.0.0.0', 4, 'ipv4');
 BLOCKED.addSubnet('240.0.0.0', 4, 'ipv4');
-BLOCKED.addAddress('::1', 'ipv6');
-BLOCKED.addAddress('::', 'ipv6');
-BLOCKED.addSubnet('::', 96, 'ipv6'); // IPv4-compatible (::a.b.c.d)
-BLOCKED.addSubnet('64:ff9b::', 96, 'ipv6'); // NAT64 (embeds an IPv4 address)
+BLOCKED.addSubnet('192.88.99.0', 24, 'ipv4'); // 6to4 relays
+BLOCKED.addSubnet('2001::', 23, 'ipv6'); // Teredo and other special uses (embeds an IPv4 address)
+BLOCKED.addSubnet('2001:db8::', 32, 'ipv6'); // documentation
 BLOCKED.addSubnet('2002::', 16, 'ipv6'); // 6to4 (embeds an IPv4 address)
-BLOCKED.addSubnet('fc00::', 7, 'ipv6');
-BLOCKED.addSubnet('fec0::', 10, 'ipv6');
-BLOCKED.addSubnet('fe80::', 10, 'ipv6');
-BLOCKED.addSubnet('ff00::', 8, 'ipv6'); // multicast
+BLOCKED.addSubnet('3fff::', 20, 'ipv6'); // documentation
+/** The public IPv6 internet. Loopback, link-local, private, NAT64 and IPv4-in-IPv6 are all outside it. */
+const PUBLIC_IPV6 = new net.BlockList();
+PUBLIC_IPV6.addSubnet('2000::', 3, 'ipv6');
 
 const allowLocalForTests = () =>
   process.env.GRANTFINDER_TEST_MODE === '1' && process.env.GRANTFINDER_ALLOW_LOCAL_FETCH === '1';
@@ -50,7 +49,7 @@ export function isBlockedAddress(address: string): boolean {
   if (mapped) return BLOCKED.check(mapped[1], 'ipv4');
   const family = net.isIP(address);
   if (family === 4) return BLOCKED.check(address, 'ipv4');
-  if (family === 6) return BLOCKED.check(address, 'ipv6');
+  if (family === 6) return !PUBLIC_IPV6.check(address, 'ipv6') || BLOCKED.check(address, 'ipv6');
   return true;
 }
 
@@ -174,16 +173,30 @@ const BROWSER_HEADERS = {
 const MAX_BYTES = 8 * 1024 * 1024;
 const STRIP_TAGS = new Set(['script', 'style', 'nav', 'footer', 'header', 'noscript', 'svg', 'template', 'iframe']);
 
+type Element = AnyNode & { name?: string; attribs?: Record<string, string>; children?: AnyNode[]; parent?: Element | null };
+const FOLDED = /accordion|collaps|toggle|tab|panel|faq|expand|answer|dropdown/i;
+
+/**
+ * Hidden from the reader: last year's text a site keeps in the page with display:none, for example.
+ * Text a click opens (an accordion, a tab, anything a button on the page points at) still counts.
+ */
+function isHidden(node: Element, opened: ReadonlySet<string>): boolean {
+  const { hidden, style = '', id = '', class: classes = '', role = '' } = node.attribs ?? {};
+  if (hidden === undefined && !/(?:display\s*:\s*none|visibility\s*:\s*hidden)/i.test(style)) return false;
+  const parent = node.parent?.attribs;
+  return !(opened.has(id) || FOLDED.test(`${classes} ${role} ${id} ${parent?.class ?? ''} ${parent?.id ?? ''}`));
+}
+
 /** Text nodes joined by newlines, like BeautifulSoup get_text('\n', strip=True). */
-function visibleText(nodes: AnyNode[], out: string[]): void {
+function visibleText(nodes: AnyNode[], out: string[], opened: ReadonlySet<string>): void {
   for (const node of nodes) {
     if (node.type === 'text') {
       const value = (node as unknown as { data: string }).data.replace(/\s+/g, ' ').trim();
       if (value) out.push(value);
     } else if ('children' in node && Array.isArray((node as { children?: AnyNode[] }).children)) {
       const name = (node as { name?: string }).name?.toLowerCase();
-      if (name && STRIP_TAGS.has(name)) continue;
-      visibleText((node as { children: AnyNode[] }).children, out);
+      if ((name && STRIP_TAGS.has(name)) || isHidden(node as Element, opened)) continue;
+      visibleText((node as { children: AnyNode[] }).children, out, opened);
     }
   }
 }
@@ -272,8 +285,31 @@ export function htmlToText(html: string, baseUrl: string): { text: string; links
   }
   if (!$) return { text: scan.text, links };
   const parts: string[] = [];
-  visibleText($.root().children().toArray(), parts);
+  const opened = new Set<string>();
+  for (const element of $('[aria-controls], [data-target], [data-bs-target], a[href^="#"]').toArray()) {
+    for (const name of ['aria-controls', 'data-target', 'data-bs-target', 'href']) {
+      const target = $(element).attr(name)?.replace(/^#/, '').trim();
+      if (target) opened.add(target);
+    }
+  }
+  visibleText($.root().children().toArray(), parts, opened);
   return { text: parts.join('\n'), links };
+}
+
+/** The page's bytes as text, in the encoding it names; without one, UTF-8, or Windows-1252 when it isn't valid UTF-8 (older parish and foundation sites). */
+export function decodeText(bytes: Uint8Array, contentType: string): string {
+  const head = new TextDecoder('latin1').decode(bytes.subarray(0, 2048));
+  const bom = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : null;
+  const named = bom ?? /charset\s*=\s*["']?([\w.:-]+)/i.exec(contentType)?.[1] ?? /<meta[^>]+charset\s*=\s*["']?([\w.:-]+)/i.exec(head)?.[1] ?? /^<\?xml[^>]+encoding\s*=\s*["']([\w.:-]+)/i.exec(head)?.[1];
+  for (const encoding of [named, 'utf-8']) {
+    if (!encoding) continue;
+    try {
+      return new TextDecoder(encoding, { fatal: true }).decode(bytes);
+    } catch {
+      // An unknown name, or bytes that aren't in that encoding.
+    }
+  }
+  return new TextDecoder(named ? 'utf-8' : 'windows-1252').decode(bytes);
 }
 
 /** "30 seconds", "1.5 seconds", "1 second". */
@@ -360,9 +396,9 @@ export async function fetchPage(url: string, options: { maxChars?: number; timeo
       if (type.includes('pdf') || current.toLowerCase().split('?')[0].endsWith('.pdf')) {
         text = await extractPdfText(buffer);
       } else if (type.includes('html') || type.includes('xml') || !type) {
-        ({ text, links } = htmlToText(new TextDecoder().decode(buffer), current));
+        ({ text, links } = htmlToText(decodeText(buffer, type), current));
       } else if (type.startsWith('text/')) {
-        text = new TextDecoder().decode(buffer);
+        text = decodeText(buffer, type);
       } else {
         return { url, finalUrl: current, ok: false, status: response.status, text: '', links: [], error: `Unsupported content type ${type}` };
       }

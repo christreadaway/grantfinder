@@ -17,7 +17,7 @@ import { logger } from '../log';
 import { deleteFoundations, deleteGrants, getFoundations, getGrant, getGrants, updateFoundations, updateGrants } from '../repo';
 import type { Router } from '../router';
 import { findActiveJob, startJob } from '../jobs';
-import { newRun, requireRun, saveRun } from '../services/discoveryRuns';
+import { requireRun } from '../services/discoveryRuns';
 import { referencedGrantIds } from '../services/grantMerge';
 import { mostUrgent, statusNote } from '../services/pageFacts';
 import { parseGrantWorkbook, upsertFoundations, upsertGrants, XLS_MESSAGE } from '../services/excel';
@@ -218,9 +218,8 @@ export function registerGrantRoutes(router: Router): void {
     if (!grants.length) throw new HttpError(400, 'There are no grants to check yet. Load the starter database or search for grants first.');
     const urgent = mostUrgent(grants, REFRESH_TOP);
     if (!urgent.length) return { results: [], refreshed: 0, unchanged: 0, failed: 0, no_source: 0 };
-    const run = newRun('refresh_top', urgent.map((grant) => grant.id));
-    await saveRun(user.id, run);
-    return startJob(ctx, 'discovery.refresh_top', { run_id: run.id });
+    // The job itself opens the run: two clicks at once ask for the same thing instead of replacing each other's.
+    return startJob(ctx, 'discovery.refresh_top', { grant_ids: urgent.map((grant) => grant.id) });
   });
 
   /** Re-check one grant on its funder's page (or Grants.gov). A failure never makes the record look fresher. */
