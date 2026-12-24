@@ -101,6 +101,10 @@ better with a description.
 
 7. **Categories** - Separate multiple categories with commas
 
+8. **Correcting a grant GrantFinder found** - A row matching a starter, Grants.gov, web or link grant
+   changes only the cells you fill in, and those become yours: later searches, page re-checks and
+   starter updates keep your value and note when the funder's page says something different.
+
 ## Sample Row
 
 | Grant Name | Granting Authority | Deadline | Amount Max | Description | Eligibility | Apply URL |
