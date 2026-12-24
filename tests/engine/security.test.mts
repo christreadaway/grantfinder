@@ -172,5 +172,11 @@ for (const [key, label] of [['sk-ant-spendcap-test-1', 'monthly spend cap (429)'
     !ordinary.text.includes('Menu') && !ordinary.text.includes('var a') && ordinary.links[0] === 'https://funder.example/b', ordinary.links);
 }
 
+{
+  const t = await guest();
+  const bad = await api('GET', '/api/jobs/%zz', { token: t });
+  check('a broken escape in an id -> 404, not a crash', bad.status === 404, bad);
+}
+
 mock.stop();
 finish();
