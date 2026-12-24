@@ -671,7 +671,7 @@ async function journey(browser) {
 
   await mock.reset();
   await mock.fixtures(FX.journeyFixtures());
-  await mock.latency({ default: 250, website_scan_v1: 1200, grant_match_batch_v1: 4000, section_draft_v1: 1600, voice_enforce_v1: 400, self_score_v1: 1200 });
+  await mock.latency({ default: 250, website_scan_v1: 1200, grant_match_batch_v2: 4000, section_draft_v1: 1600, voice_enforce_v1: 400, self_score_v1: 1200 });
   await site.reset();
 
   const context = await newContext(browser);
@@ -933,7 +933,7 @@ async function journey(browser) {
     // Give the mock real grant ids so scores look like Claude's (unknown ids are ignored).
     const grants = (await api('GET', '/api/grants', { token: S.token })).data || S.grants;
     const foundations = (await api('GET', '/api/grants/foundations', { token: S.token })).data || [];
-    await mock.fixtures({ grant_match_batch_v1: FX.matchFixture(grants, Array.isArray(foundations) ? foundations : []) });
+    await mock.fixtures({ grant_match_batch_v2: FX.matchFixture(grants, Array.isArray(foundations) ? foundations : []) });
 
     const before = await requestCount();
     const processButton = page.getByRole('button', { name: /Process Documents & Find Matches/ });
@@ -977,8 +977,8 @@ async function journey(browser) {
     check('.txt text reached Claude', docs.some((d) => d.prompt.includes('TXT-MARKER-1180')));
     check('.docx text reached Claude (Word extraction works)', docs.some((d) => d.prompt.includes('DOCX-MARKER-6604')));
     check('.pdf text reached Claude (PDF extraction works)', docs.some((d) => d.prompt.includes('PDF-MARKER-2201')));
-    const batches = await promptsFor('grant_match_batch_v1', before);
-    check('matching made grant_match_batch_v1 AI calls', batches.length >= 1, batches.length);
+    const batches = await promptsFor('grant_match_batch_v2', before);
+    check('matching made grant_match_batch_v2 AI calls', batches.length >= 1, batches.length);
     check('matching prompt includes the profile and document findings', batches.some((b) => b.prompt.includes(FX.ORG.name) && /Gym roof leaks/.test(b.prompt)), batches.map((b) => b.prompt.slice(0, 80)));
     check('matching prompt includes the questionnaire notes', batches.some((b) => b.prompt.includes('FREEFORM-MARKER')));
 
@@ -1610,7 +1610,7 @@ async function writerFlow(page, S, urgency) {
 async function basics(browser) {
   await mock.reset();
   await mock.fixtures(FX.journeyFixtures());
-  await mock.latency({ default: 200, web_discovery_v1: 3000, grant_match_batch_v1: 800 });
+  await mock.latency({ default: 200, web_discovery_v1: 3000, grant_match_batch_v2: 800 });
   const context = await newContext(browser);
   const page = await newPage(context, 'basics');
   let token = null;
@@ -2109,7 +2109,7 @@ async function errors(browser) {
     const uploaded = await api('POST', '/api/grants/upload', { token, form });
     check('two grants the hard filters must rule out were uploaded', uploaded.status === 200, `${uploaded.status} ${uploaded.text.slice(0, 200)}`);
     await goToStep(page, 'documents', 'sk-ant-test-e2e-3');
-    await failNext('grant_match_batch_v1', 1000);
+    await failNext('grant_match_batch_v2', 1000);
     try {
       await page.getByRole('button', { name: /Skip & Find Matches/ }).click();
       await page.getByText(/=== MATCHING COMPLETE ===|✗/).first().waitFor({ timeout: JOB_TIMEOUT });

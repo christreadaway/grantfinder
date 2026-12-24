@@ -10,6 +10,8 @@
 import { JOB_MAX_RUNTIME_MS } from '../config';
 import { ClaudeError, errorMessage, HttpError, isFatalClaudeError } from '../errors';
 import { jobsPrefix, type Job, type JobContext, type JobContinuation, type JobHandler } from '../jobs';
+import { applicantsFor } from '../lifecycle/applicants';
+import { listItems } from '../lifecycle/repo';
 import { logger } from '../log';
 import { crawlSite, type CrawlResult, type CrawlTiming } from '../net';
 import { getFoundations, getGrants, getMatchResults, getProfile, saveMatchResults, updateMatchResults, updateProfile } from '../repo';
@@ -27,7 +29,6 @@ import {
   mergeDocumentIntoProfile,
   mergeScanIntoProfile,
   minimalProfile,
-  NOT_AI_SCORED,
   NOT_SCORED_OUT_OF_TIME_DIRECT,
   parseDocumentSignals,
   parseQuestionnaire,
@@ -437,11 +438,11 @@ function withContinuation(ctx: JobContext, results: MatchResults, aiScored: numb
     return results;
   }
   if (aiScored === 0) {
-    ctx.note(`Part ${part}: Claude scored no grants this time, so matching stops here; ${pending} grant(s) stay marked "${NOT_AI_SCORED}"`);
+    ctx.note(`Part ${part}: Claude scored no grants this time, so matching stops here; ${pending} grant(s) stay unscored`);
     return results;
   }
   if (part >= MATCH_MAX_PARTS) {
-    ctx.note(`Stopped after ${part} parts; ${pending} grant(s) stay marked "${NOT_AI_SCORED}"`);
+    ctx.note(`Stopped after ${part} parts; ${pending} grant(s) stay unscored`);
     return results;
   }
   ctx.note(`Part ${part}: Claude scored ${aiScored} grant(s); the other ${pending} will be scored in part ${part + 1}`);
@@ -461,6 +462,7 @@ async function matchGrantsJob(ctx: JobContext): Promise<MatchJobResult> {
   ]);
   if (!grants.length) throw new HttpError(400, NO_GRANTS_FOR_MATCHING);
   if (!profile) throw new HttpError(400, NO_PROFILE_FOR_MATCHING);
+  const [applicants, projects] = await Promise.all([applicantsFor(ctx.userId, profile), listItems(ctx.userId, 'projects')]);
 
   const allGrants = withFoundations(grants, foundations, ctx.userId);
   const settings = matchSettings(ctx, startedAt);
@@ -470,6 +472,8 @@ async function matchGrantsJob(ctx: JobContext): Promise<MatchJobResult> {
   }
   const options: Omit<MatchRunOptions, 'grants'> = {
     profile,
+    applicants,
+    projects,
     userId: ctx.userId,
     claude: () => ctx.claude(),
     progress: (message) => ctx.progress(message),
@@ -479,7 +483,7 @@ async function matchGrantsJob(ctx: JobContext): Promise<MatchJobResult> {
   try {
     if (sessionId) return await matchRemaining(ctx, sessionId, part, allGrants, options);
 
-    await ctx.progress(`Checking ${allGrants.length} grants against hard requirements (location, deadline, status)...`);
+    await ctx.progress(`Checking ${allGrants.length} grants against the rules (who may apply, location, deadline, status)...`);
     const { results, run } = await matchGrantsWithRun({ grants: allGrants, ...options });
     await ctx.progress('Saving results...');
     await saveMatchResults(results);

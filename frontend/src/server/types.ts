@@ -35,8 +35,11 @@ export const RELIGIOUS_ELIGIBILITY_VALUES: ReligiousEligibility[] = ['eligible',
 export type ApplicantType = 'school' | 'parish' | 'diocese' | 'teacher' | 'family' | 'nonprofit';
 export const APPLICANT_TYPES: ApplicantType[] = ['school', 'parish', 'diocese', 'teacher', 'family', 'nonprofit'];
 
-/** excellent 85-100, good 70-84, possible 50-69, weak 25-49, not_eligible 0-24 */
-export type MatchScoreTier = 'excellent' | 'good' | 'possible' | 'weak' | 'not_eligible';
+/**
+ * How well a grant lines up, from its fit index: excellent 85-100, good 70-84, possible 50-69, weak
+ * under 50. unscored: not assessed (it has no index). not_eligible: a rule in code failed.
+ */
+export type MatchScoreTier = 'excellent' | 'good' | 'possible' | 'weak' | 'not_eligible' | 'unscored';
 
 export type DiscoverySource = 'seed' | 'grants_gov' | 'web_discovery';
 
@@ -209,7 +212,8 @@ export interface OrganizationProfile {
   security_concerns: string[];
   current_initiatives: string[];
 
-  is_501c3: boolean;
+  /** What the profile says: true yes, false no, null nobody has said. True is not proof: eligibility reads the applicant's confirmed tax status. */
+  is_501c3: boolean | null;
   has_school: boolean;
   has_food_pantry: boolean;
   has_outreach_programs: boolean;
@@ -257,7 +261,7 @@ export function normalizeProfile(input: Partial<OrganizationProfile> & { user_id
     program_needs: list(input.program_needs),
     security_concerns: list(input.security_concerns),
     current_initiatives: list(input.current_initiatives),
-    is_501c3: input.is_501c3 ?? true,
+    is_501c3: typeof input.is_501c3 === 'boolean' ? input.is_501c3 : null,
     has_school: input.has_school ?? false,
     has_food_pantry: input.has_food_pantry ?? false,
     has_outreach_programs: input.has_outreach_programs ?? false,
@@ -283,12 +287,30 @@ export function normalizeProfile(input: Partial<OrganizationProfile> & { user_id
 // Matching
 // =============================================================================
 
+/** The parts of the first scoring method (before the fit index). Read from older saved results, never written. */
 export interface MatchScoreBreakdown {
   eligibility_fit: number; // 40% weight
   need_alignment: number; // 30%
   capacity_signals: number; // 15%
   timing: number; // 10%
   completeness: number; // 5%
+}
+
+export type FitCriterionId = 'project_priorities' | 'comparable_awards' | 'evidence_outcomes' | 'readiness' | 'timeline_effort';
+
+/** The fit index's parts: Claude rates each criterion, code does the arithmetic (services/fitIndex.ts). */
+export interface FitBreakdown {
+  /** 0-100, or null when there was too little to tell. */
+  criteria: Record<FitCriterionId, number | null>;
+  /** Share of the total weight that could be rated, 0-100. */
+  coverage: number;
+}
+
+/** Short fingerprints of what a match was based on, so a later change can be noticed. */
+export interface MatchBasis {
+  grant: string;
+  profile: string;
+  applicants: string;
 }
 
 export interface GrantMatch extends GrantDetails {
@@ -301,9 +323,13 @@ export interface GrantMatch extends GrantDetails {
   contact: string;
   category: GrantCategory;
   geo_qualified: GeoQualified;
-  score: number;
+  /** The fit index, 0-100: how well it lines up, not the odds of winning. Null when not assessed or not eligible. */
+  score: number | null;
   score_tier: MatchScoreTier;
-  score_breakdown: MatchScoreBreakdown;
+  /** Set for matches scored with the fit index. */
+  fit?: FitBreakdown | null;
+  /** Only on results saved before the fit index. */
+  score_breakdown?: MatchScoreBreakdown | null;
   explanation: string;
   evidence: string[];
   is_shortlisted: boolean;
@@ -311,6 +337,12 @@ export interface GrantMatch extends GrantDetails {
   grant_removed?: boolean;
   /** Set when results are read and the grant's current record rules it out (closed, excluded, deadline passed): the score it had when it was matched. */
   score_before?: number | null;
+  basis?: MatchBasis | null;
+  /** Worked out when results are read, never stored: the rules' decision for the best applicant today. */
+  eligibility?: EligibilityDecision | null;
+  /** Worked out when results are read: something this match was based on has changed since. */
+  stale?: boolean;
+  stale_reason?: string | null;
 }
 
 export interface MatchResults {
@@ -324,6 +356,12 @@ export interface MatchResults {
   possible_matches: number;
   weak_matches: number;
   not_eligible: number;
+  /** Not assessed: in no other count, and never a top pick. */
+  unscored_matches?: number;
+  /** Worked out when results are read: how many matches are in each lane, out of date, or missing because the grant came later. */
+  lanes?: Record<OpportunityLane, number>;
+  stale_matches?: number;
+  grants_added_since?: number;
   created_at: string;
   expires_at: string;
 }

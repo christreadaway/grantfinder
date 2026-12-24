@@ -86,7 +86,7 @@ function journeyFixtures() {
       other_signals: ['Capital campaign underway for roof and playground'],
     }),
     // Real scores need real grant ids; matchFixture() replaces this once the grants exist.
-    grant_match_batch_v1: '[]',
+    grant_match_batch_v2: '[]',
     grant_spec_v1: JSON.stringify({
       required_sections: SECTIONS,
       format_constraints: ['Submit through the online grant portal', 'Attach proof of Catholic affiliation'],
@@ -162,8 +162,7 @@ function matchFixture(grants, foundations = []) {
     return {
       grant_id: key,
       grant_name: name,
-      score,
-      score_breakdown: { eligibility_fit: score, need_alignment: score, capacity_signals: 70, timing: 80, completeness: 60 },
+      criteria: { project_priorities: score, comparable_awards: score, evidence_outcomes: score, readiness: score, timeline_effort: score },
       explanation: `E2E score for ${name}.`,
       evidence: ['Parish and school in Exampleville, TX'],
     };

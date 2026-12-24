@@ -509,7 +509,7 @@ check(
   matchE.status === 200 && matchE.data.matches.length === EXCLUDED_PHRASES.length && notEligibleMisses.length === 0,
   { status: matchE.status, misses: notEligibleMisses, first: matchE.data?.matches?.[0] },
 );
-const callsE = (await mock.requests()).filter((r) => r.prompt_id === 'grant_match_batch_v1');
+const callsE = (await mock.requests()).filter((r) => r.prompt_id === 'grant_match_batch_v2');
 check('matching: no Claude call at all when every grant is ruled out by its religious words', callsE.length === 0, callsE.length);
 
 // Mixed workbook: the excluded ones never reach Claude; the others do, with their words stored.
@@ -565,14 +565,13 @@ check('a past date cell with a time is stored as its date, so the deadline reads
 await mock.reset();
 const scoreItem = (id: string, score: number) => ({
   grant_id: id,
-  score,
-  score_breakdown: { eligibility_fit: score, need_alignment: score, capacity_signals: score, timing: score, completeness: score },
+  criteria: { project_priorities: score, comparable_awards: score, evidence_outcomes: score, readiness: score, timeline_effort: score },
   explanation: `Mock score for ${id}`,
   evidence: ['Mock evidence'],
 });
-await mock.fixtures({ grant_match_batch_v1: JSON.stringify(KEPT_ROWS.map(([name], index) => scoreItem(byName(grantsM, name)?.id, 80 - index))) });
+await mock.fixtures({ grant_match_batch_v2: JSON.stringify(KEPT_ROWS.map(([name], index) => scoreItem(byName(grantsM, name)?.id, 80 - index))) });
 const matchM = await call('POST', '/api/processing/match-grants', { token: tokenM });
-const promptsM = (await mock.requests()).filter((r) => r.prompt_id === 'grant_match_batch_v1').map((r) => r.prompt);
+const promptsM = (await mock.requests()).filter((r) => r.prompt_id === 'grant_match_batch_v2').map((r) => r.prompt);
 check('mixed matching runs', matchM.status === 200 && matchM.data.matches.length === KEPT_ROWS.length + 4, matchM.status);
 check(
   'mixed matching: the excluded phrasings are Not Eligible and never in a Claude prompt',

@@ -112,8 +112,7 @@ function profileIn(userId: string, state: string, city = '[City]', extra: Record
 
 const scoreItem = (id: string, score: number) => ({
   grant_id: id,
-  score,
-  score_breakdown: { eligibility_fit: score, need_alignment: score, capacity_signals: score, timing: score, completeness: score },
+  criteria: { project_priorities: score, comparable_awards: score, evidence_outcomes: score, readiness: score, timeline_effort: score },
   explanation: `Mock score for ${id}`,
   evidence: ['Mock evidence'],
 });
@@ -134,7 +133,7 @@ function promptGrants(prompts: string[]): Json[] {
 }
 
 async function matchPrompts(): Promise<string[]> {
-  return (await mock.requests()).filter((r) => r.prompt_id === 'grant_match_batch_v1').map((r) => r.prompt);
+  return (await mock.requests()).filter((r) => r.prompt_id === 'grant_match_batch_v2').map((r) => r.prompt);
 }
 
 function parseCsv(text: string): string[][] {
@@ -585,7 +584,7 @@ await repo.saveGrants(userR.id, [
   rGrant(R.ROLLING, 'Example Rolling Grant', { status: 'Rolling' }),
 ]);
 await mock.reset();
-await mock.fixtures({ grant_match_batch_v1: JSON.stringify(Object.entries(SCORES).map(([id, score]) => scoreItem(id, score))) });
+await mock.fixtures({ grant_match_batch_v2: JSON.stringify(Object.entries(SCORES).map(([id, score]) => scoreItem(id, score))) });
 const runR = await call('POST', '/api/processing/match-grants', { token: tokenR });
 const byIdIn = (results: Json, id: string): Json => results?.matches?.find((m: Json) => m.grant_id === id);
 check(
@@ -791,7 +790,7 @@ check('...and the stored results are still untouched', JSON.stringify(await repo
 
 // Matching again as an Ohio school: the Texas-place grants are ruled out before Claude.
 await mock.reset();
-await mock.fixtures({ grant_match_batch_v1: JSON.stringify(Object.entries(SCORES).map(([id, score]) => scoreItem(id, score))) });
+await mock.fixtures({ grant_match_batch_v2: JSON.stringify(Object.entries(SCORES).map(([id, score]) => scoreItem(id, score))) });
 const runOhio = await call('POST', '/api/processing/match-grants', { token: tokenR });
 const ohioPrompts = await matchPrompts();
 const sentOhio = promptGrants(ohioPrompts).map((g: Json) => g.id);
@@ -822,7 +821,7 @@ await repo.saveGrants(userT.id, [
   grantRecord(userT.id, T.mine, 'Example My Own Grant', { source: 'upload' }),
 ]);
 await mock.reset();
-await mock.fixtures({ grant_match_batch_v1: JSON.stringify([scoreItem(T.dropped, 91), scoreItem(T.kept, 86), scoreItem(T.mine, 77)]) });
+await mock.fixtures({ grant_match_batch_v2: JSON.stringify([scoreItem(T.dropped, 91), scoreItem(T.kept, 86), scoreItem(T.mine, 77)]) });
 const runT = await call('POST', '/api/processing/match-grants', { token: tokenT });
 check('matching the three grants', runT.status === 200 && runT.data.excellent_matches === 2 && runT.data.good_matches === 1, runT.data?.matches?.map((m: Json) => [m.grant_name, m.score]));
 const appT = await api('POST', '/api/writer/applications', { token: tokenT, json: { grant_id: T.kept } });
@@ -861,7 +860,7 @@ await repo.saveGrants(userF.id, fGrants);
 await repo.saveFoundations(userF.id, fFoundations);
 await mock.reset();
 await mock.fixtures({
-  grant_match_batch_v1: JSON.stringify([
+  grant_match_batch_v2: JSON.stringify([
     ...fGrants.map((g: Json) => scoreItem(g.id, 70)),
     ...fFoundations.map((f: Json) => ({ ...scoreItem(`${f.foundation_name} (Foundation)`, 60), grant_name: `${f.foundation_name} (Foundation)` })),
   ]),
@@ -930,7 +929,7 @@ await repo.saveGrants(userP.id, [
   grantRecord(userP.id, 'grant_0000000e0002', 'Example School Grant', { applicants: ['school', 'nonprofit'] }),
 ]);
 await mock.reset();
-await mock.fixtures({ grant_match_batch_v1: JSON.stringify([scoreItem('grant_0000000e0001', 40), scoreItem('grant_0000000e0002', 80)]) });
+await mock.fixtures({ grant_match_batch_v2: JSON.stringify([scoreItem('grant_0000000e0001', 40), scoreItem('grant_0000000e0002', 80)]) });
 const runP = await call('POST', '/api/processing/match-grants', { token: tokenP });
 const pSent = promptGrants(await matchPrompts());
 const pTeacher = pSent.find((g: Json) => g.id === 'grant_0000000e0001');

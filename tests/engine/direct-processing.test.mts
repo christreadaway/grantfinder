@@ -105,8 +105,7 @@ async function matchingUser(count: number, prefix: string) {
   const answer = JSON.stringify(
     grants.map((g, i) => ({
       grant_id: g.id,
-      score: 40 + (i % 55),
-      score_breakdown: { eligibility_fit: 80, need_alignment: 70, capacity_signals: 60, timing: 50, completeness: 40 },
+      criteria: Object.fromEntries(['project_priorities', 'comparable_awards', 'evidence_outcomes', 'readiness', 'timeline_effort'].map((key) => [key, 40 + (i % 55)])),
       explanation: `Scored ${g.grant_name}`,
       evidence: [],
     })),
@@ -120,9 +119,9 @@ async function matchingUser(count: number, prefix: string) {
 
 const m = await matchingUser(100, 'dm');
 await mock.reset();
-await mock.fixtures({ grant_match_batch_v1: m.answer });
+await mock.fixtures({ grant_match_batch_v2: m.answer });
 // Each scoring call takes 3 of the 5 seconds: one wave of 8 batches fits, a second doesn't.
-await mock.delay('grant_match_batch_v1', 3000);
+await mock.delay('grant_match_batch_v2', 3000);
 const startM = await api('POST', '/api/processing/match-grants', { token: m.token });
 check(
   'match-grants in direct mode answers 202 {job_id, run: "direct"} (the website then runs it with POST /api/jobs/{id}/run)',
@@ -138,8 +137,8 @@ check(
   part1.status === 'done' && part1Matches.length === 100 &&
     part1Matches.filter((x) => x.explanation.startsWith('Scored ')).length === 80 &&
     part1Matches.filter((x) => x.explanation === ai.NOT_SCORED_OUT_OF_TIME_DIRECT).length === 20 &&
-    (await requestsFor('grant_match_batch_v1')).length === 8 && inTime(part1Job),
-  { status: part1.status, ms: ranFor(part1Job), calls: (await requestsFor('grant_match_batch_v1')).length, error: part1.error },
+    (await requestsFor('grant_match_batch_v2')).length === 8 && inTime(part1Job),
+  { status: part1.status, ms: ranFor(part1Job), calls: (await requestsFor('grant_match_batch_v2')).length, error: part1.error },
 );
 check(
   'part 1 hands the website a follow-up request for the rest (__continue) and says so in the job notes',
@@ -164,7 +163,7 @@ check(
     finalMatches.every((x, i) => i === 0 || finalMatches[i - 1].score >= x.score) &&
     finalM.data.excellent_matches === finalMatches.filter((x) => x.score >= 85).length &&
     finalM.data.not_eligible === finalMatches.filter((x) => x.score < 25).length &&
-    (await requestsFor('grant_match_batch_v1')).length === 10 && inTime(part2Job),
+    (await requestsFor('grant_match_batch_v2')).length === 10 && inTime(part2Job),
   { status: finalM.status, detail: finalM.data?.detail, ms: ranFor(part2Job), notes: part2Job?.notes },
 );
 const latestM = await api('GET', '/api/processing/match-results/latest', { token: m.token });
@@ -177,8 +176,8 @@ check(
 // Calls still running at the cutoff are stopped and labeled honestly.
 const s = await matchingUser(25, 'ds');
 await mock.reset();
-await mock.fixtures({ grant_match_batch_v1: s.answer });
-await mock.delay('grant_match_batch_v1', 7000);
+await mock.fixtures({ grant_match_batch_v2: s.answer });
+await mock.delay('grant_match_batch_v2', 7000);
 const stuck = await call('POST', '/api/processing/match-grants', { token: s.token });
 const stuckJob = await storedJob(s.userId, stuck.jobId);
 check(

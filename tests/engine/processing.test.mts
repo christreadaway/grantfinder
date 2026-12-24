@@ -1001,18 +1001,19 @@ check(
   'match results shape and tier counts (15 grants incl. 1 foundation)',
   match.status === 200 && /^match_/.test(results.session_id) && results.user_id === userA && results.profile_id === userA &&
     results.total_grants_evaluated === 15 && results.matches.length === 15 && results.excellent_matches === 3 && results.good_matches === 3 &&
-    results.possible_matches === 4 && results.weak_matches === 1 && results.not_eligible === 4,
+    results.possible_matches === 3 && results.weak_matches === 2 && results.not_eligible === 3 && results.unscored_matches === 1,
   { ...results, matches: results?.matches?.map((m: Json) => [m.grant_id, m.score]) },
 );
+const rank = (m: Json): number => (m.score_tier === 'not_eligible' ? -2 : (m.score ?? -1));
 check(
-  'matches sorted by score, every field the dashboard and export read present',
-  results.matches.every((m: Json, i: number) => i === 0 || results.matches[i - 1].score >= m.score) &&
+  'matches sorted by fit (unscored after, not eligible last), every field the dashboard and export read present',
+  results.matches.every((m: Json, i: number) => i === 0 || rank(results.matches[i - 1]) >= rank(m)) &&
     results.matches.every((m: Json) =>
       typeof m.grant_id === 'string' && typeof m.grant_name === 'string' && typeof m.funder === 'string' && typeof m.amount === 'string' &&
       typeof m.deadline === 'string' && typeof m.url === 'string' && typeof m.contact === 'string' && typeof m.category === 'string' &&
-      typeof m.geo_qualified === 'string' && Number.isInteger(m.score) && ['excellent', 'good', 'possible', 'weak', 'not_eligible'].includes(m.score_tier) &&
+      typeof m.geo_qualified === 'string' && (['unscored', 'not_eligible'].includes(m.score_tier) ? m.score === null : Number.isInteger(m.score) && ['excellent', 'good', 'possible', 'weak'].includes(m.score_tier)) &&
       typeof m.explanation === 'string' && Array.isArray(m.evidence) && m.is_shortlisted === false &&
-      ['eligibility_fit', 'need_alignment', 'capacity_signals', 'timing', 'completeness'].every((k) => typeof m.score_breakdown?.[k] === 'number')),
+      (m.score === null || (m.fit.coverage >= 50 && Object.keys(m.fit.criteria).length === 5)) && typeof m.basis?.grant === 'string'),
   results.matches[0],
 );
 check(
@@ -1021,11 +1022,11 @@ check(
   [results.created_at, results.expires_at],
 );
 check(
-  'hard filters: CLOSED, deadline passed, geography "No" -> 0 / not eligible with the Python reasons',
-  byId(results, 'grant_pt_04').score === 0 && byId(results, 'grant_pt_04').explanation === 'This grant is marked CLOSED in the database.' &&
+  'hard filters: CLOSED, deadline passed, geography "No" -> no score, not eligible, with the reasons',
+  byId(results, 'grant_pt_04').score === null && byId(results, 'grant_pt_04').explanation === 'This grant is marked CLOSED in the database.' &&
     byId(results, 'grant_pt_05').explanation === "Deadline passed (2020-01-15). Check the funder's website for the next cycle." &&
     byId(results, 'grant_pt_06').explanation === "This grant's geographic restriction excludes your organization per the grant database." &&
-    byId(results, 'grant_pt_06').score_tier === 'not_eligible' && byId(results, 'grant_pt_06').score_breakdown.completeness === 100,
+    byId(results, 'grant_pt_06').score_tier === 'not_eligible' && byId(results, 'grant_pt_06').fit === null,
   [byId(results, 'grant_pt_04'), byId(results, 'grant_pt_05')],
 );
 check(
@@ -1034,16 +1035,16 @@ check(
   [byId(results, 'grant_pt_03'), byId(results, 'grant_pt_07')],
 );
 check(
-  'AI scores parsed: "78%" -> 78, 105 -> 100, missing score -> weighted breakdown (78), name in grant_id matched, first duplicate wins',
+  'fit index computed from the ratings: 92 from the weights, "78%" -> 78, 105 -> 100, null and "N/A" left out (78 over 60 of 100), Claude\'s own score ignored, name in grant_id matched, first duplicate wins',
   byId(results, 'grant_pt_02').score === 78 && byId(results, 'grant_pt_02').score_tier === 'good' && byId(results, 'grant_pt_10').score === 100 &&
-    byId(results, 'grant_pt_11').score === 78 && byId(results, 'grant_pt_12').score === 55 && byId(results, 'grant_pt_14').score === 70 &&
+    byId(results, 'grant_pt_11').score === 78 && byId(results, 'grant_pt_11').fit.coverage === 60 && byId(results, 'grant_pt_03').score === 88 && byId(results, 'grant_pt_12').score === 55 && byId(results, 'grant_pt_14').score === 70 &&
     byId(results, 'grant_pt_01').score === 92 && byId(results, 'grant_pt_01').evidence[0] === 'Capital campaign to replace the parish hall roof' &&
-    byId(results, 'grant_pt_09').score_tier === 'not_eligible' && byId(results, 'grant_pt_08').score_tier === 'weak',
+    byId(results, 'grant_pt_09').score_tier === 'weak' && byId(results, 'grant_pt_08').score_tier === 'weak',
   results.matches.map((m: Json) => [m.grant_id, m.score, m.score_tier]),
 );
 check(
   'coverage guarantee: a grant the answer skipped is listed and says plainly it was not AI-scored',
-  byId(results, 'grant_pt_13')?.score === 50 && byId(results, 'grant_pt_13').explanation === "Not AI-scored: Claude's answer skipped this grant. Re-run matching for a real score.",
+  byId(results, 'grant_pt_13')?.score === null && byId(results, 'grant_pt_13').score_tier === 'unscored' && byId(results, 'grant_pt_13').explanation === "Not AI-scored: Claude's answer skipped this grant. Run matching again to score it.",
   byId(results, 'grant_pt_13'),
 );
 const fdn = results.matches.find((m: Json) => m.grant_name === 'Example Catholic Foundation (Foundation)');
@@ -1060,7 +1061,7 @@ check(
     resolvedGrant?.grant_name === 'Parish Hall Roof Repair Fund' && (await ai.getGrantOrFoundation(userA, 'grant_000000000000')) === null,
   [resolvedFoundation?.grant_name, resolvedGrant?.grant_name],
 );
-const matchPrompts = await prompts('grant_match_batch_v1');
+const matchPrompts = await prompts('grant_match_batch_v2');
 check(
   'grants scored in batches of 10 (2 calls for 12 grants); filtered grants never sent to Claude',
   matchPrompts.length === 2 && matchPrompts.every((p) => p.includes("TODAY'S DATE: ") && p.includes('ORGANIZATION PROFILE:')) &&
@@ -1133,9 +1134,9 @@ await mock.reset();
 const laMatch = await call('POST', '/api/processing/match-grants', { token: tokenA });
 check(
   'Texas-only grant for a Louisiana parish -> not eligible with the Python reason, no AI call for it',
-  laMatch.status === 200 && byId(laMatch.data, 'grant_pt_03').score === 0 &&
+  laMatch.status === 200 && byId(laMatch.data, 'grant_pt_03').score === null &&
     byId(laMatch.data, 'grant_pt_03').explanation === 'Geographic restriction: this grant is limited to Texas organizations, and your organization is in Louisiana.' &&
-    laMatch.data.not_eligible === 5 && !(await prompts('grant_match_batch_v1')).some((p) => p.includes('grant_pt_03')),
+    laMatch.data.not_eligible === 4 && !(await prompts('grant_match_batch_v2')).some((p) => p.includes('grant_pt_03')),
   byId(laMatch.data, 'grant_pt_03'),
 );
 const latest2 = await api('GET', '/api/processing/match-results/latest', { token: tokenA });
@@ -1149,10 +1150,9 @@ const randomGrants = ['A', 'B', 'C'].map((letter) => grant(userE, crypto.randomU
 await repo.saveGrants(userE, randomGrants as Json);
 await api('PUT', '/api/processing/profile', { token: tokenE, json: { organization_name: 'Test Parish', organization_type: 'parish', city: 'Exampleville', state: 'TX' } });
 await mock.fixtures({
-  grant_match_batch_v1: JSON.stringify(randomGrants.map((g, index) => ({
+  grant_match_batch_v2: JSON.stringify(randomGrants.map((g, index) => ({
     grant_id: g.id,
-    score: [91, 73, 40][index],
-    score_breakdown: { eligibility_fit: 90, need_alignment: 80, capacity_signals: 70, timing: 60, completeness: 50 },
+    criteria: Object.fromEntries(['project_priorities', 'comparable_awards', 'evidence_outcomes', 'readiness', 'timeline_effort'].map((key) => [key, [91, 73, 40][index]])),
     explanation: `Injected score for ${g.grant_name}`,
     evidence: ['Injected evidence'],
   }))),
@@ -1168,22 +1168,22 @@ await mock.reset();
 
 const beforeFailures = (await api('GET', '/api/processing/match-results/latest', { token: tokenA })).data.session_id;
 // Overloaded for the whole run: the first pass and the one retry pass both fail.
-await mock.fail('grant_match_batch_v1', 529, 'overloaded_error', 100);
+await mock.fail('grant_match_batch_v2', 529, 'overloaded_error', 100);
 const busy = await call('POST', '/api/processing/match-grants', { token: tokenA });
 const unscored = busy.data?.matches?.filter((m: Json) => m.score_tier !== 'not_eligible') ?? [];
 check(
   'Claude overloaded during matching -> job still finishes; every unscored grant says so plainly',
-  busy.status === 200 && unscored.length === 11 &&
-    unscored.every((m: Json) => m.explanation === 'Not AI-scored: Claude was unavailable (overloaded). Re-run matching for a real score.' &&
-      m.score === 50 && m.score_tier === 'possible' && m.evidence.length === 0) &&
-    busy.data.not_eligible === 4 && byId(busy.data, 'grant_pt_04').explanation === 'This grant is marked CLOSED in the database.',
+  busy.status === 200 && unscored.length === 12 &&
+    unscored.every((m: Json) => m.explanation === 'Not AI-scored: Claude was unavailable (overloaded). Run matching again to score it.' &&
+      m.score === null && m.score_tier === 'unscored' && m.evidence.length === 0) &&
+    busy.data.not_eligible === 3 && busy.data.unscored_matches === 12 && busy.data.possible_matches === 0 && byId(busy.data, 'grant_pt_04').explanation === 'This grant is marked CLOSED in the database.',
   busy.data?.matches?.slice(0, 2),
 );
 await mock.reset();
 
 // A passing overload: both batches fail all 3 client attempts (6 calls), then
 // the one-batch-at-a-time retry pass scores them for real.
-await mock.fail('grant_match_batch_v1', 529, 'overloaded_error', 6);
+await mock.fail('grant_match_batch_v2', 529, 'overloaded_error', 6);
 const recovered = await call('POST', '/api/processing/match-grants', { token: tokenA });
 const stillUnscored = (recovered.data?.matches ?? []).filter((m: Json) => String(m.explanation).startsWith('Not AI-scored: Claude was unavailable'));
 const retryReport = (await api('GET', '/api/debug/report', { token: tokenA })).text;
@@ -1195,7 +1195,7 @@ check(
 await mock.reset();
 
 const beforeFatal = (await api('GET', '/api/processing/match-results/latest', { token: tokenA })).data.session_id;
-await mock.fail('grant_match_batch_v1', 401, 'authentication_error', 5);
+await mock.fail('grant_match_batch_v2', 401, 'authentication_error', 5);
 const fatal = await call('POST', '/api/processing/match-grants', { token: tokenA });
 const afterFatal = (await api('GET', '/api/processing/match-results/latest', { token: tokenA })).data.session_id;
 check(
@@ -1206,8 +1206,8 @@ check(
 await mock.reset();
 
 await mock.fixtures({
-  grant_match_batch_v1: {
-    text: '[\n  {"grant_id": "grant_pt_01", "score": 90, "score_breakdown": {"eligibility_fit": 90, "need_alignment": 90, "capacity_signals": 90, "timing": 90, "completeness": 90}, "explanation": "Roof fits.", "evidence": ["Roof"]},\n  {"grant_id": "grant_pt_02", "score": 7',
+  grant_match_batch_v2: {
+    text: '[\n  {"grant_id": "grant_pt_01", "criteria": {"project_priorities": 90, "comparable_awards": 90, "evidence_outcomes": 90, "readiness": 90, "timeline_effort": 90}, "explanation": "Roof fits.", "evidence": ["Roof"]},\n  {"grant_id": "grant_pt_02", "criteria": {"project_priorities": 7',
     stop_reason: 'max_tokens',
   },
 });
@@ -1218,12 +1218,12 @@ check(
     byId(truncated.data, 'grant_pt_02').explanation.startsWith('Not AI-scored:'),
   [byId(truncated.data, 'grant_pt_01'), byId(truncated.data, 'grant_pt_02')],
 );
-await mock.fixtures({ grant_match_batch_v1: 'I am sorry, but I cannot score these grants.' });
+await mock.fixtures({ grant_match_batch_v2: 'I am sorry, but I cannot score these grants.' });
 const unreadable = await call('POST', '/api/processing/match-grants', { token: tokenA });
 check(
   'unreadable answer -> grants marked "Not AI-scored: Claude\'s answer could not be read"',
   unreadable.status === 200 &&
-    unreadable.data.matches.filter((m: Json) => m.score_tier !== 'not_eligible').every((m: Json) => m.explanation === "Not AI-scored: Claude's answer could not be read. Re-run matching for a real score."),
+    unreadable.data.matches.filter((m: Json) => m.score_tier !== 'not_eligible').every((m: Json) => m.explanation === "Not AI-scored: Claude's answer could not be read. Run matching again to score it."),
   unreadable.data?.matches?.[0],
 );
 await mock.reset();

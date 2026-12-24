@@ -80,6 +80,11 @@ export function parseProfileBody(body: Record<string, unknown>): Partial<Organiz
   }
   for (const field of BOOLEANS) {
     if (body[field] === undefined) continue;
+    // Nobody has said yet: the only yes/no fact where "unknown" is kept apart from "no".
+    if (field === 'is_501c3' && (body[field] === null || body[field] === '')) {
+      out[field] = null;
+      continue;
+    }
     const value = booleanValue(body[field]);
     if (value === undefined) problems.push(`${field} must be true or false`);
     else out[field] = value;

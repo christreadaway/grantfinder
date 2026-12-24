@@ -12,7 +12,7 @@ import { logger } from '../log';
 import { getMatchResults } from '../repo';
 import type { Router } from '../router';
 import { buildExport, EXPORT_FORMATS, PDF_NOTICE, type ExportFile, type ExportFormat } from '../services/exportResults';
-import { currentMatchResults } from './processing';
+import { currentMatchResults } from '../services/matchResults';
 
 function exportFormat(value: unknown): ExportFormat {
   if (value === undefined || value === null || value === '') {
@@ -80,7 +80,7 @@ export function registerExportRoutes(router: Router): void {
       { id: 'csv', name: 'CSV', description: 'Spreadsheet format' },
       { id: 'md', name: 'Markdown', description: 'Formatted text' },
       { id: 'pdf', name: 'PDF', description: 'Print-ready report (delivered as Markdown for now; print it to PDF)' },
-      { id: 'ics', name: 'Calendar', description: 'Upcoming deadlines with reminders 2 weeks and 3 days before (Google, Outlook, Apple Calendar)' },
+      { id: 'ics', name: 'Calendar', description: 'Posted deadlines with reminders 2 weeks and 3 days before; yearly estimates are labeled (Google, Outlook, Apple Calendar)' },
     ],
   }));
 }

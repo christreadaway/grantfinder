@@ -626,12 +626,11 @@ check(
 await mock.reset();
 const scoreItem = (id: string, score: number) => ({
   grant_id: id,
-  score,
-  score_breakdown: { eligibility_fit: score, need_alignment: score, capacity_signals: score, timing: score, completeness: score },
+  criteria: { project_priorities: score, comparable_awards: score, evidence_outcomes: score, readiness: score, timeline_effort: score },
   explanation: `Mock score for ${id}`,
   evidence: ['Mock evidence'],
 });
-await mock.fixtures({ grant_match_batch_v1: JSON.stringify([scoreItem(FULL_ID, 88), scoreItem(BARE_ID, 72), scoreItem(UNCLEAR_ID, 55)]) });
+await mock.fixtures({ grant_match_batch_v2: JSON.stringify([scoreItem(FULL_ID, 88), scoreItem(BARE_ID, 72), scoreItem(UNCLEAR_ID, 55)]) });
 const matchRun = await call('POST', '/api/processing/match-grants', { token: tokenM });
 const matchOf = (results: Json, id: string) => results?.matches?.find((m: Json) => m.grant_id === id);
 const exclMatch = matchOf(matchRun.data, EXCL_ID);
@@ -641,7 +640,7 @@ check(
   exclMatch?.score === 0 && exclMatch?.score_tier === 'not_eligible' && exclMatch?.explanation === ai.RELIGIOUS_EXCLUDED_REASON && exclMatch?.religious_eligibility === 'excluded',
   exclMatch,
 );
-const matchPrompts = (await mock.requests()).filter((r) => r.prompt_id === 'grant_match_batch_v1').map((r) => r.prompt);
+const matchPrompts = (await mock.requests()).filter((r) => r.prompt_id === 'grant_match_batch_v2').map((r) => r.prompt);
 check(
   'the excluded grant is never sent to Claude',
   matchPrompts.length >= 1 && matchPrompts.every((p) => !p.includes(EXCL_ID) && !p.includes(EXCL_NAME)),

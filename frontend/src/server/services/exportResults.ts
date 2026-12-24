@@ -8,8 +8,10 @@
  * the same zone the deadline checks use, instead of the server's UTC clock.
  */
 import { HttpError } from '../errors';
-import { addDaysIso, deadlineTimeZone, parseDeadline, todayIso } from '../deadlines';
-import type { GrantMatch, MatchResults } from '../types';
+import { addDaysIso, deadlineTimeZone, todayIso } from '../deadlines';
+import type { GrantMatch, MatchResults, OpportunityLane } from '../types';
+import { FIT_CRITERIA, FIT_LABELS, FIT_WEIGHTS } from './fitIndex';
+import { deadlineInfo, freshnessOf } from './grantTiming';
 
 export type ExportFormat = 'pdf' | 'csv' | 'md' | 'ics';
 export const EXPORT_FORMATS: ExportFormat[] = ['pdf', 'csv', 'md', 'ics'];
@@ -83,24 +85,40 @@ export function generatedLabel(date: Date): string {
 // =============================================================================
 
 const CSV_HEADER = [
-  'Rank', 'Grant Name', 'Funder', 'Amount', 'Deadline', 'Score (%)', 'Tier', 'Status', 'Category', 'Geo Qualified', 'Contact', 'URL', 'Explanation',
+  'Rank', 'Grant Name', 'Funder', 'Amount', 'Deadline', 'Fit (0-100)', 'Tier', 'Status', 'Category', 'Geo Qualified', 'Contact', 'URL', 'Explanation',
   'Geography', 'Religious Eligibility', 'Deadline Notes', 'Typical Award', 'Funder Priorities', 'Eligibility Notes', 'Last Verified', 'Confidence',
   'Past Award Levels', 'Catholic School Track Record', 'Funder Outlook',
+  'Where It Stands', 'Who Submits', 'To Confirm', 'Fit Coverage (0-100)', 'Changed Since Matching',
 ];
+
+/** The fit index as a cell: the number, or in words why there is none. Never a percent. */
+export function fitCell(match: GrantMatch): string {
+  if (match.score_tier === 'not_eligible') return 'Not eligible';
+  return typeof match.score === 'number' && Number.isFinite(match.score) ? String(match.score) : 'Not assessed';
+}
+
+/** How each lane reads (the same words as the results page). */
+export const LANE_LABELS: Record<OpportunityLane, string> = { pursue: 'Pursue now', verify: 'Verify first', watch: 'Watch', not_eligible: 'Not eligible' };
+
+/** What is left to confirm before applying, each task once. */
+export function tasksOf(match: GrantMatch): string[] {
+  if (!match.eligibility || match.eligibility.outcome === 'fail') return [];
+  return [...new Set(match.eligibility.rules.map((rule) => rule.task ?? '').filter(Boolean))];
+}
 
 /** The Status of a grant that is no longer in the person's grant database (retired or deleted after matching). */
 export const STATUS_REMOVED = 'Removed: no longer in your grant database';
 
 /**
  * Where a match stands today, in words: removed from the grant database; ruled out since it was
- * matched ("CLOSED; not eligible now (was 88%)"); otherwise the grant's current status (OPEN,
+ * matched ("CLOSED; not eligible now (fit was 88)"); otherwise the grant's current status (OPEN,
  * Rolling, Check deadline, CLOSED), or nothing for results saved before status was carried.
  */
 export function matchStatusLabel(match: GrantMatch): string {
   if (match.grant_removed) return STATUS_REMOVED;
   const status = match.status ?? '';
   if (typeof match.score_before === 'number') {
-    const now = `not eligible now (was ${match.score_before}%)`;
+    const now = `not eligible now (fit was ${match.score_before})`;
     return status ? `${status}; ${now}` : `${now.charAt(0).toUpperCase()}${now.slice(1)}`;
   }
   return status;
@@ -140,7 +158,7 @@ export function matchesCsv(matches: GrantMatch[]): string {
       match.funder,
       match.amount,
       match.deadline,
-      match.score,
+      fitCell(match),
       match.score_tier,
       matchStatusLabel(match),
       match.category,
@@ -159,6 +177,11 @@ export function matchesCsv(matches: GrantMatch[]): string {
       match.funder_intel?.applicable ? match.funder_intel.award_levels ?? '' : '',
       match.funder_intel?.applicable ? match.funder_intel.catholic_school_track_record ?? '' : '',
       match.funder_intel?.applicable ? match.funder_intel.outlook ?? '' : '',
+      match.eligibility ? LANE_LABELS[match.eligibility.lane] : '',
+      match.eligibility?.route ?? '',
+      tasksOf(match).join(' '),
+      match.fit?.coverage ?? '',
+      match.stale ? match.stale_reason ?? 'Yes' : '',
     ]);
   });
   return '﻿' + rows.map((row) => row.map(csvField).join(',')).join('\r\n') + '\r\n';
@@ -174,6 +197,7 @@ const TIER_EMOJI: Record<string, string> = {
   possible: '🟠',
   weak: '🔴',
   not_eligible: '⚫',
+  unscored: '⚪',
 };
 
 /** Python's value.replace('_', ' ').title(): "not_eligible" -> "Not Eligible". */
@@ -184,6 +208,12 @@ function titleCase(value: string): string {
     .replace(/(^|[^a-z])([a-z])/g, (_match, before: string, letter: string) => before + letter.toUpperCase());
 }
 
+/** "78 of 100 (Good)", "Not assessed", "Not eligible". */
+function fitLine(match: GrantMatch): string {
+  const text = fitCell(match);
+  return /^\d/.test(text) ? `${text} of 100 (${titleCase(match.score_tier)})` : text;
+}
+
 /** A table cell: one line, with "|" escaped so it can't break the table. */
 function cell(value: unknown): string {
   return String(value ?? '')
@@ -191,7 +221,30 @@ function cell(value: unknown): string {
     .replace(/\|/g, '\\|');
 }
 
-const pct = (value: unknown): string => `${typeof value === 'number' && Number.isFinite(value) ? value : 0}%`;
+/** The parts behind the fit index; the earlier method's parts for results saved before it. */
+function breakdownLines(match: GrantMatch): string[] {
+  if (match.score_tier === 'not_eligible' || match.score === null) return [];
+  if (match.fit) {
+    const { criteria, coverage } = match.fit;
+    return [
+      '**What the fit index is made of (each out of 100):**',
+      ...FIT_CRITERIA.map((key) => `- ${FIT_LABELS[key]} (weight ${FIT_WEIGHTS[key]}): ${criteria[key] ?? "couldn't tell"}`),
+      ...(coverage < 100 ? [`- Based on ${coverage} of 100 points of weight; the rest couldn't be judged.`] : []),
+      '',
+    ];
+  }
+  const old = match.score_breakdown;
+  if (!old) return [];
+  return [
+    '**Scored with the earlier method (each out of 100):**',
+    `- Eligibility: ${old.eligibility_fit ?? 0}`,
+    `- Need: ${old.need_alignment ?? 0}`,
+    `- Capacity: ${old.capacity_signals ?? 0}`,
+    `- Timing: ${old.timing ?? 0}`,
+    `- Completeness: ${old.completeness ?? 0}`,
+    '',
+  ];
+}
 
 export function matchesMarkdown(matches: GrantMatch[], results: MatchResults, now: Date, notice?: string): string {
   const removed = Array.isArray(results.matches) ? results.matches.filter((match) => match.grant_removed).length : 0;
@@ -203,11 +256,14 @@ export function matchesMarkdown(matches: GrantMatch[], results: MatchResults, no
     '',
     '## Summary',
     '',
-    `- Excellent Matches (85-100%): ${results.excellent_matches}`,
-    `- Good Matches (70-84%): ${results.good_matches}`,
-    `- Possible Matches (50-69%): ${results.possible_matches}`,
-    `- Weak Matches (25-49%): ${results.weak_matches}`,
-    `- Not Eligible (0-24%): ${results.not_eligible}`,
+    'Fit is how well a grant lines up with you, from 0 to 100. It is not your odds of winning.',
+    '',
+    `- Excellent fit (85-100): ${results.excellent_matches}`,
+    `- Good fit (70-84): ${results.good_matches}`,
+    `- Possible fit (50-69): ${results.possible_matches}`,
+    `- Weak fit (under 50): ${results.weak_matches}`,
+    `- Not eligible: ${results.not_eligible}`,
+    ...(results.unscored_matches ? [`- Not assessed: ${results.unscored_matches}`] : []),
     ...(removed ? [`- No longer in your grant database (not counted above): ${removed}`] : []),
     '',
     '---',
@@ -221,11 +277,13 @@ export function matchesMarkdown(matches: GrantMatch[], results: MatchResults, no
   }
 
   matches.forEach((match, index) => {
-    const breakdown = match.score_breakdown ?? ({} as Partial<GrantMatch['score_breakdown']>);
+    const tasks = tasksOf(match);
+    const failed = match.eligibility?.rules.filter((rule) => rule.outcome === 'fail') ?? [];
     lines.push(
       `### ${index + 1}. ${match.grant_name}`,
       '',
-      `**Score:** ${TIER_EMOJI[match.score_tier] ?? '⚪'} ${match.score}% (${titleCase(match.score_tier)})`,
+      `**Fit:** ${TIER_EMOJI[match.score_tier] ?? '⚪'} ${fitLine(match)}`,
+      ...(match.stale && match.stale_reason ? ['', `> ${match.stale_reason}`] : []),
       '',
       '| Field | Value |',
       '|-------|-------|',
@@ -250,16 +308,13 @@ export function matchesMarkdown(matches: GrantMatch[], results: MatchResults, no
         : []),
       ...(match.funder_intel?.applicable && match.funder_intel.giving_trend ? [`| Giving trend | ${cell(match.funder_intel.giving_trend)} |`] : []),
       ...(match.funder_intel?.applicable && match.funder_intel.outlook ? [`| Funder outlook | ${cell(match.funder_intel.outlook)} |`] : []),
+      ...(match.eligibility ? [`| Where it stands | ${LANE_LABELS[match.eligibility.lane]} |`, `| Who submits | ${cell(match.eligibility.route)} |`] : []),
       `| Contact | ${cell(match.contact)} |`,
       `| URL | ${cell(match.url)} |`,
       '',
-      '**Score Breakdown:**',
-      `- Eligibility Fit (40%): ${pct(breakdown.eligibility_fit)}`,
-      `- Need Alignment (30%): ${pct(breakdown.need_alignment)}`,
-      `- Capacity Signals (15%): ${pct(breakdown.capacity_signals)}`,
-      `- Timing (10%): ${pct(breakdown.timing)}`,
-      `- Completeness (5%): ${pct(breakdown.completeness)}`,
-      '',
+      ...breakdownLines(match),
+      ...(failed.length ? ['**Why it is ruled out:**', ...failed.map((rule) => `- ${rule.reason}`), ''] : []),
+      ...(tasks.length ? ['**To confirm before applying:**', ...tasks.map((task) => `- ${task}`), ''] : []),
       `**Why this match:** ${match.explanation}`,
       '',
     );
@@ -325,24 +380,51 @@ function foldIcsLine(line: string): string {
 const icsDate = (iso: string) => iso.replace(/-/g, '');
 const icsStamp = (date: Date) => date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
 
-/**
- * The matches that go on the calendar: an upcoming due date, and a tier worth a reminder (or
- * shortlisted). Never a grant no longer in the grant database, nor one not eligible (including
- * one ruled out since it was matched), even when shortlisted.
- */
-export function calendarMatches(matches: GrantMatch[], today = todayIso()): Array<{ match: GrantMatch; due: string }> {
-  const events: Array<{ match: GrantMatch; due: string }> = [];
-  for (const match of matches) {
-    if (match.grant_removed || match.score_tier === 'not_eligible') continue;
-    if (!match.is_shortlisted && !CALENDAR_TIERS.has(match.score_tier)) continue;
-    const due = parseDeadline(match.deadline, today);
-    if (due && due >= today) events.push({ match, due });
-  }
-  return events.sort((a, b) => a.due.localeCompare(b.due) || b.match.score - a.match.score);
+export interface CalendarEvent {
+  match: GrantMatch;
+  due: string;
+  /**
+   * firm: a posted date, checked recently. estimated: a yearly date, not posted for this cycle.
+   * unchecked: a posted date nobody has checked lately. Only a firm date gets deadline alerts.
+   */
+  basis: 'firm' | 'estimated' | 'unchecked';
 }
 
 /**
- * An all-day event on each grant's due date, with reminders two weeks and three days before.
+ * The matches that go on the calendar: an upcoming date, and a tier worth a reminder (or
+ * shortlisted). Never a grant no longer in the grant database, nor one not eligible (including
+ * one ruled out since it was matched), even when shortlisted.
+ */
+export function calendarMatches(matches: GrantMatch[], today = todayIso()): CalendarEvent[] {
+  const events: CalendarEvent[] = [];
+  for (const match of matches) {
+    if (match.grant_removed || match.score_tier === 'not_eligible') continue;
+    if (!match.is_shortlisted && !CALENDAR_TIERS.has(match.score_tier)) continue;
+    const dated = { deadline: match.deadline, status: match.status ?? ('Check deadline' as const), last_verified: match.last_verified };
+    const { next_deadline: due, deadline_kind: kind } = deadlineInfo(dated, today);
+    if (!due || kind === 'passed') continue;
+    const checked = ['fresh', 'due'].includes(freshnessOf(dated, today));
+    events.push({ match, due, basis: kind === 'estimated' ? 'estimated' : checked ? 'firm' : 'unchecked' });
+  }
+  return events.sort((a, b) => a.due.localeCompare(b.due) || (b.match.score ?? -1) - (a.match.score ?? -1));
+}
+
+const CALENDAR_NOTE: Record<CalendarEvent['basis'], string> = {
+  firm: '',
+  estimated: ' (estimated, confirm with the funder)',
+  unchecked: ' (not checked lately, confirm with the funder)',
+};
+
+/** Alerts two weeks and three days before a firm date; an unconfirmed one gets a single nudge to confirm it. */
+function alarms({ match, basis }: CalendarEvent): string[] {
+  const alarm = (trigger: string, text: string) => ['BEGIN:VALARM', 'ACTION:DISPLAY', `TRIGGER:${trigger}`, `DESCRIPTION:${icsText(text)}`, 'END:VALARM'];
+  if (basis !== 'firm') return alarm('-P30D', `Confirm the date with the funder: ${match.grant_name}`);
+  return [...alarm('-P14D', `Grant due in 2 weeks: ${match.grant_name}`), ...alarm('-P3D', `Grant due in 3 days: ${match.grant_name}`)];
+}
+
+/**
+ * An all-day event on each grant's date. Only firm dates read as due and carry due alerts; a yearly
+ * estimate or an unchecked date says so in its title.
  * Each event's UID is the grant id plus the date, so importing the file again updates the
  * same events instead of adding copies.
  */
@@ -357,10 +439,13 @@ export function matchesIcs(matches: GrantMatch[], now: Date, today = todayIso())
     'METHOD:PUBLISH',
     'X-WR-CALNAME:Grant deadlines (GrantFinder)',
   ];
-  for (const { match, due } of events) {
+  for (const event of events) {
+    const { match, due, basis } = event;
     const details = [
       `Amount: ${match.amount || 'Varies'}${match.typical_award ? ` (typical: ${match.typical_award})` : ''}`,
-      `Match: ${match.score}% (${titleCase(match.score_tier)})`,
+      `Fit: ${fitLine(match)}. How well it lines up, not your odds of winning.`,
+      basis === 'estimated' ? 'This date is an estimate from the usual yearly deadline. The funder has not posted it for this cycle.' : '',
+      basis === 'unchecked' ? "This date has not been checked on the funder's site lately." : '',
       match.deadline_notes ? `Deadline notes: ${match.deadline_notes}` : '',
       match.focus_areas?.length ? `Funder priorities: ${match.focus_areas.join('; ')}` : '',
       match.funder_intel?.applicable && match.funder_intel.award_levels ? `Past award levels: ${match.funder_intel.award_levels}` : '',
@@ -376,20 +461,11 @@ export function matchesIcs(matches: GrantMatch[], now: Date, today = todayIso())
       `DTSTAMP:${icsStamp(now)}`,
       `DTSTART;VALUE=DATE:${icsDate(due)}`,
       `DTEND;VALUE=DATE:${icsDate(addDaysIso(due, 1))}`,
-      `SUMMARY:${icsText(`Grant due: ${match.grant_name} (${match.funder})`)}`,
+      `SUMMARY:${icsText(`${basis === 'firm' ? 'Grant due' : 'Grant date'}: ${match.grant_name} (${match.funder})${CALENDAR_NOTE[basis]}`)}`,
       `DESCRIPTION:${icsText(details.join('\n'))}`,
       ...(match.url && /^https?:\/\//i.test(match.url) ? [`URL:${match.url.replace(/[\r\n]/g, '')}`] : []),
       'TRANSP:TRANSPARENT',
-      'BEGIN:VALARM',
-      'ACTION:DISPLAY',
-      'TRIGGER:-P14D',
-      `DESCRIPTION:${icsText(`Grant due in 2 weeks: ${match.grant_name}`)}`,
-      'END:VALARM',
-      'BEGIN:VALARM',
-      'ACTION:DISPLAY',
-      'TRIGGER:-P3D',
-      `DESCRIPTION:${icsText(`Grant due in 3 days: ${match.grant_name}`)}`,
-      'END:VALARM',
+      ...alarms(event),
       'END:VEVENT',
     );
   }
