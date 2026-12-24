@@ -214,7 +214,7 @@ check("a line can't name an award that isn't yours", (await a.put(`/projects/${l
 const setAward = (fields: Partial<Award>) => life.updateRecord(a.id, 'awards', labAward.id, (item) => ({ ...item, ...fields }));
 await setAward({ status: 'pending' });
 view = await project(lab.id);
-check('a pending award is not money', view.awarded_cents === 0 && view.committed_cents === 1_000_000, view);
+check('a pending award is not money', view.awarded_cents === 0 && view.committed_cents === 0 && view.gap_cents === 10_000_000, view);
 await setAward({ status: 'terminated', payments: [payment('pay_t', 3_000_000, { received_cents: 500_000, received_on: today })] });
 view = await project(lab.id);
 check('a terminated award counts only what arrived', view.awarded_cents === 500_000, view);
@@ -656,6 +656,201 @@ for (const part of over.data.parts) {
 }
 check('the parts add up to the whole', (await parts.get('/projects')).data.items.length === (await f.get('/projects')).data.items.length && (await life.listRecords(parts.id, 'correspondence')).length === 3 && (await life.listRecords(parts.id, 'awards')).length === 1);
 check('an unknown part is refused', (await f.get('/backup?part=__proto__')).status === 422);
+
+// ---------------------------------------------------------------------------
+console.log('\n== Found in review');
+{
+  const t = await guest();
+  const uid = (await api('GET', '/api/auth/me', { token: t })).data.id;
+  const go = (method: string, path: string, json?: unknown) => api(method, path, { token: t, json });
+  const A = '/api/awards';
+  const screen = async () => {
+    const view = (await go('GET', `${W}/today`)).data;
+    return [...view.overdue, ...view.this_week, ...view.next_30_days, ...view.no_date] as Any[];
+  };
+  // Money still owed, reports still owed, replies never sent.
+  const part = (await go('POST', A, { title: 'Two halves', funder: 'Half Fund', status: 'active', awarded_cents: 1_000_000, payments: [{ label: 'All', expected_cents: 1_000_000, expected_on: day(-3), received_cents: 400_050, received_on: day(-3) }] })).data;
+  const rest = (await screen()).find((item) => item.kind === 'payment');
+  check('a payment that arrived in part stays on Today with what is still to come', rest?.title.startsWith('$5,999.50 still to come') && /\$4,000\.50 of \$10,000 has arrived/.test(rest.reason) && rest.days_left === -3, rest);
+  await go('PUT', `${A}/${part.id}/payments/${part.payments[0].id}`, { received_cents: 1_000_000 });
+  check('and leaves once the rest is in', !(await screen()).some((item) => item.kind === 'payment'));
+  const ended = (await go('POST', A, { title: 'Cut short', funder: 'Gone Fund', status: 'terminated', awarded_cents: 500_000, payments: [{ label: 'x', expected_cents: 500_000, expected_on: day(-10) }], reports: [{ kind: 'final', title: 'Last report', due_date: day(5) }] })).data;
+  check('an award that ended early still owes its report, and is owed no money', ended.totals.overdue_cents === 0 && (await screen()).some((item) => item.title === 'Last report: Cut short') && !(await screen()).some((item) => item.kind === 'payment'));
+  const asked = (await go('POST', '/api/correspondence', { funder: 'Half Fund', subject: 'Budget', body: 'Please send the final budget.', response_due: day(3) })).data;
+  const reply = (await go('POST', '/api/correspondence', { direction: 'outgoing', funder: 'Half Fund', subject: 'Re: Budget', body: 'Started, never sent', reply_to_id: asked.id })).data;
+  await go('PUT', `/api/correspondence/${reply.id}`, { status: 'closed' });
+  check('a reply closed without being sent does not answer the message', (await screen()).some((item) => item.id === `message:${asked.id}`));
+  await go('PUT', `/api/correspondence/${reply.id}`, { status: 'triaged' });
+  await go('POST', `/api/correspondence/${reply.id}/sent`, { sent_on: today });
+  check('once it is sent, the message is answered', !(await screen()).some((item) => item.id === `message:${asked.id}`));
+
+  // A funder that moves its date.
+  await repo.saveGrants(uid, [grant('moved', uid, { deadline: day(40) })]);
+  const pursuit = (await go('POST', `${W}/pursuits`, { grant_id: 'moved', stage: 'preparing' })).data;
+  const due = async (deadline: string) => {
+    await repo.saveGrants(uid, [grant('moved', uid, { deadline })]);
+    return (await screen()).find((item) => item.id === `deadline:${pursuit.id}`);
+  };
+  const earlier = await due(day(6));
+  check('a deadline the funder moved up is due on the new date, and says so', earlier?.due_date === day(6) && earlier.reason.includes(day(40)), earlier);
+  await go('PUT', `${W}/pursuits/${pursuit.id}`, { cycle: day(10) });
+  const later = await due(day(24));
+  check('one that moved back keeps the date and names the other', later?.due_date === day(10) && later.reason.includes(day(24)), later);
+  check('the next yearly round is not a moved date', (await due(day(375)))?.reason.includes('grant list now says') === false);
+
+  // Funding tied to an award that brings nothing.
+  const lost = (await go('POST', A, { title: 'Turned down', funder: 'No Fund', status: 'declined', requested_cents: 500_000 })).data;
+  const gym = (await go('POST', `${W}/projects`, { name: 'Gym', total_cost_cents: 1_000_000, committed: [{ source: 'No Fund', amount_cents: 500_000, status: 'committed', counts_as_match: true, award_id: lost.id }] })).data;
+  check('a funding line tied to a declined award is not funding or match, and says why', gym.committed_cents === 0 && gym.match_available_cents === 0 && gym.gap_cents === 1_000_000 && /was declined/.test(gym.warnings[0]), gym);
+  const clicks = await Promise.all([1, 2, 3].map(() => go('POST', `${W}/projects`, { name: 'Clicked thrice', committed: [{ source: 'Gala', amount_cents: 5 }] })));
+  check('three clicks at once make one project', new Set(clicks.map((r) => r.data.id)).size === 1);
+
+  // New Year's Eve in Texas is already January in UTC.
+  check('a timestamp belongs to the day it was in Texas', deadlines.dayOf('2031-01-01T03:30:00.000Z') === '2030-12-31' && deadlines.dayOf('2028-03-01T05:59:00Z') === '2028-02-29' && deadlines.dayOf('2030-12-31') === '2030-12-31');
+
+  // A backup somebody edited.
+  const back = async (data: Any, who = go) => who('POST', `${W}/restore`, { backup: { format: 'grantfinder-backup', version: 1, data }, dry_run: false });
+  const awd = (id: string, fields: Any) => ({ id, title: `Edited ${id}`, funder: 'F', status: 'active', ...fields });
+  const mail = (id: string, fields: Any) => ({ id, direction: 'incoming', status: 'new', funder: 'F', subject: `Edited ${id}`, body: 'b', ...fields });
+  const damaged = await back({
+    awards: [
+      awd('w1', { conditions: [{}] }), awd('w2', { reports: [{ id: 'r' }] }), awd('w3', { expenses: [{ id: 'e', spent_on: today, description: 'x', amount_cents: -500, fund: 'grant', reconciled: true }] }),
+      awd('w4', { awarded_cents: -5 }), awd('w5', { status: 'pending', payments: [{ id: 'p', label: 'x', expected_cents: 5, received_cents: 7 }] }), awd('w6', { notes: 'EIN 12-3456789' }),
+      awd('w7', { payments: [{ id: 'p', label: 'x', expected_cents: 5 }, { id: 'p', label: 'x', expected_cents: 5 }] }), awd('w8', { amendments: [{ id: 'a', description: 'x', status: 'requested', changes: { budget: [{}] } }] }),
+    ],
+    correspondence: [
+      mail('m1', { items: [{}] }), mail('m2', { attachments: [{}] }), mail('m3', { drafts: [{ id: 'd', origin: 'ai', body: 'x', claims: [{}] }] }),
+      mail('m4', { status: 'approved', drafts: [{ id: 'd', origin: 'ai', body: 'We will match $5,000.', claims: [], approved_at: '2030-01-01T00:00:00Z' }] }),
+    ],
+  });
+  check('damaged awards and messages are left out one by one, with the reason', damaged.data.added.awards === 0 && damaged.data.added.correspondence === 1 && damaged.data.problems.length === 11, damaged.data);
+  check('an approval in the file does not cover a promise nobody confirmed', (await go('GET', '/api/correspondence/m4')).data.status === 'draft' && (await go('POST', '/api/correspondence/m4/sent', { sent_on: today })).status === 409);
+  check('every screen still opens', (await Promise.all([`${W}/today`, `${W}/projects`, `${W}/backup`, A, '/api/correspondence'].map((path) => go('GET', path)))).every((r) => r.status === 200));
+
+  const target = await person();
+  await target.post('/applicants', { name: 'St. Example Parish', kind: 'parish' });
+  const old = { applicants: [{ id: 'apl_old', name: 'ST. EXAMPLE PARISH', kind: 'parish' }], projects: [{ id: 'prj_old', name: 'Roof', applicant_id: 'apl_old' }] };
+  await target.post('/restore', { backup: { format: 'grantfinder-backup', version: 1, data: old }, dry_run: false });
+  const people = (await target.get('/applicants')).data.items;
+  check('an applicant you already have is not added twice, and what points at it follows', people.length === 1 && (await target.get('/projects')).data.items[0].applicant_id === people[0].id, people);
+}
+
+// ---------------------------------------------------------------------------
+console.log('\n== A whole year at a parish school, every number worked out by hand');
+{
+  const pinned = process.env.GRANTFINDER_TODAY!;
+  const at = (iso: string) => { process.env.GRANTFINDER_TODAY = iso; };
+  const t = await guest();
+  const uid = (await api('GET', '/api/auth/me', { token: t })).data.id;
+  const ok = async (method: string, path: string, json?: unknown): Promise<Any> => {
+    const r = await api(method, path, { token: t, json });
+    if (r.status !== 200) check(`${method} ${path} works`, false, r.data);
+    return r.data;
+  };
+  const A = '/api/awards';
+  const C = '/api/correspondence';
+  const cash = async () => { const m = (await ok('GET', `${W}/today`)).money; return [m.requested_pending_cents, m.awarded_cents, m.received_cents, m.spent_cents, m.restricted_remaining_cents]; };
+  const list = async () => { const v = await ok('GET', `${W}/today`); return [...v.overdue, ...v.this_week, ...v.next_30_days, ...v.no_date].map((i: Any) => `${i.kind} ${i.days_left} ${i.title}`) as string[]; };
+
+  at('2031-01-06');
+  await profileFor(uid, { organization_name: 'St. Example Parish' });
+  const roof = await ok('POST', `${W}/projects`, { name: 'Gym roof', total_cost_cents: 8_000_000, committed: [{ source: 'Parish reserve', amount_cents: 2_000_000, status: 'committed', counts_as_match: true }, { source: 'Gala', amount_cents: 500_000, status: 'requested' }] });
+  const lab = await ok('POST', `${W}/projects`, { name: 'Reading lab', total_cost_cents: 3_000_010 });
+  const start = async (name: string, deadline: string, project: string, cents: number) => {
+    const { grant_id } = await ok('POST', `${W}/opportunities`, { grant_name: name, funder: `${name} Fund`, deadline });
+    return ok('POST', `${W}/pursuits`, { grant_id, project_id: project, applicant_id: 'profile_school', stage: 'preparing', requested_cents: cents });
+  };
+  const pa = await start('Alpha', '2031-02-15', roof.id, 4_000_000);
+  const pb = await start('Bravo', '2031-02-28', roof.id, 2_500_050);
+  const pc = await start('Charlie', 'Annual: March 1', lab.id, 1_500_010);
+  const pd = await start('Delta', 'Rolling', lab.id, 500_000);
+  at('2031-02-10');
+  let seen = await list();
+  check('February: three deadlines, at 5, 18 and 19 days', ['deadline 5 Application due: Alpha', 'deadline 18 Application due: Bravo', 'deadline 19 Application due: Charlie'].every((line) => seen.some((item) => item.startsWith(line))) && seen.filter((item) => item.startsWith('deadline')).length === 3, seen);
+  check('asking is not money', same(await cash(), [0, 0, 0, 0, 0]));
+  at('2031-03-02');
+  for (const [p, on] of [[pa, '2031-02-12'], [pb, '2031-02-12'], [pc, '2031-02-28'], [pd, '2031-03-01']] as const) await ok('PUT', `${W}/pursuits/${p.id}`, { stage: 'submitted', submitted_on: on });
+  check('March: $85,000.60 asked for, nothing awarded', same(await cash(), [8_500_060, 0, 0, 0, 0]), await cash());
+
+  at('2031-04-02');
+  await ok('PUT', `${W}/pursuits/${pb.id}`, { stage: 'declined', reason: 'Too many applicants', decision_on: '2031-04-01' });
+  const letter = { decision_on: '2031-04-01', status: 'active' };
+  let a = await ok('POST', A, { ...letter, title: 'Alpha grant', funder: 'Alpha Fund', pursuit_id: pa.id, project_id: roof.id, requested_cents: 4_000_000, awarded_cents: 3_500_000, match_required_cents: 1_000_000, term_start: '2031-04-01', term_end: '2032-03-31', status: 'conditional', conditions: [{ text: 'Name a contact' }], budget: [{ category: 'Materials', approved_cents: 2_500_000 }, { category: 'Labor', approved_cents: 1_000_000 }], payments: [{ label: 'First', expected_cents: 2_000_000, expected_on: '2031-04-15' }, { label: 'Second', expected_cents: 1_500_000, expected_on: '2031-09-01' }], reports: [{ kind: 'progress', title: 'Progress', due_date: '2031-10-01' }, { kind: 'final', title: 'Final', due_date: '2032-04-30' }] });
+  let c = await ok('POST', A, { ...letter, title: 'Charlie grant', funder: 'Charlie Fund', pursuit_id: pc.id, project_id: lab.id, awarded_cents: 1_500_010, term_start: '2031-05-01', term_end: '2031-11-30', budget: [{ category: 'Books', approved_cents: 1_500_010 }], payments: [{ label: 'All', expected_cents: 1_500_010, expected_on: '2031-05-01' }], reports: [{ kind: 'final', title: 'Final', due_date: '2031-12-15' }], renewal_on: '2032-01-05' });
+  for (const p of [pa, pc]) await ok('PUT', `${W}/pursuits/${p.id}`, { stage: 'awarded', decision_on: '2031-04-01' });
+  check('April: $5,000 still asked for, $50,000.10 awarded, none of it here', same(await cash(), [500_000, 5_000_010, 0, 0, 5_000_010]), await cash());
+  const project = async (id: string) => (await ok('GET', `${W}/projects`)).items.find((item: Any) => item.id === id);
+  await ok('PUT', `${W}/projects/${roof.id}`, { committed: [...(await project(roof.id)).committed, { source: 'Alpha Fund', amount_cents: 3_500_000, status: 'committed' }] });
+  let view = await project(roof.id);
+  check('the roof needs $25,000 more, the award counted once', view.committed_cents === 2_000_000 && view.awarded_cents === 3_500_000 && view.gap_cents === 2_500_000 && view.requested_cents === 500_000 && view.match_available_cents === 2_000_000, view);
+  check('the lab needs $15,000 more', (await project(lab.id)).gap_cents === 1_500_000);
+
+  a = await ok('PUT', `${A}/${a.id}`, { status: 'active', conditions: [{ ...a.conditions[0], met: true }] });
+  at('2031-04-20');
+  a = await ok('PUT', `${A}/${a.id}/payments/${a.payments[0].id}`, { received_cents: 1_200_050, received_on: '2031-04-15' });
+  seen = await list();
+  check('a short first installment: $7,999.50 is five days late', a.totals.overdue_cents === 799_950 && seen.some((item) => item.startsWith('payment -5 $7,999.50 still to come')), seen);
+  const mailed = await ok('POST', C, { funder: 'Alpha Fund', subject: 'Your request', body: 'Please confirm the new budget by May 2, 2031.', message_date: '2031-04-20', response_due: '2031-05-02', award_id: a.id });
+  check('the letter is on Today at 12 days', (await list()).some((item) => item === 'response 12 Reply to Alpha Fund: Your request'));
+  const drafted = await ok('POST', `${C}/${mailed.id}/drafts`, { body: 'The new budget is $38,000. We will send the signed form.' });
+  check('the promise in the reply waits for a person', (await api('POST', `${C}/${mailed.id}/drafts/${drafted.drafts[0].id}/approve`, { token: t, json: {} })).status === 409);
+  await ok('PUT', `${C}/${mailed.id}/drafts/${drafted.drafts[0].id}/claims/${drafted.drafts[0].claims[0].id}`, { confirmed: true });
+  await ok('POST', `${C}/${mailed.id}/drafts/${drafted.drafts[0].id}/approve`, {});
+  await ok('POST', `${C}/${mailed.id}/sent`, { sent_on: '2031-04-20' });
+  check('answered, it leaves Today', !(await list()).some((item) => item.startsWith('response')));
+
+  at('2031-08-01');
+  a = await ok('PUT', `${A}/${a.id}/payments/${a.payments[0].id}`, { received_cents: 2_000_000, received_on: '2031-04-25' });
+  c = await ok('PUT', `${A}/${c.id}/payments/${c.payments[0].id}`, { received_cents: 1_500_010, received_on: '2031-05-01' });
+  const spend = (award: Any, line: number, cents: number, on: string, fund = 'grant') => ok('POST', `${A}/${award.id}/expenses`, { spent_on: on, description: `Receipt ${cents}`, amount_cents: cents, fund, budget_line_id: fund === 'grant' ? award.budget[line].id : null, reconciled: true });
+  await spend(a, 0, 1_825_025, '2031-06-01');
+  await spend(a, 1, 400_075, '2031-06-15');
+  await spend(a, 0, 1_000_000, '2031-06-20', 'match');
+  c = await spend(c, 0, 1_500_010, '2031-07-01');
+  a = await ok('POST', `${A}/${a.id}/amendments`, { requested_on: '2031-07-01', description: 'Add $3,000 and three months', changes: { awarded_cents: 3_800_000, term_end: '2032-06-30', budget: [{ category: 'Materials', approved_cents: 2_800_000 }, { category: 'Labor', approved_cents: 1_000_000 }] } });
+  a = await ok('PUT', `${A}/${a.id}/amendments/${a.amendments[0].id}`, { status: 'approved', decided_on: '2031-08-01' });
+  check('August: $53,000.10 awarded, $35,000.10 in, $37,251.10 out, $15,749 left', same(await cash(), [500_000, 5_300_010, 3_500_010, 3_725_110, 1_574_900]), await cash());
+  check('Alpha: $15,749 left, $2,251 ahead of its cash, match met, lines $9,749.75 and $5,999.25 under', a.totals.remaining_cents === 1_574_900 && a.totals.cash_on_hand_cents === -225_100 && a.totals.match_recorded_cents === 1_000_000 && same(a.totals.by_line.map((line: Any) => line.variance_cents), [974_975, 599_925]) && a.term_end === '2032-06-30', a.totals);
+  view = await project(roof.id);
+  check('the amended award is still counted once: $22,000 to go', view.awarded_cents === 3_800_000 && view.committed_cents === 2_000_000 && view.gap_cents === 2_200_000, view);
+
+  at('2031-10-01');
+  a = await ok('PUT', `${A}/${a.id}/payments/${a.payments[1].id}`, { expected_cents: 1_800_000, received_cents: 1_800_000, received_on: '2031-09-02' });
+  await spend(a, 0, 974_975, '2031-09-10');
+  a = await spend(a, 1, 599_925, '2031-09-20');
+  check('Alpha is spent to the cent', a.totals.received_cents === 3_800_000 && a.totals.spent_cents === 3_800_000 && a.totals.remaining_cents === 0 && a.totals.cash_on_hand_cents === 0 && a.totals.by_line.every((line: Any) => line.variance_cents === 0) && same(a.totals.warnings, []), a.totals);
+  check('the progress report is due today', (await list()).includes('report 0 Progress: Alpha grant'));
+  await ok('POST', `${A}/${a.id}/reports/${a.reports[0].id}/submitted`, { submitted_on: '2031-10-01', receipt: 'R-1' });
+
+  at('2031-12-20');
+  check('Charlie cannot close with its report outstanding', (await api('POST', `${A}/${c.id}/close`, { token: t, json: { closed_on: '2031-12-20' } })).status === 409 && (await list()).includes('report -5 Final: Charlie grant'));
+  await ok('POST', `${A}/${c.id}/reports/${c.reports[0].id}/submitted`, { submitted_on: '2031-12-20' });
+  await ok('POST', `${A}/${c.id}/close`, { closed_on: '2031-12-20' });
+  check('its renewal is 16 days out', (await list()).includes('renewal 16 Renewal: Charlie grant'));
+  await ok('POST', `${A}/${c.id}/renew`);
+  const again = await ok('POST', `${W}/pursuits`, { grant_id: pc.grant_id, project_id: lab.id, applicant_id: 'profile_school', stage: 'selected' });
+  check('next year is its own pursuit', again.id !== pc.id && again.cycle === '2032');
+  at('2031-12-31');
+  const eve = await list();
+  at('2032-01-01');
+  check('nothing is overdue on New Year\'s Day, and nothing appeared or vanished overnight', (await ok('GET', `${W}/today`)).overdue.length === 0 && same(eve.map((item) => item.replace(/ -?\d+ /, ' ')), (await list()).map((item) => item.replace(/ -?\d+ /, ' '))), [eve, await list()]);
+  at('2032-02-01');
+  check('March 1 is 29 days from February 1 in a leap year', (await list()).some((item) => item.startsWith('deadline 29 Application due: Charlie')), await list());
+  const final = [500_000, 5_300_010, 5_300_010, 5_300_010, 0];
+  check('the year: $53,000.10 awarded, received and spent, $5,000 still asked for', same(await cash(), final), await cash());
+  check('stages: one each selected, submitted and declined, two awarded', same((await ok('GET', `${W}/today`)).stages, [{ stage: 'selected', count: 1 }, { stage: 'submitted', count: 1 }, { stage: 'awarded', count: 2 }, { stage: 'declined', count: 1 }]));
+
+  const backup = await ok('GET', `${W}/backup`);
+  const next = await person();
+  const first = await next.post('/restore', { backup, dry_run: false });
+  const second = await next.post('/restore', { backup, dry_run: false });
+  const sum = (counts: Record<string, number>) => Object.values(counts).reduce((total, count) => total + count, 0);
+  check('the year restores whole, and a second restore adds nothing', same(first.data.problems, []) && first.data.added.awards === 3 && first.data.added.pursuits === 5 && sum(second.data.added) === 0, [first.data, second.data]);
+  const [mine, theirs] = await Promise.all([ok('GET', `${W}/today`), next.get('/today')]);
+  check('Today and Projects read the same after it', same(mine.money, theirs.data.money) && same(mine.this_week, theirs.data.this_week) && same(mine.next_30_days, theirs.data.next_30_days) && same((await ok('GET', `${W}/projects`)).items, (await next.get('/projects')).data.items));
+  check('restoring into the account it came from adds nothing', sum((await ok('POST', `${W}/restore`, { backup, dry_run: false })).added) === 0);
+  process.env.GRANTFINDER_TODAY = pinned;
+}
 
 // ---------------------------------------------------------------------------
 console.log('\n== Logs');

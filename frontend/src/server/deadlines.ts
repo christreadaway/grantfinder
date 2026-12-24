@@ -46,6 +46,17 @@ export function todayIso(timeZone = deadlineTimeZone()): string {
   }
 }
 
+/** The calendar day (YYYY-MM-DD) a saved timestamp fell on in the configured time zone. A plain date is that date. */
+export function dayOf(timestamp: string, timeZone = deadlineTimeZone()): string {
+  const at = new Date(timestamp);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(timestamp) || Number.isNaN(at.getTime())) return timestamp.slice(0, 10);
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
+  } catch {
+    return timestamp.slice(0, 10);
+  }
+}
+
 export function addDaysIso(iso: string, days: number): string {
   const [y, m, d] = iso.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);

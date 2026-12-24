@@ -17,7 +17,7 @@ export const REPORT_KINDS: AwardReport['kind'][] = ['progress', 'financial', 'fi
 /** Far more than any real award holds; keeps one record a sensible size. */
 export const LIMITS = { conditions: 100, budget: 100, payments: 200, expenses: 5000, metrics: 100, reports: 200, amendments: 100 };
 
-const bad = (detail: string) => new HttpError(422, detail);
+const bad = (detail: string, logDetail?: string) => new HttpError(422, detail, undefined, logDetail);
 
 export function textField(body: Body, field: string, max = 300): string | null | undefined {
   const value = body[field];
@@ -105,14 +105,14 @@ export function readBudget(items: Body[], current: AwardBudgetLine[]): AwardBudg
     const category = needed(item, 'category', 200, false, 'Every budget line needs a category, like "Supplies".')!;
     const before = current.find((line) => line.id === item.id) ?? (item.id === undefined ? current.find((line) => sameName(line.category, category)) : undefined);
     const approved = cents(item, 'approved_cents');
-    if (approved === undefined || approved === null) throw bad(`Budget line "${category}" needs its approved amount.`);
+    if (approved === undefined || approved === null) throw bad(`Budget line "${category}" needs its approved amount.`, 'a budget line has no amount');
     const reason = textField(item, 'variance_reason', 2000);
     const line: AwardBudgetLine = { id: makeId(before?.id ?? item.id), category, approved_cents: approved };
     const kept = reason === undefined ? before?.variance_reason : reason;
     return kept ? { ...line, variance_reason: kept } : line;
   });
   lines.forEach((line, index) => {
-    if (lines.findIndex((other) => sameName(other.category, line.category)) !== index) throw bad(`The budget has two lines called "${line.category}". Give each its own name.`);
+    if (lines.findIndex((other) => sameName(other.category, line.category)) !== index) throw bad(`The budget has two lines called "${line.category}". Give each its own name.`, 'two budget lines share a name');
   });
   return lines;
 }

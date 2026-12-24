@@ -5,7 +5,7 @@
  * Only a person moves a pursuit. Nothing in the app sets submitted or awarded on its own: not an
  * export, not a linked award, not a passed deadline.
  */
-import { parseDate, todayIso } from '../deadlines';
+import { dayOf, parseDate, todayIso } from '../deadlines';
 import { HttpError } from '../errors';
 import { logger } from '../log';
 import { getGrants, listApplications } from '../repo';
@@ -127,7 +127,7 @@ export function applicationFor(pursuit: Pursuit, pursuits: Pursuit[], applicatio
   const same = pursuits.filter((item) => item.grant_id === pursuit.grant_id);
   const cycle =
     same.find((item) => item.application_id === app.id)?.cycle ??
-    same.find((item) => item.cycle === cycleOf(app.deadline, (app.created_at || '').slice(0, 10) || todayIso()))?.cycle ??
+    same.find((item) => item.cycle === cycleOf(app.deadline, app.created_at ? dayOf(app.created_at) : todayIso()))?.cycle ??
     [...same].sort((a, b) => b.created_at.localeCompare(a.created_at))[0]?.cycle;
   return cycle === pursuit.cycle ? app.id : null;
 }

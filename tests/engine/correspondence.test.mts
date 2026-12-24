@@ -479,4 +479,46 @@ check('the hostile message reached Claude fenced, with no tools and no secrets',
 check('no hand-off of the profile: only its name and place were in the evidence', !calls[1].prompt.includes('212') && calls[1].prompt.includes('St. Example School, Sampletown'));
 
 check('the logs hold ids and counts, never the words', !logged.some((line) => /reading lab|evil\.example|librarian|140 students|Two teachers|bank details/i.test(line)), logged.find((line) => /reading lab|evil\.example|librarian|140 students|Two teachers|bank details/i.test(line)));
+
+// ---------------------------------------------------------------------------
+// Found in review: what a reply may not say without a person
+// ---------------------------------------------------------------------------
+{
+  const reply = async (body: string, answers: string[] = [], fields: Json = {}, claims: Json[] = [], links: Json = {}) => {
+    const record = (await post(A, '', { funder: 'Example Foundation', subject: 'More questions', body: `Have you hired a contractor for the project? ${Math.random()}`, ...links })).data;
+    for (const answer of answers) {
+      const item = (await post(A, `/${record.id}/items`, { text: `Have you hired a contractor for the project? ${answer.length}` })).data.items.at(-1);
+      await put(A, `/${record.id}/items/${item.id}`, { answer });
+    }
+    await mock.fixtures({ response_draft_v1: JSON.stringify({ body, claims, commitments: [], addressed: ['Q1'], unanswered: [], ...fields }) });
+    return (await post(A, `/${record.id}/draft`)).data;
+  };
+  const approve = (record: Json) => post(A, `/${record.id}/drafts/${(record.drafts as Json[]).at(-1)!.id}/approve`);
+  const claimsOf = (record: Json) => (record.drafts as Json[]).at(-1)!.claims as Array<{ id: string; text: string; kind: string; supported: boolean }>;
+
+  const silent = await reply('Dear friends,\n\nThank you for your letter. Our school is fully accredited. The gym is finished.\n\nSincerely,\nSt. Example School');
+  check('statements the draft never listed are shown as unbacked, thanks and names are not', JSON.stringify(claimsOf(silent).map((c) => [c.text, c.supported])) === '[["Our school is fully accredited.",false],["The gym is finished.",false]]' && (await approve(silent)).status === 409, claimsOf(silent));
+  const polite = await reply('Dear friends,\n\nThank you for confirming that we met every condition.');
+  check('a fact inside a thank you is still a fact', claimsOf(polite).length === 1 && (await approve(polite)).status === 409);
+  for (const line of ['Aceptamos los términos de la subvención.', 'La escuela se compromete a igualar los fondos.', 'W\u0435 will m\u0430tch the grant.', 'We w\u00ADill match the grant.', '\uFF37\uFF45 will match the grant.']) {
+    const found = claimsOf(await reply(line));
+    check(`a promise in another alphabet or language is still a promise: ${line}`, found.length === 1 && found[0].kind === 'commitment', found);
+    check('typed by hand too', (await post(A, '', { direction: 'incoming', funder: 'F', body: `Hi there ${line}` }).then((r) => post(A, `/${r.data.id}/drafts`, { body: line }))).data.drafts[0].claims.length === 1);
+  }
+  const opposite = await reply('We have hired a contractor for the project.', ['No, we have not hired a contractor yet.'], {}, [{ text: 'We have hired a contractor for the project.', evidence_ids: ['E1'] }]);
+  check('citing an answer that says the opposite backs nothing', claimsOf(opposite)[0].supported === false && (await approve(opposite)).status === 409, claimsOf(opposite));
+  const agrees = await reply('We have not hired a contractor for the project.', ['No, we have not hired a contractor yet.'], {}, [{ text: 'We have not hired a contractor for the project.', evidence_ids: ['E1'] }]);
+  check('citing it for what it says does', claimsOf(agrees)[0].supported === true && (await approve(agrees)).status === 200, claimsOf(agrees));
+  check('full-width digits are figures', figures('We served \uFF13\uFF10\uFF10 students') === 'n:300');
+
+  const moving = await life.saveNewRecord(userA, 'awards', award({ awarded_cents: 2_500_000 })) as unknown as { id: string };
+  const line = 'Our award amount is $25,000.';
+  const old = await reply(line, [], {}, [{ text: line, evidence_ids: ['E2'] }], { award_id: moving.id });
+  check('an amount on the award record backs the statement', claimsOf(old)[0].supported === true, (old.drafts as Json[]).at(-1));
+  await api('PUT', `/api/awards/${moving.id}`, { token: A, json: { awarded_cents: 3_000_000 } });
+  const refused = await approve(old);
+  check('once the award changes, the reply is not approved with the old amount', says(refused, 409, /records changed.*\$25,000/) && claimsOf(await get(A, String(old.id)))[0].supported === false, refused.data);
+  await put(A, `/${old.id}/drafts/${(old.drafts as Json[])[0].id}/claims/${claimsOf(old)[0].id}`, { confirmed: true });
+  check('a person can still vouch for it', (await approve(old)).status === 200);
+}
 finish();

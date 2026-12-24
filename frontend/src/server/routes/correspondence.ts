@@ -11,9 +11,11 @@ import type { RequestContext } from '../http';
 import { startJob } from '../jobs';
 import { logger } from '../log';
 import {
-  CATEGORIES, LIMITS, STATUSES, addDraft, approveDraft, checkStatusChange, choiceField, confirmClaim, dateField, editDraft, manualDraft,
-  messageId, recordSent, requireDraftable, sentDate, statusLine, textField,
+  CATEGORIES, LIMITS, STATUSES, addDraft, approveDraft, checkStatusChange, choiceField, confirmClaim, dateField, editDraft, isOver, manualDraft,
+  messageId, recordSent, requireDraftable, sentDate, statusLine, textField, withDraftChange,
 } from '../lifecycle/correspondence';
+import { withoutStale } from '../lifecycle/correspondenceClaims';
+import { LIVE_REFS, liveFacts } from '../lifecycle/correspondenceDraft';
 import { ensureTasks, releaseTasks } from '../lifecycle/correspondenceExtract';
 import { addItem, changeItem, syncTask } from '../lifecycle/correspondenceItems';
 import { bump, deleteRecord, getItem, getRecord, listRecords, newBase, notFound, recordKey, requireRecord, updateRecord } from '../lifecycle/repo';
@@ -318,7 +320,24 @@ async function putClaim(ctx: RequestContext) {
 async function approve(ctx: RequestContext) {
   const user = await ctx.user();
   const body = await ctx.json<Body>();
-  const saved = await updateRecord(user.id, KIND, ctx.params.id, (record) => approveDraft(record, ctx.params.draftId, body.version));
+  const facts = await liveFacts(user.id, await requireRecord(user.id, KIND, ctx.params.id));
+  let refused = null as HttpError | null;
+  const saved = await updateRecord(user.id, KIND, ctx.params.id, (record) => {
+    refused = null;
+    const old = record.drafts.find((item) => item.id === ctx.params.draftId);
+    const now = old && !isOver(record) ? withoutStale(old, LIVE_REFS, facts) : old;
+    if (!old || now === old) return approveDraft(record, ctx.params.draftId, body.version);
+    // The award or submission changed since the reply was written: show which statements went stale, and don't approve.
+    const changedRecord = withDraftChange(record, record.drafts.map((item) => (item.id === old.id ? now! : item)), now!, 'Your records changed since this reply was written, so statements citing them need another look', body.version);
+    try {
+      approveDraft(changedRecord, old.id);
+    } catch (error) {
+      if (!(error instanceof HttpError)) throw error;
+      refused = new HttpError(error.status, `Your records changed since this reply was written. ${error.detail}`, error.extra, error.logDetail);
+    }
+    return changedRecord;
+  });
+  if (refused) throw refused;
   changed('correspondence_approved', user.id, saved, { draft_id: ctx.params.draftId });
   return saved;
 }

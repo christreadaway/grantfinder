@@ -66,6 +66,16 @@ export function bump<T extends BaseRecord>(before: T, after: T, what?: string | 
   return { ...after, id: before.id, schema: LIFECYCLE_SCHEMA, created_at: before.created_at, version: before.version + 1, updated_at: now, history: [...before.history, ...lines] };
 }
 
+/** Made in the last few seconds: the same thing asked for again is a double click, not a second one. */
+export const madeJustNow = (record: { created_at: string }) => Math.abs(Date.now() - Date.parse(record.created_at)) < 5000;
+
+/** Same content, ids and bookkeeping aside, however deep. */
+export function sameContent(a: object, b: object): boolean {
+  const skip = new Set(['id', 'version', 'created_at', 'updated_at', 'history']);
+  const text = (value: object) => JSON.stringify(value, (key, item) => (skip.has(key) ? undefined : item && typeof item === 'object' && !Array.isArray(item) ? Object.fromEntries(Object.entries(item).sort(([x], [y]) => (x < y ? -1 : 1))) : item));
+  return text(a) === text(b);
+}
+
 export const notFound = (kind: ListKind | RecordKind) => new HttpError(404, `${LABEL[kind]} not found`);
 
 // --- Lists -----------------------------------------------------------------

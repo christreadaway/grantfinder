@@ -53,6 +53,9 @@ Answer with JSON only:
 export const flat = (text: string) =>
   text.normalize('NFKC').replace(/[\u2018\u2019\u201b]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2010-\u2015\u2212]/g, '-').replace(/\u00ad/g, '').replace(/\s+/g, ' ').trim();
 
+/** The words of a no, in English or Spanish. */
+const REFUSAL = /\b(?:not|unable|declin|regret|unfortunately|cannot|can't|denied|lament|rechaz|deneg|no (?:fue|ha sido|podemos|podremos|podr[aá]))/i;
+
 const LABELS: Record<string, string> = {
   title: 'the name of the grant', funder: 'the funder', external_id: 'the award number', awarded_cents: 'the award amount', requested_cents: 'the amount requested',
   match_required_cents: 'the matching funds required', decision_on: 'the decision date', term_start: 'the start of the grant term', term_end: 'the end of the grant term',
@@ -99,7 +102,7 @@ export function readLetterAnswer(answer: string, letter: string, removed = 0): L
     const label = LABELS[field];
     const quote = quoteOf(row);
     if (field === 'declined') {
-      if (quote && /\b(not|unable|declin|regret|unfortunately|cannot|denied)/i.test(quote)) {
+      if (quote && REFUSAL.test(quote)) {
         declined = true;
         quotes.status = quote;
       }
@@ -115,6 +118,7 @@ export function readLetterAnswer(answer: string, letter: string, removed = 0): L
         const text = flat(asString(row.value));
         value = text && text.length <= TEXT_LIMIT[field] && wordsIn(text, quote) ? text : null;
       }
+      if (field === 'awarded_cents' && REFUSAL.test(quote.replace(/\b(?:not? (?:to exceed|exceed(?:ing)?|more than|less than)|not? exceder)\b/gi, ''))) value = null;
       if (field === 'awarded_cents' && /\brequest/i.test(quote) && !/\b(award|grant|approv|pleased|fund)/i.test(quote.replace(/grant (?:request|application|proposal)/gi, ''))) value = null;
     }
     if (value === null) {

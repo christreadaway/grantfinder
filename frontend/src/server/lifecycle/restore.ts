@@ -4,7 +4,7 @@
  * - A dry run (the default) answers the same counts and problems without saving anything.
  * - A record already there, by id, is kept as it is: a restore never overwrites newer work.
  * - The same thing under another id also counts as there: a grant with the same name and funder, a
- *   foundation with the same name, an application for the same grant, a pursuit for the same cycle, a
+ *   foundation with the same name, an application for the same grant, an applicant with the same name and type, a pursuit for the same cycle, a
  *   task from the same source. Records in the file that point at it are pointed at the one kept.
  * - User ids in the file are ignored.
  */
@@ -17,6 +17,7 @@ import { foundationGrantId, minimalProfile, questionnaireKey } from '../services
 import { keyPart, kv, update } from '../store';
 import type { Application, Foundation, Grant, MatchResults } from '../types';
 import { applicantsFromProfile } from './applicants';
+import type { Applicant } from './types';
 import { BACKUP_FORMAT, BACKUP_VERSION, MAX_BACKUP_BYTES, MAX_RESTORE_BYTES, writerPrefix } from './backup';
 import { dismissalsKey, type Dismissals } from './dismissals';
 import { isObject, type Body } from './fields';
@@ -35,6 +36,8 @@ export interface RestoreResult {
 
 const MAX_PROBLEMS = 50;
 const foundationName = (item: Pick<Foundation, 'foundation_name'>) => item.foundation_name.trim().toLowerCase();
+/** One applicant per name and type, as when adding one by hand. */
+const applicantName = (item: Pick<Applicant, 'name' | 'kind'>) => `${item.kind}|${item.name.trim().toLowerCase()}`;
 
 export const tooLargeToRestore = (bytes: number) =>
   new HttpError(
@@ -124,8 +127,8 @@ export async function restore(userId: string, body: Body): Promise<RestoreResult
 
   // --- What the account has ---
   const store = kv();
-  const [profile, grants, foundations, apps, pursuits, tasks] = await Promise.all([
-    getProfile(userId), getGrants(userId), getFoundations(userId), listApplications(userId), listItems(userId, 'pursuits'), listItems(userId, 'tasks'),
+  const [profile, grants, foundations, apps, pursuits, tasks, applicants] = await Promise.all([
+    getProfile(userId), getGrants(userId), getFoundations(userId), listApplications(userId), listItems(userId, 'pursuits'), listItems(userId, 'tasks'), listItems(userId, 'applicants'),
   ]);
 
   // --- The same things under other ids ---
@@ -159,6 +162,15 @@ export async function restore(userId: string, body: Body): Promise<RestoreResult
     appsLeftOut.add(raw.id);
     alias(raw.id, appByGrant.get(raw.grant_id as string));
   }
+  // Before pursuits, whose identity includes who applies. Applied to the file's records at once for that reason.
+  const applicantIds = new Set(applicants.map(byId));
+  const people = new Map<string, string>();
+  for (const raw of list('applicants')) {
+    if (typeof raw.id !== 'string' || !check.ID_RE.test(raw.id) || applicantIds.has(raw.id) || typeof raw.name !== 'string') continue;
+    const mine = applicants.find((item) => applicantName(item) === applicantName(raw as unknown as Applicant));
+    if (mine) people.set(raw.id, mine.id);
+  }
+  data = { ...(repoint({ ...data, writer: null }, people) as Body), writer: data.writer };
   const pursuitIds = new Set(pursuits.map(byId));
   const pursuitByKey = new Map(pursuits.map((item) => [item.key, item.id]));
   for (const raw of list('pursuits')) {
@@ -227,7 +239,7 @@ export async function restore(userId: string, body: Body): Promise<RestoreResult
     await saveList(name, () => listItems(userId, name), (fn) => updateItems(userId, name, fn), (items) => plan(items, incoming));
   };
   await life('applicants', check.applicant, (items, incoming) => {
-    const result = addMissing(items, incoming);
+    const result = addMissing(items, incoming, applicantName);
     if (items.length || !result.added) return result;
     const inFile = new Set(incoming.map(byId));
     return { ...result, next: [...standIns.filter((item) => !inFile.has(item.id)).map(asSaved), ...result.next] };

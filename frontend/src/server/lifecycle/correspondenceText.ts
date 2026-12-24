@@ -5,6 +5,14 @@
  */
 import { addDaysIso, parseDate } from '../deadlines';
 
+const LOOKALIKES: Record<string, string> = Object.fromEntries(
+  [...'\u0430a\u0435e\u043Eo\u0440p\u0441c\u0445x\u0443y\u0456i\u0458j\u0455s\u0501d\u051Dw\u0432b\u043Ch\u0442t\u043Cm\u043Ak\u0410A\u0412B\u0415E\u041AK\u041CM\u041DH\u041EO\u0420P\u0421C\u0422T\u0425X\u0406I\u0408J\u0405S\u051CW\u03B1a\u03BFo\u03C1p\u03BDv\u03B9i\u0391A\u0392B\u0395E\u0397H\u0399I\u039AK\u039CM\u039DN\u039FO\u03A1P\u03A4T\u03A7X\u0396Z'.matchAll(/(.)(.)/gu)].map((pair) => [pair[1], pair[2]]),
+);
+
+/** For the checks only, never for a quote: full-width, look-alike and invisible characters read as the plain ones they pass for. */
+export const unmasked = (text: string) =>
+  text.normalize('NFKC').replace(/[\u00AD\u200B-\u200F\u2060-\u2064\u202A-\u202E\uFEFF]/g, '').replace(/[\u0370-\u03FF\u0400-\u052F]/g, (char) => LOOKALIKES[char] ?? char);
+
 /** Whitespace and quote marks only: a quote that differs in any other way isn't word for word. */
 export function normalizeQuote(text: string): string {
   return text
@@ -99,7 +107,7 @@ const plain = (value: number) => String(Number(value.toFixed(4)));
  * "n:312", "%:15", "u:name@example.org", "w:friday". "$18,500.00", "18,500 dollars" and "$18.5K" are one token.
  */
 export function figuresIn(raw: string): Set<string> {
-  let text = normalizeQuote(raw).replace(/^\s*\d{1,2}[.)]\s+/, '');
+  let text = normalizeQuote(unmasked(raw)).replace(/^\s*\d{1,2}[.)]\s+/, '');
   const tokens = new Set<string>();
   const take = (pattern: RegExp, token: (match: RegExpMatchArray) => string | null) => {
     text = text.replace(pattern, (...args) => {
@@ -185,6 +193,8 @@ const PROMISE = new RegExp(
     String.raw`\bwill be (?:accepted|sent|submitted|delivered|paid|spent|completed|returned|provided|matched|revised|reduced)\b`,
     String.raw`\bwe can (?:spend|pay|match|contribute|deliver|submit|send|complete|return|provide)\b`,
     String.raw`\byou (?:will|can expect to) (?:have|receive)\b`,
+    // Spanish: "aceptamos", "nos comprometemos", "enviaremos", "la escuela se compromete".
+    String.raw`\b(?:aceptamos|acepto|acordamos|prometemos|garantizamos|nos comprometemos|me comprometo|se comprometen?|nos obligamos|(?:enviar|entregar|pagar|gastar|igualar|aportar|contribuir|proporcionar|presentar|cumplir|completar|devolver|firmar|contratar|har)emos)\b`,
   ].join('|'),
   'i',
 );
@@ -193,7 +203,25 @@ const FIRM = /\b(?:accept|agree|commit|spend|pay|match|deliver|submit|send|sign|
 
 /** The sentence promises that the organization will do, spend, accept or deliver something. */
 export function isCommitment(sentence: string): boolean {
-  const text = normalizeQuote(sentence);
+  const text = normalizeQuote(unmasked(sentence));
   if (!PROMISE.test(text)) return false;
   return !(COURTESY.test(text) && !FIRM.test(text));
+}
+
+const NEGATED = /\b(?:not?|never|none|neither|nor|without|cannot|unable|unchanged|declined?|denied|lacks?|failed|jam[a\u00e1]s|nunca|ning[u\u00fa]n|sin)\b|n't\b/i;
+
+/** The sentence says that something is not so, or did not happen. */
+export const isNegated = (sentence: string): boolean =>
+  NEGATED.test(normalizeQuote(unmasked(sentence)).replace(/\bnot only\b|\bnot? (?:later|more|less) than\b|\bwithout (?:delay|interruption)\b/gi, ' '));
+
+const COURTEOUS = /^(?:dear|hello|hi|good (?:morning|afternoon|evening)|thank|thanks|many thanks|sincerely|respectfully|regards|best|warm(?:ly|est)?|kind(?:ly|est)?|with (?:gratitude|thanks|appreciation)|gratefully|yours|please|if you|we (?:are |remain )?(?:very |truly |deeply )?(?:grateful|thankful)|we (?:truly |greatly |very much )?appreciate|we look forward|we (?:would|will) be (?:happy|glad|pleased) to (?:answer|discuss|talk|speak|clarify|help)|here (?:is|are) (?:our|the) (?:answers?|repl(?:y|ies)|responses?))\b/i;
+const ALSO_STATES = /[;:]|\b(?:and|that|because|since|now that|as|but|while)\s+(?:we|our|the (?:school|parish|project|program))\b/i;
+
+/** A greeting, thanks, a sign-off or a blank to fill in: nothing in it needs backing. */
+export function isCourtesy(sentence: string): boolean {
+  const text = normalizeQuote(unmasked(sentence)).replace(/\[[^\][]*\]/g, ' ').trim();
+  if (!/\p{L}{2}/u.test(text)) return true;
+  if (COURTEOUS.test(text)) return !ALSO_STATES.test(text.replace(/[;:]$/, ''));
+  // A name or title on its own line.
+  return !/[.!?;:]["')\]]?$/.test(text) && text.split(/\s+/).length <= 8 && !/\b(?:we|our|is|are|was|were|has|have|had|did|does)\b/i.test(text);
 }

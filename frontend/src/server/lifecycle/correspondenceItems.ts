@@ -1,5 +1,4 @@
 /** The questions and requests in a message: adding one by hand, answering, and keeping its task in step. */
-import { todayIso } from '../deadlines';
 import { HttpError } from '../errors';
 import { LIMITS, ITEM_KINDS, ITEM_STATUSES, choiceField, dateField, isOver, textField } from './correspondence';
 import { withoutEvidence } from './correspondenceClaims';
@@ -95,7 +94,7 @@ export async function syncTask(userId: string, recordId: string, before: Message
       // An obligation or a deadline isn't met by writing something down.
       else if (after.kind === 'question' || after.kind === 'request') next.status = 'done';
       else if (task.status === 'dropped') next.status = 'open';
-      next.done_at = next.status === 'done' ? (task.done_at ?? todayIso()) : null;
+      next.done_at = next.status === 'done' ? (task.done_at ?? new Date().toISOString()) : null;
     }
     if (after.due_date !== before.due_date && (task.due_date === before.due_date || before.due_date === null)) next.due_date = after.due_date;
     if (after.owner_role !== before.owner_role && (task.owner_role === before.owner_role || before.owner_role === null)) next.owner_role = after.owner_role;

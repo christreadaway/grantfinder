@@ -8,11 +8,11 @@
  * with anything unsupported or any [NEEDS INPUT] left can't be approved. The same checks run again
  * when a person edits the text and when they approve it, so a changed record can't slip through.
  */
-import { todayIso } from '../deadlines';
+import { dayOf, todayIso } from '../deadlines';
 import { HttpError } from '../errors';
 import { asRecord, asString, asStringList, extractJsonObject } from '../json';
 import { awardTotals } from './awardTotals';
-import { isCommitment } from './correspondenceText';
+import { isCommitment, isNegated } from './correspondenceText';
 import { backedFigures, figures } from './figures';
 import { formatCents } from './money';
 import { newLifecycleId } from './repo';
@@ -85,7 +85,7 @@ export function reportEvidence(award: Award, report: AwardReport, tasks: Task[])
   for (const task of tasks) {
     const mine = (task.link_kind === 'award' && task.link_id === award.id) || (task.link_kind === 'report' && task.link_id === report.id);
     if (!mine || task.status === 'dropped') continue;
-    add(`task:${task.id}`, task.status === 'done' ? 'done' : 'plan', `${task.status === 'done' ? `Done${task.done_at ? ` ${longDate(task.done_at.slice(0, 10))}` : ''}` : 'Still to do'}: ${task.title}${task.detail ? `. ${task.detail}` : ''}`);
+    add(`task:${task.id}`, task.status === 'done' ? 'done' : 'plan', `${task.status === 'done' ? `Done${task.done_at ? ` ${longDate(dayOf(task.done_at))}` : ''}` : 'Still to do'}: ${task.title}${task.detail ? `. ${task.detail}` : ''}`);
   }
   return list;
 }
@@ -140,6 +140,7 @@ export function problemWith(text: string, ids: string[], evidence: Map<string, E
   const real = from((item) => !promised(item));
   if (!says && stated.some((token) => !real.has(token))) return 'it uses a target figure without saying it is a target';
   const results = cited.filter((item) => item.kind === 'result');
+  if (results.length && !stated.length && !isNegated(text) && results.every((item) => isNegated(item.text))) return 'it says the opposite of the result recorded';
   if (results.length && cited.some((item) => item.kind === 'target')) {
     const resultFigures = [...from((item) => item.kind === 'result')];
     if (stated.length && resultFigures.length && !anyOf(new Set(stated), resultFigures)) return 'it gives the target without the measured result';
@@ -257,7 +258,7 @@ export function readReportAnswer(answer: string, award: Award, report: AwardRepo
       const courtesy = COURTESY.test(words) && !statedFigures(text, list[0]).size && !HAPPENED.test(words) && !COMMITS.test(words);
       const onlyGap = placeholders(text).length > 0 && !/[\p{L}\p{N}]/u.test(words);
       if (onlyGap || (!ids.length && courtesy)) continue;
-      const kind = sentence.kind === 'commitment' || COMMITS.test(text) ? 'commitment' : 'fact';
+      const kind = sentence.kind === 'commitment' || COMMITS.test(text) || isCommitment(text) ? 'commitment' : 'fact';
       claims.push(claim(text, ids.filter((id) => evidence.has(id)), problemWith(text, ids, evidence) === null, kind));
     }
     if (!lines.length) continue;
