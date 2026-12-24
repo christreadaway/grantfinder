@@ -92,8 +92,8 @@ export function GrantPageTools({ disabled, hasGrants, onTotal }: { disabled: boo
 
   const off = disabled || busy !== null;
   return (
-    <div className="mb-6 space-y-3">
-      <form onSubmit={addLink} className="flex flex-wrap gap-2">
+    <div className="mb-6 flex flex-col items-start gap-3 [&>*]:max-w-full">
+      <form onSubmit={addLink} className="flex flex-wrap gap-2 w-full">
         <input
           type="text"
           inputMode="url"
@@ -115,7 +115,7 @@ export function GrantPageTools({ disabled, hasGrants, onTotal }: { disabled: boo
         </button>
       )}
       {message && (
-        <div role="status" className={`p-3 rounded text-sm break-words ${message.ok ? 'bg-green-900/30 text-green-300' : 'bg-red-900/30 text-red-300'}`}>
+        <div role="status" className={`w-full p-3 rounded text-sm break-words ${message.ok ? 'bg-green-900/30 text-green-300' : 'bg-red-900/30 text-red-300'}`}>
           <p>{message.text}</p>
           {checked && checked.results.length > 0 && (
             <ul className="mt-2 space-y-1">
