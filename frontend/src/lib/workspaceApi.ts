@@ -3,7 +3,7 @@ import { api } from './api';
 import type {
   Applicant, Award, AwardAmendment, AwardExpense, AwardPayment, AwardReport, AwardView, Correspondence, Project, Pursuit, Task,
 } from '../server/lifecycle/types';
-import type { OpportunitiesView, ProjectView, TodayView } from '../server/lifecycle/views';
+import type { OpportunitiesView, ProjectTemplate, ProjectView, TodayView } from '../server/lifecycle/views';
 
 export type * from '../server/lifecycle/types';
 export type * from '../server/lifecycle/views';
@@ -40,12 +40,15 @@ export const workspace = {
   dismiss: (grantId: string, reason: string | null) => api.request<{ ok: true }>('POST', `/api/workspace/opportunities/${id(grantId)}/dismiss`, { reason }),
   undismiss: (grantId: string) => api.request<{ ok: true }>('DELETE', `/api/workspace/opportunities/${id(grantId)}/dismiss`),
   addOpportunity: (body: { grant_name: string; funder: string; url?: string; deadline?: string; amount?: string; description?: string }) =>
-    api.request<{ grant_id: string }>('POST', '/api/workspace/opportunities', body),
+    api.request<{ grant_id: string; existing: boolean }>('POST', '/api/workspace/opportunities', body),
   applicants: crud<Applicant>('/api/workspace/applicants'),
   projects: crud<Project, ProjectView>('/api/workspace/projects'),
+  projectTemplates: () => api.request<{ items: ProjectTemplate[] }>('GET', '/api/workspace/project-templates').then((r) => r.items),
   pursuits: crud<Pursuit>('/api/workspace/pursuits'),
   tasks: crud<Task>('/api/workspace/tasks'),
-  backup: () => api.request<Record<string, unknown>>('GET', '/api/workspace/backup'),
+  /** A 413 means it is too large for one file: ask for each part instead (restore takes them in any order). */
+  backup: (part?: 'setup' | 'workspace' | 'correspondence' | 'writer') =>
+    api.request<Record<string, unknown>>('GET', `/api/workspace/backup${part ? `?part=${part}` : ''}`),
   restore: (backup: unknown, dryRun: boolean) =>
     api.request<{ dry_run: boolean; added: Record<string, number>; kept: Record<string, number>; problems: string[] }>('POST', '/api/workspace/restore', { backup, dry_run: dryRun }),
 };

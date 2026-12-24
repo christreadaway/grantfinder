@@ -77,6 +77,8 @@ export interface CommittedFunding {
   status: 'committed' | 'requested';
   /** Can be used as matching funds. */
   counts_as_match: boolean;
+  /** The award record this line is the same money as; the award is then what gets counted. */
+  award_id?: string | null;
 }
 
 export interface Project extends BaseRecord {
@@ -277,6 +279,8 @@ export interface AwardBudgetLine {
   category: string;
   /** Funder-approved amount for the category. */
   approved_cents: number;
+  /** Why spending differs from the approved amount, in the person's words. Reports explain a difference only from this. */
+  variance_reason?: string | null;
 }
 
 export interface AwardExpense {
