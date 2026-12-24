@@ -99,7 +99,7 @@ export function AwardsTable({ awards, projects, actions }: { awards: AwardView[]
                   </div>,
                   <Chip key="status" tone={STATUSES[award.status]?.tone}>{STATUSES[award.status]?.label ?? award.status}</Chip>,
                   formatCents(award.totals.awarded_cents),
-                  formatCents(award.totals.received_cents),
+                  award.payments.length ? formatCents(award.totals.received_cents) : <span key="received" className="text-[var(--muted)]">None recorded</span>,
                   <span key="left" className={award.totals.remaining_cents !== null && award.totals.remaining_cents < 0 ? 'text-red-700 [html:not(.light)_&]:text-red-300' : ''}>{formatCents(award.totals.remaining_cents)}</span>,
                   report ? <Due key="report" date={report.due_date} none="No due date" /> : <span key="report" className="text-[var(--muted)]">None</span>,
                   payment ? <span key="payment">{formatCents(owed(payment))} <Due date={payment.expected_on} /></span> : <span key="payment" className="text-[var(--muted)]">None</span>,

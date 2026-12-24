@@ -16,7 +16,7 @@ import { Amendments, Conditions, Results } from './Terms';
 import { STATUSES } from './labels';
 
 const NAV: Array<[id: string, label: string]> = [
-  ['terms', 'Terms'], ['money', 'Money'], ['conditions', 'Conditions'], ['reports', 'Reports'], ['payments', 'Payments'], ['budget', 'Budget'], ['expenses', 'Expenses'],
+  ['money', 'Money'], ['terms', 'Terms'], ['conditions', 'Conditions'], ['reports', 'Reports'], ['payments', 'Payments'], ['budget', 'Budget'], ['expenses', 'Expenses'],
   ['results', 'Results'], ['amendments', 'Changes'], ['messages', 'Messages'], ['timeline', 'Timeline'],
 ];
 

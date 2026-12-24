@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { awards, type ImportPreview } from '@/lib/workspaceApi';
 import { saveFile } from '@/lib/download';
 import { Button, Chip, Modal, formatCents, words } from '../ui';
-import { SaveProblem, useSave } from '../correspondence/common';
+import { SaveProblem, fileInputClass, useSave } from '../correspondence/common';
 import { fileProblem } from '../correspondence/MessageForm';
 import { DataTable } from './DataTable';
 import { STATUSES } from './labels';
@@ -48,7 +48,7 @@ export function ImportAwards({ onImported, onClose }: { onImported: () => void; 
       <div className="mt-4 flex flex-wrap items-end gap-3">
         <div className="min-w-0">
           <label htmlFor="import-file" className="block text-sm font-medium mb-1">Spreadsheet</label>
-          <input id="import-file" type="file" accept=".xlsx,.csv" disabled={save.busy !== null} aria-describedby="import-hint" className="block w-full text-sm file:mr-3 file:rounded-lg file:px-4 file:py-2 file:bg-[var(--secondary)] file:text-[var(--foreground)] file:border file:border-solid file:border-[var(--card-border)]"
+          <input id="import-file" type="file" accept=".xlsx,.csv" disabled={save.busy !== null} aria-describedby="import-hint" className={fileInputClass}
             onChange={(event) => choose(event.target.files?.[0] ?? null)} />
         </div>
         <Button onClick={() => saveFile('Award name,Funder,Award number,Status,Requested,Awarded,Term start,Term end\n', 'awards-template.csv', 'text/csv')}>Download a blank one</Button>

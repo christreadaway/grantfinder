@@ -35,12 +35,12 @@ function Row({ message }: { message: Correspondence }) {
           <Chip tone={status?.tone}>{status?.label ?? message.status}</Chip>
           {open > 0 && !done && <span className="ml-2 md:ml-0 md:mt-1 md:block text-xs text-[var(--muted)]">{open} open {open === 1 ? 'question' : 'questions'}</span>}
         </span>
-        <span className="md:self-center break-words min-w-0">
+        <span className={`md:self-center break-words min-w-0 ${done && !message.owner_role ? 'invisible hidden md:block' : ''}`}>
           <span className="md:sr-only text-[var(--muted)]">Owner: </span>{message.owner_role || <span className="text-[var(--muted)]">Nobody yet</span>}
         </span>
         <span className="md:self-center">
           {done ? (
-            <><span className="md:sr-only text-[var(--muted)]">{message.sent_on ? 'Sent: ' : 'Closed'}</span>{message.sent_on ? formatDate(message.sent_on) : ''}</>
+            message.sent_on && <><span className="md:sr-only text-[var(--muted)]">Sent: </span>{formatDate(message.sent_on)}</>
           ) : (
             <><span className="md:sr-only text-[var(--muted)]">Reply due: </span><Due date={message.response_due} /></>
           )}

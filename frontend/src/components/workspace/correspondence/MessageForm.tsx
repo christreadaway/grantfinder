@@ -5,7 +5,7 @@ import { useRef, useState } from 'react';
 
 import { correspondence, type Correspondence, type CorrespondenceCategory, type CorrespondenceStatus } from '@/lib/workspaceApi';
 import { Select, TextArea, TextInput } from '../ui';
-import { FormModal, localToday, useSave } from './common';
+import { FormModal, fileInputClass, localToday, useSave } from './common';
 import { CATEGORIES, NEXT_STATUSES, STATUSES } from './labels';
 import { LinkFields, useLinkOptions } from './links';
 
@@ -113,7 +113,7 @@ export function LogMessage({ initial, onSaved, onClose }: { initial?: Partial<Va
       <TextArea label="Message" rows={8} value={values.body} onChange={(event) => set({ body: event.target.value })} placeholder="Paste the full message here" />
       <div>
         <label htmlFor="log-file" className="block text-sm font-medium mb-1">Or upload the file</label>
-        <input id="log-file" type="file" accept=".pdf,.docx,.txt" className="block w-full text-sm file:btn file:mr-3 file:!py-2 file:bg-[var(--secondary)] file:text-[var(--foreground)] file:border file:border-solid file:border-[var(--card-border)]"
+        <input id="log-file" type="file" accept=".pdf,.docx,.txt" className={fileInputClass}
           aria-describedby="log-file-hint"
           onChange={(event) => {
             const next = event.target.files?.[0] ?? null;

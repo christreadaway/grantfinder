@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { awards, type Award, type AwardView } from '@/lib/workspaceApi';
 import { Button, Chip, Modal, TextArea, formatCents, formatDate, useLoad } from '../ui';
 import type { useAiStep } from '../correspondence/aiSteps';
-import { FormModal, NoKeyNote, StepProgress, linkVars, useKeptText, useSave } from '../correspondence/common';
+import { FormModal, NoKeyNote, StepProgress, fileInputClass, linkVars, useKeptText, useSave } from '../correspondence/common';
 import { fileProblem } from '../correspondence/MessageForm';
 import { AwardFields, changedFields, loadChoices, problemWith, valuesOf } from './AwardFields';
 import { REPORT_KINDS } from './labels';
@@ -129,7 +129,7 @@ export function LetterDialog({ ai, hasKey, onTypeIt, onClose }: { ai: ReturnType
             <TextArea label="Letter or agreement" rows={9} placeholder="Paste the full text here" value={text ?? ''} disabled={ai.running || file !== null} onChange={(event) => setText(event.target.value || null)} hint={file ? 'Reading the file below instead. Clear it to paste text.' : undefined} />
             <div>
               <label htmlFor="letter-file" className="block text-sm font-medium mb-1">Or upload the file</label>
-              <input id="letter-file" type="file" accept=".pdf,.docx,.txt" disabled={ai.running} className="block w-full text-sm file:mr-3 file:rounded-lg file:px-4 file:py-2 file:bg-[var(--secondary)] file:text-[var(--foreground)] file:border file:border-solid file:border-[var(--card-border)]" aria-describedby="letter-file-hint"
+              <input id="letter-file" type="file" accept=".pdf,.docx,.txt" disabled={ai.running} className={fileInputClass} aria-describedby="letter-file-hint"
                 onChange={(event) => {
                   const next = event.target.files?.[0] ?? null;
                   const bad = next && fileProblem(next, ['.pdf', '.docx', '.txt']);

@@ -26,12 +26,15 @@ const red = 'text-red-700 [html:not(.light)_&]:text-red-300';
 
 export function MoneySummary({ award }: { award: AwardView }) {
   const { totals } = award;
+  // Nothing entered yet is not the same as zero dollars.
+  const paid = award.payments.length > 0;
+  const spent = award.expenses.length > 0;
   const rows: Array<[label: string, value: string, meaning: string, bad?: boolean]> = [
     ['Awarded', formatCents(totals.awarded_cents), totals.awarded_cents === null ? 'Add it when you know it' : 'What the funder agreed to give'],
-    ['Received', formatCents(totals.received_cents), totals.overdue_cents > 0 ? `${formatCents(totals.overdue_cents)} is past due` : 'Cash that has arrived'],
-    ['Spent', formatCents(totals.spent_cents), 'Paid from grant funds'],
+    ['Received', paid ? formatCents(totals.received_cents) : 'None recorded', totals.overdue_cents > 0 ? `${formatCents(totals.overdue_cents)} is past due` : 'Cash that has arrived'],
+    ['Spent', spent ? formatCents(totals.spent_cents) : 'None recorded', 'Paid from grant funds'],
     ['Remaining', formatCents(totals.remaining_cents), totals.remaining_cents === null ? 'Needs the amount awarded' : 'Awarded minus spent', (totals.remaining_cents ?? 0) < 0],
-    ['Cash on hand', formatCents(totals.cash_on_hand_cents), totals.cash_on_hand_cents < 0 ? 'Spending is ahead of the cash received' : 'Received minus spent', totals.cash_on_hand_cents < 0],
+    ['Cash on hand', paid || spent ? formatCents(totals.cash_on_hand_cents) : 'Unknown', totals.cash_on_hand_cents < 0 ? 'Spending is ahead of the cash received' : 'Received minus spent', totals.cash_on_hand_cents < 0],
     ['Match recorded', formatCents(totals.match_recorded_cents), totals.match_required_cents === null ? 'Required match: Unknown' : totals.match_required_cents === 0 ? 'No match required' : `of ${formatCents(totals.match_required_cents)} required`],
   ];
   return (

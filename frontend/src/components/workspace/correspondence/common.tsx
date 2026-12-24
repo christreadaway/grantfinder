@@ -52,12 +52,12 @@ export function Due({ date, none = 'No date', quiet }: { date: string | null; no
 export function Section({ id, title, intro, actions, children, className }: { id?: string; title: string; intro?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <section id={id} aria-label={title} className={clsx('card !p-4 sm:!p-5 min-w-0 scroll-mt-16', className)}>
-      <div className="flex flex-wrap items-start justify-between gap-2 mb-3">
+      <div className="flex flex-wrap sm:flex-nowrap items-start justify-between gap-2 mb-3">
         <div className="min-w-0">
           <h3 className="font-semibold">{title}</h3>
           {intro && <p className="mt-0.5 text-sm text-[var(--muted)] max-w-2xl">{intro}</p>}
         </div>
-        {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+        {actions && <div className="flex flex-wrap sm:flex-nowrap gap-2 shrink-0">{actions}</div>}
       </div>
       {children}
     </section>
@@ -105,6 +105,9 @@ export function Timeline({ history }: { history: HistoryEntry[] }) {
     </>
   );
 }
+
+/** The browser's own file picker, dressed like the other buttons. */
+export const fileInputClass = 'block w-full text-sm cursor-pointer rounded-lg focus-visible:outline-2 focus-visible:outline-[var(--primary)] disabled:opacity-50 file:mr-3 file:rounded-lg file:px-4 file:py-2 file:cursor-pointer file:bg-[var(--secondary)] file:text-[var(--foreground)] file:border file:border-solid file:border-[var(--card-border)]';
 
 // ---------------------------------------------------------------------------
 // Saving
@@ -232,7 +235,7 @@ export function FormModal({ open = true, title, dirty, onClose, onSubmit, submit
       >
         <div className="space-y-4">{children}</div>
         <SaveProblem save={save} onReload={onReload} />
-        <div className="sticky bottom-0 -mx-4 sm:-mx-6 -mb-4 sm:-mb-6 mt-4 px-4 sm:px-6 py-3 border-t border-[var(--card-border)] bg-[var(--card-bg)]">
+        <div className="sticky z-10 -bottom-4 sm:-bottom-6 -mx-4 sm:-mx-6 -mb-4 sm:-mb-6 mt-4 px-4 sm:px-6 py-3 border-t border-[var(--card-border)] bg-[var(--card-bg)]">
           {asking ? (
             <div role="alertdialog" aria-label="Discard what you typed?" className="flex flex-wrap items-center gap-2">
               <p className="text-sm mr-auto">Discard what you typed?</p>
@@ -358,7 +361,7 @@ export function Claims({ claims, evidence = [], disabled, onConfirm }: { claims:
           <li key={claim.id} className="rounded-lg border border-[var(--card-border)] px-3 py-2 text-sm">
             <div className="flex flex-wrap gap-1.5 mb-1">
               {claim.kind === 'commitment' && <Chip tone="caution">Commitment</Chip>}
-              {claim.supported ? <Chip tone="good">Backed by the record</Chip> : <Chip tone="bad">Nothing in the record backs this</Chip>}
+              {claim.supported ? <Chip tone="good">Backed by the record</Chip> : claim.kind !== 'commitment' && <Chip tone="bad">Nothing in the record backs this</Chip>}
             </div>
             <p className="break-words">{claim.text}</p>
             {claim.evidence_ids.map((id) => {
