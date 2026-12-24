@@ -163,6 +163,7 @@ body {
 }
 
 /* The tier arrives as "not_eligible" (the engine's name); "not-eligible" is kept for older markup. */
+.score-badge.unscored,
 .score-badge.not-eligible,
 .score-badge.not_eligible {
   background: rgba(107, 114, 128, 0.2);

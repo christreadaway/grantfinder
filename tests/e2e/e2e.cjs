@@ -590,7 +590,7 @@ async function openBasicsForm(page) {
   await page.getByRole('button', { name: 'Save basics and continue' }).waitFor({ timeout: 10000 });
 }
 
-/** Read the five tier counts from the results summary. */
+/** Read the tier counts from the results summary ("Not Assessed" only shows when there are some). */
 async function tierCounts(page) {
   const summary = card(page, 'Match Results');
   const read = async (label) => {
@@ -603,6 +603,7 @@ async function tierCounts(page) {
     possible: await read('Possible'),
     weak: await read('Weak'),
     not_eligible: await read('Not Eligible'),
+    unscored: (await summary.getByText('Not Assessed', { exact: true }).count()) ? await read('Not Assessed') : 0,
   };
 }
 
@@ -1008,19 +1009,19 @@ async function journey(browser) {
     check('saved results match the screen (GET match-results/latest)', latest.status === 200 && (L.matches || []).length === S.matchesShown && L.excellent_matches === S.counts.excellent, `${latest.status} ${(L.matches || []).length}`);
     check('every grant was evaluated (total_grants_evaluated = matches)', L.total_grants_evaluated === (L.matches || []).length, `${L.total_grants_evaluated} vs ${(L.matches || []).length}`);
     check(`at least ${SEED_COUNT} grants scored`, S.matchesShown >= SEED_COUNT, S.matchesShown);
-    check('one excellent match (Kenedy 92%)', S.counts.excellent >= 1, S.counts);
+    check('one excellent match (Kenedy, fit 92)', S.counts.excellent >= 1, S.counts);
     // Starter grants are all open to a Texas Catholic school, so only ones the hard filters must rule out count here.
     const mustRuleOut = SEED_GRANTS.filter((g) => g.geo_qualified === 'No' || g.status === 'CLOSED' || g.religious_eligibility === 'excluded').length;
     check(`grants the hard filters rule out are "Not Eligible" (${mustRuleOut} in the starter database)`, S.counts.not_eligible >= mustRuleOut, S.counts);
-    const scores = (L.matches || []).map((m) => m.score);
-    check('matches sorted best first', scores.every((s, i) => i === 0 || scores[i - 1] >= s), scores.slice(0, 10));
+    const scores = (L.matches || []).map((m) => (m.score_tier === 'not_eligible' ? -2 : m.score ?? -1));
+    check('matches sorted best first, then not assessed, then not eligible', scores.every((s, i) => i === 0 || scores[i - 1] >= s), scores.slice(0, 10));
 
     kenedyCard = page.locator('.card').filter({ has: page.getByRole('heading', { name: KENEDY, exact: true }) }).first();
     const kenedyVisible = await kenedyCard.count() > 0;
     check('Kenedy Memorial Foundation is in the match list', kenedyVisible);
     if (kenedyVisible) {
       const text = await kenedyCard.innerText();
-      check('Kenedy shows its AI score (92%)', /92%/.test(text), text.slice(0, 200));
+      check('Kenedy shows its fit index ("Fit 92"), with no percent sign on any score', /\bFit 92\b/.test(text) && (await page.locator('.score-badge').allInnerTexts()).every((t) => !t.includes('%')), text.slice(0, 200));
       check(`Kenedy shows its "${KENEDY_DEADLINE}" deadline`, text.includes(KENEDY_DEADLINE), text.slice(0, 300));
       check(`Kenedy card shows "${ELIGIBLE_CHIP}" (not the old "Catholic schools eligible", which claimed too much)`,
         text.includes(ELIGIBLE_CHIP) && !text.includes('Catholic schools eligible'), text.slice(0, 600));
@@ -1049,7 +1050,7 @@ async function journey(browser) {
       const sourceLinks = await record.locator('a').evaluateAll((links) => links.map((l) => ({ href: l.href, target: l.target, rel: l.rel })));
       check('...its sources are web links that open in a new tab, safely', sourceLinks.length > 0 &&
         sourceLinks.every((l) => /^https?:/.test(l.href) && l.target === '_blank' && /noopener/.test(l.rel)), sourceLinks.slice(0, 3));
-      check('Kenedy (Texas-only) was not ruled out for a Texas parish', !/^0%$/m.test(text));
+      check('Kenedy (Texas-only) was not ruled out for a Texas parish', !/^Not eligible$/m.test(text) && !/Stops you/.test(text));
       check('Kenedy card names its category in plain words ("Catholic (parish and school)")',
         (await kenedyCard.locator('[data-category]').innerText().catch(() => '')).trim() === 'Catholic (parish and school)',
         await kenedyCard.locator('[data-category]').innerText().catch((e) => e.message));
@@ -1095,7 +1096,7 @@ async function journey(browser) {
     const csv = await downloadFrom(page, () => page.getByRole('button', { name: 'Export CSV' }).click(), errorBox);
     const rows = parseCsv(csv.buf.toString('utf8').replace(/^\uFEFF/, ''));
     check('CSV export downloads (grant_matches.csv)', csv.name === 'grant_matches.csv', csv.name);
-    check('CSV has a header row with Grant Name and Score', /Grant Name/.test((rows[0] || []).join(',')) && /Score/.test((rows[0] || []).join(',')), rows[0]);
+    check('CSV has a header row with Grant Name and Fit (0-100)', (rows[0] || []).includes('Grant Name') && (rows[0] || []).includes('Fit (0-100)'), rows[0]);
     check('CSV has one row per match', rows.length - 1 === S.matchesShown, `${rows.length - 1} rows vs ${S.matchesShown}`);
     check('CSV includes the Kenedy row', rows.some((r) => r.includes(KENEDY)));
     const md = await downloadFrom(page, () => page.getByRole('button', { name: /Export Report \(Markdown\)/ }).click(), errorBox);
@@ -1115,7 +1116,24 @@ async function journey(browser) {
 
     const picks = card(page, /Top picks/);
     const picksText = await picks.innerText();
-    check('Top picks lists Kenedy (excellent, deadline still open)', picksText.includes(KENEDY), picksText.slice(0, 400));
+    // Kenedy's date is a yearly estimate and nothing says its window is open, so it is one to watch, not a top pick.
+    const pickNames = (await picks.locator('li p.font-semibold').allInnerTexts()).map((t) => t.trim());
+    const laneByName = Object.fromEntries((L.matches || []).map((m) => [m.grant_name, m.eligibility && m.eligibility.lane]));
+    check('Top picks are grants to pursue or verify now, never one to watch', pickNames.length > 0 && pickNames.every((n) => ['pursue', 'verify'].includes(laneByName[n])) &&
+      pickNames.includes(KENEDY) === (laneByName[KENEDY] !== 'watch'), pickNames.map((n) => `${n}: ${laneByName[n]}`));
+
+    const lanes = page.getByRole('group', { name: 'Show grants by where they stand' });
+    for (const [label, lane] of [['Watch', 'watch'], ['Verify first', 'verify'], ['Not eligible', 'not_eligible']]) {
+      const expected = (L.matches || []).filter((m) => m.eligibility && m.eligibility.lane === lane).length;
+      await lanes.getByRole('button', { name: `${label} (${expected})`, exact: true }).click();
+      const shown = await page.getByRole('button', { name: WRITE_BUTTON }).count();
+      check(`the "${label}" button shows only its ${expected} grant(s)`, shown === expected && (await page.locator(`[data-where-it-stands]:not([data-where-it-stands="${lane}"])`).count()) === 0, `${shown} shown`);
+    }
+    await lanes.getByRole('button', { name: /^All / }).click();
+    check('"All" brings every grant back', (await page.getByRole('button', { name: WRITE_BUTTON }).count()) === S.matchesShown);
+    const stands = await kenedyCard.locator('[data-where-it-stands]').innerText();
+    check('a card says who submits and what to do before applying, and lists every rule on request', /applies/.test(stands) && /Before you apply:/.test(stands) && /Every rule we checked/.test(stands), stands.slice(0, 500));
+    check('results say what fit means, and nothing is out of date right after matching', (await card(page, 'Match Results').innerText()).includes('It is not your odds of winning') && L.stale_matches === 0 && L.grants_added_since === 0, [L.stale_matches, L.grants_added_since]);
     check('Top picks show eligibility chips', /Religious orgs eligible|Non-religious uses only|Religious eligibility not stated/.test(picksText), picksText.slice(0, 600));
 
     const ics = await downloadFrom(page, () => page.getByRole('button', { name: 'Add Deadlines to Calendar' }).click(), errorBox);
@@ -1125,7 +1143,7 @@ async function journey(browser) {
     check('calendar file is a VCALENDAR with CRLF lines', icsText.startsWith('BEGIN:VCALENDAR\r\n') && icsText.endsWith('END:VCALENDAR\r\n'), icsText.slice(0, 120));
     check('calendar lines are folded at 75 bytes', icsLines.every((line) => Buffer.byteLength(line, 'utf8') <= 75), icsLines.filter((line) => Buffer.byteLength(line, 'utf8') > 75).slice(0, 2));
     const kenedyDue = kenedyUrgency().due.replace(/-/g, '');
-    check(`calendar has a Kenedy event on its next due date (${kenedyUrgency().due})`, icsText.includes('SUMMARY:Grant due: Kenedy Memorial Foundation Grants') && icsText.includes(`DTSTART;VALUE=DATE:${kenedyDue}`), icsText.slice(0, 600));
+    check(`calendar has a Kenedy event on its next due date (${kenedyUrgency().due})`, icsText.replace(/\r\n[ \t]/g, '').includes('SUMMARY:Grant date: Kenedy Memorial Foundation Grants (The John G. and Marie Stella Kenedy Memorial Foundation) (estimated\\, confirm with the funder)') && icsText.includes(`DTSTART;VALUE=DATE:${kenedyDue}`), icsText.slice(0, 600));
     check('calendar events carry two reminders (2 weeks, 3 days)', icsText.includes('TRIGGER:-P14D') && icsText.includes('TRIGGER:-P3D'));
     await shot('results');
   });
@@ -1828,10 +1846,10 @@ async function basics(browser) {
     const secularCard = page.locator('.card').filter({ has: page.getByRole('heading', { name: SECULAR_ONLY, exact: true }) }).first();
     const secularText = await secularCard.innerText();
     check('a funder that excludes religious organizations is Not Eligible, with the reason and the chip',
-      /0%/.test(secularText) && /does not fund religious organizations/i.test(secularText) && secularText.includes("Doesn't fund religious orgs"), secularText.slice(0, 600));
+      /^Not eligible$/m.test(secularText) && /does not fund religious organizations/i.test(secularText) && secularText.includes("Doesn't fund religious orgs"), secularText.slice(0, 600));
     const latest2 = (await api('GET', '/api/processing/match-results/latest', { token })).data || {};
     const secularMatch = (latest2.matches || []).find((m) => m.grant_name === SECULAR_ONLY);
-    check('...and Claude never scored it (ruled out before any AI call)', secularMatch && secularMatch.score === 0 && secularMatch.score_tier === 'not_eligible' && /No need to apply/.test(secularMatch.explanation || ''), secularMatch);
+    check('...and Claude never scored it (ruled out before any AI call)', secularMatch && secularMatch.score === null && secularMatch.score_tier === 'not_eligible' && /No need to apply/.test(secularMatch.explanation || ''), secularMatch);
   });
 
   await step('Not eligible: "Write anyway" says why and asks first; cancelling creates nothing', async () => {
@@ -1884,7 +1902,7 @@ async function basics(browser) {
       const body = await response.json();
       body.matches = (body.matches || []).map((m) => {
         if (m.grant_name === REMOVED) return { ...m, grant_removed: true };
-        if (m.grant_name === RULED_OUT) return { ...m, score_before: m.score, score: 0, score_tier: 'not_eligible', explanation: RULED_OUT_WHY };
+        if (m.grant_name === RULED_OUT) return { ...m, score_before: m.score, score: null, eligibility: null, score_tier: 'not_eligible', explanation: RULED_OUT_WHY };
         if (m.grant_name === CUSTOM) return { ...m, applicants: ['teacher'] };
         if (m.grant_name === BLOCKED_GRANT) return { ...m, religious_eligibility: null, religious_eligibility_text: FUNDER_WORDS };
         return m;
@@ -1903,16 +1921,16 @@ async function basics(browser) {
       const removedText = await removedCard.innerText();
       check('a grant no longer in the database says "No longer in your grant database"', removedText.includes('No longer in your grant database'), removedText.slice(0, 300));
       check('...offers no Write Application button', (await removedCard.getByRole('button').count()) === 0, (await removedCard.getByRole('button').allInnerTexts()).join(' | '));
-      check('...shows no score and no chips that suggest eligibility', !/\d+%/.test(removedText) && (await removedCard.locator('.info-chip').count()) === 0, removedText.slice(0, 300));
+      check('...shows no score and no chips that suggest eligibility', !/\bFit \d+/.test(removedText) && (await removedCard.locator('.info-chip').count()) === 0, removedText.slice(0, 300));
       check('...is never in Top picks', !picksText.includes(REMOVED), picksText.slice(0, 500));
       const headings = (await page.locator('.card h3').allInnerTexts()).map((t) => t.trim());
       check('...and is listed last', headings[headings.length - 1] === REMOVED, headings.slice(-3));
 
       const ruledCard = matchCard(page, RULED_OUT);
       const ruledText = (await ruledCard.innerText()).replace(/\s+/g, ' ');
-      check(`a grant ruled out since matching says "Was ${scoreBefore}% when matched; now not eligible: <why>"`,
-        typeof scoreBefore === 'number' && ruledText.includes(`Was ${scoreBefore}% when matched; now not eligible: ${RULED_OUT_WHY}`), ruledText.slice(0, 700));
-      check('...shows 0% and only "Write anyway"', (await ruledCard.locator('.score-badge').innerText()).trim() === '0%' &&
+      check(`a grant ruled out since matching says "Fit was ${scoreBefore} when matched; now not eligible: <why>"`,
+        typeof scoreBefore === 'number' && ruledText.includes(`Fit was ${scoreBefore} when matched; now not eligible: ${RULED_OUT_WHY}`), ruledText.slice(0, 700));
+      check('...shows "Not eligible" and only "Write anyway"', (await ruledCard.locator('.score-badge').innerText()).trim() === 'Not eligible' &&
         (await writeButtonFor(ruledCard, RULED_OUT).innerText()).trim() === 'Write anyway', ruledText.slice(0, 300));
       check('...and leaves Top picks', !picksText.includes(RULED_OUT), picksText.slice(0, 500));
 

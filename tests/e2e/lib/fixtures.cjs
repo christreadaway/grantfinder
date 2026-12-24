@@ -142,6 +142,8 @@ const SCORES = [
   { match: /^Kenedy Memorial Foundation/i, score: 92 },
   { match: /^FEMA Nonprofit Security/i, score: 81 },
   { match: /^KABOOM/i, score: 76 },
+  { match: /^Moody Foundation General/i, score: 84 },
+  { match: /^Strake Foundation/i, score: 79 },
   { match: /^Catholic Extension/i, score: 64 },
   { match: /^Meadows Foundation/i, score: 58 },
 ];

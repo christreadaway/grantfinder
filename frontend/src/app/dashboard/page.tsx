@@ -12,6 +12,7 @@ import api, { blobErrorDetail, errorDetail, isSessionEnded, onJobProgress } from
 import { copyText, saveFile } from '@/lib/download';
 import { useStore } from '@/lib/store';
 import PasteMaterial from '../PasteMaterial';
+import { FitBadge, isLaneFilter, laneOf, LaneTabs, MatchingNotices, WhereItStands, type LaneFilter, type MatchItem } from './MatchCards';
 
 type SetupStep = 'api-key' | 'grants' | 'website' | 'questionnaire' | 'documents' | 'processing' | 'results';
 type DiscoverySource = 'seed' | 'grants_gov' | 'web_discovery';
@@ -32,6 +33,8 @@ interface OrgBasics {
   state: string;
   diocese: string;
   student_count: string;
+  /** 'yes', 'no', or '' when nobody has said. */
+  is_501c3: string;
 }
 
 /** One question as the engine writes it (services/ai.ts parseQuestionnaire). */
@@ -340,34 +343,24 @@ const statusLabel = (status: unknown): string => APPLICATION_STATUS_LABELS[Strin
 // Match results: deadlines, top picks, sorting
 // -----------------------------------------------------------------------------
 
-/**
- * A match as the engine sends it when results are read: with its next due
- * date, days left and whether it has passed, worked out for today. (A
- * matching run's own result doesn't have them until the results are read back.)
- */
-type MatchItem = MatchResultsData['matches'][number] & {
-  next_deadline?: string | null;
-  days_left?: number | null;
-  deadline_passed?: boolean;
-};
-
 type ResultsSort = 'best' | 'deadline';
 
 interface ResultsView {
   sort: ResultsSort;
   hideNotEligible: boolean;
+  lane: LaneFilter;
 }
 
 /** How the person last chose to see the results (this browser only). */
 const RESULTS_VIEW_KEY = 'grantfinder_results_view';
-const DEFAULT_RESULTS_VIEW: ResultsView = { sort: 'best', hideNotEligible: false };
+const DEFAULT_RESULTS_VIEW: ResultsView = { sort: 'best', hideNotEligible: false, lane: 'all' };
 const TOP_PICKS = 5;
 
 function readResultsView(): ResultsView {
   if (typeof window === 'undefined') return DEFAULT_RESULTS_VIEW;
   try {
     const saved = JSON.parse(window.localStorage.getItem(RESULTS_VIEW_KEY) || 'null') as Partial<ResultsView> | null;
-    return { sort: saved?.sort === 'deadline' ? 'deadline' : 'best', hideNotEligible: saved?.hideNotEligible === true };
+    return { sort: saved?.sort === 'deadline' ? 'deadline' : 'best', hideNotEligible: saved?.hideNotEligible === true, lane: isLaneFilter(saved?.lane) ? saved.lane : 'all' };
   } catch {
     return DEFAULT_RESULTS_VIEW;
   }
@@ -408,15 +401,21 @@ function deadlineTone(days: number): 'soon' | 'near' | 'later' {
   return days <= 14 ? 'soon' : days <= 45 ? 'near' : 'later';
 }
 
+/** A yearly date nobody has posted for this cycle: shown as an estimate, never as a countdown. */
+const isEstimated = (match: MatchItem): boolean => match.deadline_kind === 'estimated';
+
 /** When a top pick is due, in words. */
 function dueText(match: MatchItem): string {
   const days = daysLeftOf(match);
+  if (match.next_deadline && isEstimated(match)) return `Usually due around ${formatDate(match.next_deadline)} (estimated)`;
   if (match.next_deadline && days !== null && days >= 0) return `Due ${formatDate(match.next_deadline)} · ${daysLeftText(days)}`;
   if (isRolling(match)) return 'Rolling';
   return "Check the funder's site";
 }
 
-const byScore = (a: MatchItem, b: MatchItem): number => (b.score ?? 0) - (a.score ?? 0);
+/** Best fit first, then the ones not assessed, then the ones ruled out. */
+const scoreOrder = (match: MatchItem): number => (match.score_tier === 'not_eligible' ? -2 : match.score ?? -1);
+const byScore = (a: MatchItem, b: MatchItem): number => scoreOrder(b) - scoreOrder(a);
 
 /** Soonest open deadline first, then rolling or unknown ones, then passed ones; ties by score. */
 function byDeadline(a: MatchItem, b: MatchItem): number {
@@ -436,11 +435,12 @@ const removedLast = (compare: (a: MatchItem, b: MatchItem) => number) =>
  * Grants worth applying to first: excellent or good matches whose deadline
  * hasn't passed (possible ones fill in when there are fewer than five),
  * soonest deadline first, then best score. Never a grant that is no longer in
- * the database, one ruled out (not eligible) or one whose program closed.
+ * the database, one ruled out (not eligible), one whose program closed, one
+ * not assessed, or one to watch (nothing says it is taking applications now).
  */
 function topPicksOf(matches: MatchItem[]): MatchItem[] {
   const open = matches.filter(
-    (m) => !m.deadline_passed && !isRemoved(m) && m.score_tier !== 'not_eligible' && m.status !== 'CLOSED',
+    (m) => !m.deadline_passed && !isRemoved(m) && m.score_tier !== 'not_eligible' && m.status !== 'CLOSED' && laneOf(m) !== 'watch',
   );
   const strong = open.filter((m) => m.score_tier === 'excellent' || m.score_tier === 'good');
   const possible = open.filter((m) => m.score_tier === 'possible').sort(byDeadline);
@@ -691,6 +691,7 @@ function DeadlineBadge({ match }: { match: MatchItem }) {
   if (match.deadline_passed) return <span className="deadline-badge past">Past deadline</span>;
   const days = daysLeftOf(match);
   if (days === null) return null;
+  if (isEstimated(match)) return <span className="deadline-badge later" title="The usual yearly date. The funder has not posted it for this cycle.">Estimated</span>;
   return <span className={`deadline-badge ${deadlineTone(days)}`}>{daysLeftText(days)}</span>;
 }
 
@@ -829,7 +830,7 @@ export default function Dashboard() {
   const [profileExists, setProfileExists] = useState(false);
   const [showBasics, setShowBasics] = useState(false);
   const [basics, setBasics] = useState<OrgBasics>({
-    organization_name: '', organization_type: 'both', city: '', state: '', diocese: '', student_count: '',
+    organization_name: '', organization_type: 'both', city: '', state: '', diocese: '', student_count: '', is_501c3: '',
   });
   const terminalRef = useRef<HTMLDivElement>(null);
   /** The step bar's scrolling strip (it scrolls sideways when the seven steps don't fit). */
@@ -1001,6 +1002,7 @@ export default function Dashboard() {
             state: String(profile.state || ''),
             diocese: String(profile.diocese || ''),
             student_count: profile.student_count ? String(profile.student_count) : '',
+            is_501c3: profile.is_501c3 === true ? 'yes' : profile.is_501c3 === false ? 'no' : '',
           });
           if (profile.website_url) setChurchUrl(String(profile.website_url));
           if (profile.school_website_url) setSchoolUrl(String(profile.school_website_url));
@@ -1275,6 +1277,7 @@ export default function Dashboard() {
         state: basics.state.trim(),
         diocese: basics.diocese.trim() || null,
         student_count: Number.isFinite(studentCount) ? studentCount : base.student_count ?? null,
+        is_501c3: basics.is_501c3 === 'yes' ? true : basics.is_501c3 === 'no' ? false : null,
         has_school: basics.organization_type !== 'parish' ? true : Boolean(base.has_school),
         website_url: churchUrl || base.website_url || null,
         school_website_url: schoolUrl || base.school_website_url || null,
@@ -1418,7 +1421,7 @@ export default function Dashboard() {
 
       // 2. Real matching run
       addLog('info', 'Scoring your grants and foundations against your profile...');
-      addLog('info', 'Applying geographic and deadline hard filters, then AI scoring...');
+      addLog('info', 'Checking the rules (who may apply, where, deadlines), then rating the fit...');
       const results: MatchResultsData = await api.matchGrants();
       setMatchResults(results);
 
@@ -1946,6 +1949,16 @@ export default function Dashboard() {
                       <input className="input" inputMode="numeric" id="basics-students" value={basics.student_count}
                         onChange={(e) => setBasics({ ...basics, student_count: e.target.value })} />
                     </div>
+                    <div>
+                      <label htmlFor="basics-tax" className="block text-sm font-medium mb-1">Are you a 501(c)(3)?</label>
+                      <select className="input" id="basics-tax" value={basics.is_501c3}
+                        onChange={(e) => setBasics({ ...basics, is_501c3: e.target.value })}>
+                        <option value="">Not sure</option>
+                        <option value="yes">Yes</option>
+                        <option value="no">No</option>
+                      </select>
+                      <p className="mt-1 text-xs text-gray-400">Many Catholic parishes and schools are covered by the U.S. bishops&apos; group exemption. Your diocese can tell you.</p>
+                    </div>
                     <div className="md:col-span-2">
                       <button type="button" onClick={saveBasics} disabled={Boolean(busy)} className="btn btn-primary w-full">
                         Save basics and continue
@@ -2266,8 +2279,10 @@ export default function Dashboard() {
               )}
               {/* Summary */}
               <div className="card">
-                <h2 className="text-2xl font-bold mb-4">Match Results</h2>
-                <div className="grid grid-cols-3 sm:grid-cols-5 gap-x-2 gap-y-4 sm:gap-4 mb-6">
+                <h2 className="text-2xl font-bold mb-1">Match Results</h2>
+                <p className="text-sm text-gray-400 mb-4">Fit is how well a grant lines up with you, out of 100. It is not your odds of winning.</p>
+                <MatchingNotices results={matchResults} busy={isProcessing || Boolean(busy)} onRun={runMatching} />
+                <div className="grid grid-cols-3 sm:grid-cols-6 gap-x-2 gap-y-4 sm:gap-4 mb-6">
                   <div className="text-center">
                     <div className="text-2xl sm:text-3xl font-bold text-[var(--score-excellent)]">
                       {matchResults.excellent_matches}
@@ -2298,6 +2313,14 @@ export default function Dashboard() {
                     </div>
                     <div className="text-xs sm:text-sm text-gray-400">Not Eligible</div>
                   </div>
+                  {(matchResults.unscored_matches ?? 0) > 0 && (
+                    <div className="text-center">
+                      <div className="text-2xl sm:text-3xl font-bold text-gray-500">
+                        {matchResults.unscored_matches}
+                      </div>
+                      <div className="text-xs sm:text-sm text-gray-400">Not Assessed</div>
+                    </div>
+                  )}
                 </div>
                 <div className="flex flex-col sm:flex-row gap-3 sm:gap-4">
                   <button
@@ -2327,7 +2350,7 @@ export default function Dashboard() {
                     onClick={() => downloadResults('ics')}
                     disabled={exporting !== null}
                     className="btn btn-secondary sm:flex-1"
-                    title="Every upcoming due date for your excellent, good and possible matches, with reminders two weeks and three days before. Opens in Google Calendar, Outlook or Apple Calendar."
+                    title="Upcoming dates for your excellent, good and possible matches. Posted dates get reminders two weeks and three days before; usual yearly dates are labeled as estimates. Opens in Google Calendar, Outlook or Apple Calendar."
                   >
                     {exporting === 'ics'
                       ? <Loader2 className="w-5 h-5 shrink-0 animate-spin" aria-hidden="true" />
@@ -2347,11 +2370,11 @@ export default function Dashboard() {
                       <Star className="w-5 h-5 shrink-0 text-[var(--score-good)]" aria-hidden="true" /> Top picks
                     </h2>
                     <p className="text-sm text-gray-400 mb-4">
-                      Your strongest matches whose deadline is still open, soonest deadline first.
+                      Your best fits that you can work on now, soonest deadline first.
                     </p>
                     {picks.length === 0 ? (
                       <p className="text-sm text-gray-400">
-                        No strong match with an open deadline right now. Look through the full list below.
+                        No strong match is open right now. Look through the full list below.
                       </p>
                     ) : (
                       <ol className="space-y-4">
@@ -2367,9 +2390,9 @@ export default function Dashboard() {
                                   <p className="font-semibold">{match.grant_name}</p>
                                   <p className="text-sm text-gray-400">{match.funder}</p>
                                 </div>
-                                <span className={`score-badge shrink-0 ${match.score_tier}`}>{match.score}%</span>
+                                <FitBadge match={match} />
                               </div>
-                              <p className={`mt-1 text-sm ${days !== null && days >= 0 ? `due-text ${deadlineTone(days)}` : 'text-gray-400'}`}>
+                              <p className={`mt-1 text-sm ${days !== null && days >= 0 && !isEstimated(match) ? `due-text ${deadlineTone(days)}` : 'text-gray-400'}`}>
                                 {dueText(match)}
                               </p>
                               {match.amount && match.amount !== 'Varies' && (
@@ -2413,14 +2436,17 @@ export default function Dashboard() {
               {(() => {
                 const all = matchResults.matches as MatchItem[];
                 // "Hide not eligible" also hides grants no longer in the database (they can't be applied to either).
-                const hiddenNotEligible = resultsView.hideNotEligible ? all.filter((m) => !isRemoved(m) && m.score_tier === 'not_eligible').length : 0;
-                const hiddenRemoved = resultsView.hideNotEligible ? all.filter(isRemoved).length : 0;
+                const hiding = resultsView.hideNotEligible && resultsView.lane === 'all';
+                const hiddenNotEligible = hiding ? all.filter((m) => !isRemoved(m) && m.score_tier === 'not_eligible').length : 0;
+                const hiddenRemoved = hiding ? all.filter(isRemoved).length : 0;
                 const hiddenParts = [
                   ...(hiddenNotEligible ? [`${countOf(hiddenNotEligible, 'grant')} you are not eligible for`] : []),
                   ...(hiddenRemoved ? [`${countOf(hiddenRemoved, 'grant')} no longer in your database`] : []),
                 ];
                 const hidden = hiddenNotEligible + hiddenRemoved;
                 return (
+                  <div className="space-y-4">
+                  <LaneTabs matches={all} lane={resultsView.lane} onChange={(lane) => updateResultsView({ lane })} />
                   <div className="rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] px-4 py-3 text-sm flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
                     <div className="flex items-center gap-2">
                       <label htmlFor="results-sort" className="text-gray-400">Sort by</label>
@@ -2430,7 +2456,7 @@ export default function Dashboard() {
                         onChange={(e) => updateResultsView({ sort: e.target.value === 'deadline' ? 'deadline' : 'best' })}
                         className="results-select"
                       >
-                        <option value="best">Best match</option>
+                        <option value="best">Best fit</option>
                         <option value="deadline">Deadline soonest</option>
                       </select>
                     </div>
@@ -2448,12 +2474,17 @@ export default function Dashboard() {
                       </p>
                     )}
                   </div>
+                  </div>
                 );
               })()}
 
               {/* Match List */}
+              {resultsView.lane !== 'all' && !(matchResults.matches as MatchItem[]).some((m) => !isRemoved(m) && laneOf(m) === resultsView.lane) && (
+                <p className="text-gray-400">No grants here right now. Choose All to see the full list.</p>
+              )}
               {(matchResults.matches as MatchItem[])
-                .filter((match) => !(resultsView.hideNotEligible && (match.score_tier === 'not_eligible' || isRemoved(match))))
+                .filter((match) => resultsView.lane === 'all' || (!isRemoved(match) && laneOf(match) === resultsView.lane))
+                .filter((match) => !(resultsView.hideNotEligible && resultsView.lane !== 'not_eligible' && (match.score_tier === 'not_eligible' || isRemoved(match))))
                 .sort(removedLast(resultsView.sort === 'deadline' ? byDeadline : byScore))
                 .map((match) => {
                 if (isRemoved(match)) {
@@ -2486,9 +2517,7 @@ export default function Dashboard() {
                         <h3 className="text-lg font-bold">{match.grant_name}</h3>
                         <p className="text-gray-400">{match.funder}</p>
                       </div>
-                      <span className={`score-badge shrink-0 ${match.score_tier}`}>
-                        {match.score}%
-                      </span>
+                      <FitBadge match={match} />
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-4 mb-4 text-sm">
                       <div className="min-w-0 break-words">
@@ -2501,7 +2530,7 @@ export default function Dashboard() {
                         {(match.deadline_passed || daysLeftOf(match) !== null) && (
                           <div className="mt-1 flex flex-wrap items-center gap-2">
                             {match.next_deadline && !match.deadline_passed && (
-                              <span className="text-xs text-gray-400">Next due {formatDate(match.next_deadline)}</span>
+                              <span className="text-xs text-gray-400">{isEstimated(match) ? 'Usually around' : 'Next due'} {formatDate(match.next_deadline)}</span>
                             )}
                             <DeadlineBadge match={match} />
                           </div>
@@ -2513,9 +2542,13 @@ export default function Dashboard() {
                       </div>
                     </div>
                     <GrantFacts match={match} />
+                    <WhereItStands match={match} />
+                    {match.stale && match.stale_reason && (
+                      <p className="mb-4 text-sm break-words" data-stale>{match.stale_reason}</p>
+                    )}
                     {scoreBefore !== null ? (
                       <p className="mb-4 break-words" data-ruled-out>
-                        <span className="font-semibold">Was {scoreBefore}% when matched; now not eligible:</span>{' '}
+                        <span className="font-semibold">Fit was {scoreBefore} when matched; now not eligible:</span>{' '}
                         <span className="text-gray-400">{match.explanation}</span>
                       </p>
                     ) : (

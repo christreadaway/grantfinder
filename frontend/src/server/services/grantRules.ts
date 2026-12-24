@@ -70,7 +70,7 @@ const RELIGIOUS_WORDS = /\b(?:religio\w*|faith[- ]based|church(?:es)?|catholic|p
 /** The record's value, else what the funder's own words clearly say; null when neither says. */
 export function religiousEligibilityOf(grant: Grant): { value: ReligiousEligibility | null; words: string | null } {
   const own = asString(grant.religious_eligibility_text).trim();
-  if (grant.religious_eligibility) return { value: grant.religious_eligibility, words: own || null };
+  if (typeof grant.religious_eligibility === 'string' && grant.religious_eligibility) return { value: grant.religious_eligibility, words: own || null };
   if (own) return { value: parseReligiousEligibility(own), words: own };
   const about = sentencesOf(grant.eligibility_notes).filter((sentence) => RELIGIOUS_WORDS.test(sentence) && !aboutAnotherProgram(sentence, asString(grant.grant_name)));
   const reads = about.map((sentence) => ({ sentence, value: parseReligiousEligibility(sentence) })).filter((read) => read.value !== null);

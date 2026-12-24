@@ -3,6 +3,8 @@
  */
 import { create } from 'zustand';
 
+import type { EligibilityDecision, OpportunityLane } from '../server/types';
+
 interface User {
   id: string;
   email: string;
@@ -31,15 +33,18 @@ interface GrantMatch {
   contact: string;
   category: string;
   geo_qualified: string;
-  score: number;
+  /** The fit index, 0-100 (not odds of winning). Null when not assessed or not eligible. */
+  score: number | null;
   score_tier: string;
-  score_breakdown: {
+  fit?: { criteria: Record<string, number | null>; coverage: number } | null;
+  /** Only on results saved before the fit index. */
+  score_breakdown?: {
     eligibility_fit: number;
     need_alignment: number;
     capacity_signals: number;
     timing: number;
     completeness: number;
-  };
+  } | null;
   explanation: string;
   evidence: string[];
   is_shortlisted: boolean;
@@ -72,8 +77,13 @@ interface GrantMatch {
   status?: 'OPEN' | 'Rolling' | 'Check deadline' | 'CLOSED';
   /** The grant is no longer in the person's database (retired or deleted); tier counts leave it out. */
   grant_removed?: boolean;
-  /** Ruled out when the results were read (score now 0, not eligible, the explanation says why): the score it had when matched. */
+  /** Ruled out when the results were read (no score now, not eligible, the explanation says why): the score it had when matched. */
   score_before?: number | null;
+  /** The rules' decision for the best applicant today (server/services/eligibility.ts). */
+  eligibility?: EligibilityDecision | null;
+  /** The grant, profile, projects or applicants changed after matching. */
+  stale?: boolean;
+  stale_reason?: string | null;
 }
 
 interface MatchResults {
@@ -85,6 +95,11 @@ interface MatchResults {
   possible_matches: number;
   weak_matches: number;
   not_eligible: number;
+  /** Not assessed: in no other count. */
+  unscored_matches?: number;
+  lanes?: Record<OpportunityLane, number>;
+  stale_matches?: number;
+  grants_added_since?: number;
 }
 
 interface ProcessingLog {
