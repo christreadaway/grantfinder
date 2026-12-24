@@ -12,7 +12,7 @@ due, what the funder wrote, and what happened to the money.
 | Correspondence | `/correspondence` | `/api/correspondence` |
 | Awards | `/awards` | `/api/awards` |
 | Find & set up | `/dashboard` | the original wizard and match results |
-| Application writer | `/writer?app=...` | the original writer |
+| Application writer | `/writer?id=...` | the original writer |
 
 ## Code map
 - Contracts: `frontend/src/server/lifecycle/types.ts` (stored records) and `views.ts` (worked out on read).
@@ -20,6 +20,9 @@ due, what the funder wrote, and what happened to the money.
 - Who can apply: `lifecycle/applicants.ts`. Eligibility rules: `services/eligibility.ts`.
 - Routes: `routes/workspace.ts`, `routes/correspondence.ts`, `routes/awards.ts`. AI jobs: `handlers/lifecycle.ts`.
 - Screens: `components/workspace/` (Shell, ui, format) and `lib/workspaceApi.ts` (every call the screens make).
+
+- Grant facts the workspace needs (cycle, program identity): `lifecycle/grantFacts.ts`. Backup and restore: `lifecycle/backup.ts`, `restore.ts`; a backup too big for one Netlify answer is downloaded in parts (`setup`, `workspace`, `correspondence`, `writer`).
+- Money linked twice: a committed-funding line that names an award, or matches its funder and amount, counts once, as the award.
 
 ## Rules that never bend
 1. Eligibility is decided in code, before and apart from fit. A failed rule can't be outscored, and an unknown is never a yes.

@@ -188,8 +188,69 @@ function visibleText(nodes: AnyNode[], out: string[]): void {
   }
 }
 
+/**
+ * The HTML parser slows down with the square of the nesting depth and then overflows the stack: a
+ * 1 MB page of nested <div>s held the engine for 88 seconds. Real pages stay well under 1,000 levels.
+ */
+const MAX_NESTING = 1500;
+const NEVER_NEST = new Set(['p', 'li', 'td', 'th', 'tr', 'dt', 'dd', 'option', 'br', 'img', 'hr', 'input', 'meta', 'link', 'wbr', 'source', 'area', 'base', 'col', 'embed', 'track', 'param']);
+const RAW_TEXT = new Set(['script', 'style', 'noscript', 'template', 'textarea', 'title']);
+
+/**
+ * One pass over the page without building a tree: how deep it nests, and its text and links in case
+ * the parser can't be used. Every step moves forward, so any page costs time in line with its size.
+ */
+function scanHtml(html: string): { depth: number; text: string; hrefs: string[] } {
+  const lower = html.toLowerCase();
+  const parts: string[] = [];
+  const hrefs: string[] = [];
+  const missing = new Set<string>();
+  /** indexOf that remembers a miss, so a page full of unclosed openers isn't searched again and again. */
+  const find = (needle: string, from: number): number => {
+    if (missing.has(needle)) return -1;
+    const at = lower.indexOf(needle, from);
+    if (at === -1) missing.add(needle);
+    return at;
+  };
+  let open = 0;
+  let depth = 0;
+  let at = 0;
+  while (at < html.length) {
+    const tag = find('<', at);
+    const value = html.slice(at, tag === -1 ? html.length : tag).replace(/\s+/g, ' ').trim();
+    if (value) parts.push(value);
+    if (tag === -1) break;
+    if (lower.startsWith('<!--', tag)) {
+      const end = find('-->', tag + 4);
+      at = end === -1 ? html.length : end + 3;
+      continue;
+    }
+    const end = find('>', tag);
+    if (end === -1) break;
+    at = end + 1;
+    const name = /^<(\/?)([a-z][a-z0-9-]*)/.exec(lower.slice(tag, tag + 40));
+    if (!name) continue;
+    if (name[1]) {
+      if (!NEVER_NEST.has(name[2])) open = Math.max(0, open - 1);
+      continue;
+    }
+    if (RAW_TEXT.has(name[2])) {
+      const close = find(`</${name[2]}`, at);
+      if (close !== -1) at = close;
+    }
+    if (!NEVER_NEST.has(name[2])) depth = Math.max(depth, ++open);
+    if (name[2] === 'a' && end - tag < 4000) {
+      const href = /\shref\s*=\s*["']?([^"'\s>]+)/i.exec(html.slice(tag, end));
+      if (href) hrefs.push(href[1]);
+    }
+  }
+  return { depth, text: parts.join('\n'), hrefs };
+}
+
 export function htmlToText(html: string, baseUrl: string): { text: string; links: string[] } {
-  const $ = cheerio.load(html);
+  const scan = scanHtml(html);
+  const tooDeep = scan.depth > MAX_NESTING;
+  const $ = tooDeep ? null : cheerio.load(html);
   let baseHost = '';
   try {
     baseHost = new URL(baseUrl).hostname;
@@ -197,8 +258,8 @@ export function htmlToText(html: string, baseUrl: string): { text: string; links
     // Links stay empty.
   }
   const links: string[] = [];
-  $('a[href]').each((_, element) => {
-    const href = $(element).attr('href') || '';
+  const hrefs = $ ? $('a[href]').toArray().map((element) => $(element).attr('href') || '') : scan.hrefs;
+  for (const href of hrefs) {
     try {
       const absolute = new URL(href, baseUrl);
       if ((absolute.protocol === 'http:' || absolute.protocol === 'https:') && absolute.hostname === baseHost) {
@@ -208,7 +269,8 @@ export function htmlToText(html: string, baseUrl: string): { text: string; links
     } catch {
       // Ignore malformed links.
     }
-  });
+  }
+  if (!$) return { text: scan.text, links };
   const parts: string[] = [];
   visibleText($.root().children().toArray(), parts);
   return { text: parts.join('\n'), links };
