@@ -277,6 +277,8 @@ export interface AwardBudgetLine {
   category: string;
   /** Funder-approved amount for the category. */
   approved_cents: number;
+  /** Why spending differs from the approved amount, in the person's words. Reports explain a difference only from this. */
+  variance_reason?: string | null;
 }
 
 export interface AwardExpense {
