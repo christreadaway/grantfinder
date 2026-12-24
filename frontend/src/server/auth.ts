@@ -103,8 +103,9 @@ export async function saveApiKey(userId: string, apiKey: string): Promise<void> 
   await kv().set(apiKeyKey(userId), record);
 }
 
+/** A key that can be used: one saved under an earlier SECRET_KEY can't be read any more, so it has to be entered again. */
 export async function hasApiKey(userId: string): Promise<boolean> {
-  return (await kv().get<StoredApiKey>(apiKeyKey(userId))) !== null;
+  return (await getApiKey(userId)) !== null;
 }
 
 /** The user's decrypted Claude API key, or null when none is saved or it can't be decrypted. */

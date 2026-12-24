@@ -11,7 +11,7 @@ import { ClaudeError, HttpError } from '../errors';
 import type { JobContext, JobHandler } from '../jobs';
 import { logger } from '../log';
 import { getGrant, getGrants } from '../repo';
-import { endRun, requireRun, saveRun } from '../services/discoveryRuns';
+import { endRun, newRun, requireRun, saveRun } from '../services/discoveryRuns';
 import { checkLead, claimLabel, isListingSite, namedOnPage, readPage } from '../services/evidence';
 import { discoveryResult, mergeIntoDatabase } from '../services/grantMerge';
 import { textOf } from '../services/grantRecord';
@@ -67,7 +67,8 @@ export interface RefreshTopResult {
 const CHECKS_AT_ONCE = 4;
 
 async function runRefreshTop(ctx: JobContext): Promise<unknown> {
-  const run = await requireRun(ctx.userId, 'refresh_top', (ctx.input as { run_id?: unknown })?.run_id);
+  const input = (ctx.input ?? {}) as { run_id?: unknown; grant_ids?: string[] };
+  const run = Array.isArray(input.grant_ids) ? newRun('refresh_top', input.grant_ids) : await requireRun(ctx.userId, 'refresh_top', input.run_id);
   const ai = await claudeIfKeySet(ctx);
   const all = run.pending.length + run.results.length;
   let first = true;

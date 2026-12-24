@@ -2,7 +2,7 @@
  * Engine foundation: health, sign-in, sessions, API keys, routing, debug report.
  *   cd ~/grantfinder/frontend && npx tsx ../tests/engine/foundation.test.mts
  */
-import { api, check, finish, guest, setupEnv, startMock } from './helpers.mts';
+import { api, check, finish, guest, saveKey, setupEnv, startMock } from './helpers.mts';
 
 setupEnv('foundation');
 const mock = await startMock();
@@ -106,6 +106,46 @@ check('jobs list empty', jobs.status === 200 && Array.isArray(jobs.data.jobs), j
 
 const missingJob = await api('GET', '/api/jobs/job_nope', { token });
 check('unknown job -> 404', missingJob.status === 404, missingJob.data);
+
+// Storage that takes as long as Netlify Blobs does: clicks in the same instant all find nothing running.
+{
+  const { kv } = await import('../../frontend/src/server/store.ts');
+  const { saveApiKey } = await import('../../frontend/src/server/auth.ts');
+  await saveKey(token);
+  await mock.reset();
+  await mock.fixtures({ web_discovery_v2: { text: '[]', web_searches: 1 } });
+  await mock.delay('web_discovery_v2', 700);
+  const store = Object.getPrototypeOf(kv());
+  const names = ['get', 'getVersioned', 'set', 'setIf', 'list', 'delete'] as const;
+  const real = Object.fromEntries(names.map((name) => [name, store[name]]));
+  for (const name of names) {
+    store[name] = async function slow(...args: unknown[]) {
+      await new Promise((resolve) => setTimeout(resolve, 10 + Math.random() * 30));
+      return real[name].apply(this, args);
+    };
+  }
+  const clicks = await Promise.all(Array.from({ length: 5 }, () => api('POST', '/api/discovery/web-search', { token, json: {} })));
+  Object.assign(store, real);
+  const started = clicks.filter((click) => click.status === 202);
+  check('five clicks in the same instant start one job; the others wait for it', started.length === 1 && clicks.every((click) => click.data.job_id === started[0].data.job_id), clicks.map((click) => [click.status, click.data.job_id]));
+  let job = started[0];
+  for (let i = 0; i < 100 && job.data.status !== 'done'; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    job = await api('GET', `/api/jobs/${started[0].data.job_id}`, { token });
+  }
+  check('and Claude is paid once', job.data.status === 'done' && (await mock.requests()).filter((request) => request.prompt_id === 'web_discovery_v2').length === 1, job.data);
+  check('once it is done the same step can run again', (await api('POST', '/api/discovery/web-search', { token, json: {} })).status === 202);
+
+  // SECRET_KEY changed on the site: the saved key can't be read any more.
+  const user = (await api('GET', '/api/auth/me', { token })).data.id;
+  const secret = process.env.SECRET_KEY;
+  process.env.SECRET_KEY = 'another-secret-key-0123456789-abcdefghijklmnopqrstuvwxyz';
+  await saveApiKey(user, 'sk-ant-test-key-0000');
+  process.env.SECRET_KEY = secret;
+  const unreadable = await api('GET', '/api/auth/api-key/status', { token });
+  const them = await api('GET', '/api/auth/me', { token });
+  check("a saved key that can't be read any more shows as not set, so the site asks for it", unreadable.data.is_set === false && them.data.claude_api_key_set === false, [unreadable.data, them.data]);
+}
 
 // Sessions survive a "restart": a new token check reads the user from storage.
 const me3 = await api('GET', '/api/auth/me', { token });

@@ -10,12 +10,17 @@
  */
 import crypto from 'node:crypto';
 
-import { parseDate, todayIso } from '../deadlines';
-import { clip, parseApplicants, parseReligiousEligibility } from '../grantDetails';
+import { todayIso } from '../deadlines';
+import { clip, parseReligiousEligibility } from '../grantDetails';
 import { asRecord } from '../json';
 import { fetchPage } from '../net';
 import type { FieldEvidence, Grant, ReligiousEligibility, UnconfirmedClaim } from '../types';
+import {
+  asWritten, checkApplicants, checkDeadline, checkGeography, checkMoney, checkReligious, checkStatus, no, otherProgram, plain, wordsOf, type Verdict,
+} from './evidenceChecks';
 import { makeGrant, textOf } from './grantRecord';
+
+export { datesIn, wordsOf } from './evidenceChecks';
 
 export const UNKNOWN_DEADLINE = 'Check website';
 export const UNKNOWN_AMOUNT = 'Check website';
@@ -29,28 +34,6 @@ const PAGE_MAX_CHARS = 200_000;
 // =============================================================================
 // Matching words on a page
 // =============================================================================
-
-const plain = (text: string) =>
-  text
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/[\u200b-\u200d\u2060\ufeff\u00ad]/g, '')
-    .replace(/[\u2018\u2019\u02bc`]/g, "'")
-    .replace(/[\u201c\u201d]/g, '"')
-    .replace(/[\u2010-\u2015\u2212]/g, '-');
-
-/**
- * Words, whole numbers ("5,000,000" is one) and punctuation, single-spaced. Compared this way,
- * line breaks and bold text inside a sentence don't matter, but "$5,000" never matches inside
- * "$5,000,000" and "eligible" never matches inside "ineligible".
- */
-export function wordsOf(text: string): string {
-  return (plain(text).match(/\d+(?:,\d{3})*(?:\.\d+)?|[\p{L}\p{M}]+|[^\s\p{L}\p{M}\d]/gu) ?? []).join(' ');
-}
-
-/** wordsOf() text put back close to how it was written ("don ' t" -> "don't"), so phrase rules can read it. */
-const asWritten = (words: string) =>
-  words.replace(/ ' (?=[a-z])/g, "'").replace(/ - /g, '-').replace(/ ([,.:;!?)])/g, '$1').replace(/([($]) /g, '$1');
 
 /** Letters and digits only, for names: "The Smith & Doe Fund, Inc." -> "smith doe fund". */
 function nameWords(name: string): string {
@@ -122,127 +105,43 @@ export function namedOnPage(page: PageRead, grantName: string, funder: string): 
   return who !== 'unknown' && has(who) ? 'funder' : null;
 }
 
-/** Where a quote sits on the page, with a few words either side; null when it isn't there word for word. */
-function locate(page: PageRead, quote: string): { context: string } | null {
+interface QuotePlace {
+  /** The quote with a few words of its sentence either side. */
+  context: string;
+  /** How many of the page's lines have started where the quote does. */
+  line: number;
+}
+
+/** A quote repeated more often than this on one page is judged by its first places. */
+const MAX_PLACES = 8;
+
+/** Where a quote sits on the page, word for word; empty when it isn't there. */
+function placesOf(page: PageRead, quote: string): QuotePlace[] {
   const words = wordsOf(quote);
-  if (words.replace(/[^\p{L}\p{N}]/gu, '').length < 6) return null;
+  if (words.replace(/[^\p{L}\p{N}]/gu, '').length < 6) return [];
   const text = ` ${page.words} `;
-  for (let at = text.indexOf(` ${words} `); at !== -1; at = text.indexOf(` ${words} `, at + 1)) {
+  const places: QuotePlace[] = [];
+  let line = 0;
+  let lineEnd = 1;
+  const lines = page.text.split('\n');
+  for (let at = text.indexOf(` ${words} `); at !== -1 && places.length < MAX_PLACES; at = text.indexOf(` ${words} `, at + 1)) {
     // "religious schools" out of "non-religious schools" is not the page's word.
-    if (/[\p{L}\d] -$/u.test(text.slice(0, at))) continue;
+    if (/[\p{L}\d] -$/u.test(text.slice(Math.max(0, at - 4), at))) continue;
     // Stop at the end of a sentence. A "." inside an address or "501(c)(3)" only shortens the context.
-    const before = text.slice(0, at).split(' ').filter(Boolean).slice(-14).join(' ').split(/ [.!?;] /).pop() ?? '';
-    const after = text.slice(at + words.length + 2).split(' ').filter(Boolean).slice(0, 14).join(' ').split(/(?:^| )[.!?;](?: |$)/)[0];
-    return { context: asWritten(`${before} ${words} ${after}`.trim()) };
+    const before = text.slice(Math.max(0, at - 1500), at).split(' ').filter(Boolean).slice(-14).join(' ').split(/ [.!?;] /).pop() ?? '';
+    const next = at + words.length + 2;
+    const after = text.slice(next, next + 1500).split(' ').filter(Boolean).slice(0, 14).join(' ').split(/(?:^| )[.!?;](?: |$)/)[0];
+    while (line < lines.length && lineEnd <= at + 1) {
+      const length = wordsOf(lines[line]).length;
+      lineEnd += length ? length + 1 : 0;
+      line += 1;
+    }
+    places.push({ context: asWritten(`${before} ${words} ${after}`.trim()), line });
   }
-  return null;
+  return places;
 }
 
-export const quoteOnPage = (page: PageRead, quote: string): boolean => locate(page, quote) !== null;
-
-// =============================================================================
-// Does the quote support the value?
-// =============================================================================
-
-const MONTH = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
-const DATE_FORMS = new RegExp(
-  String.raw`\b\d{4}-\d{1,2}-\d{1,2}\b|\b\d{1,2}/\d{1,2}/\d{2,4}\b|\b${MONTH}\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}\b|\b\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?${MONTH}\.?,?\s+\d{4}\b`,
-  'gi',
-);
-const ROLLING = /\brolling\b|\byear[-\s]round\b|\bany\s+time\b|\banytime\b|\bongoing\b|\bcontinuous(?:ly)?\b|\bno\s+(?:set\s+|fixed\s+)?deadlines?\b|\bthroughout\s+the\s+year\b/i;
-const EVERY_YEAR = /\bannual(?:ly)?\b|\b(?:each|every)\s+(?:calendar\s+|school\s+)?year\b|\byearly\b/i;
-const DUE = /\bdue\b|\bdeadlines?\b|\bclos(?:e|es|ed|ing)\b|\bsubmit(?:ted)?\b|\bby\b|\buntil\b|\bthrough\b|\bbefore\b|\bno\s+later\b|\breceived\b|\bpostmarked\b|\bends?\b|\bresponsedate\b/i;
-
-/** Every full date (with its year) written in the text, as YYYY-MM-DD. */
-export function datesIn(text: string): string[] {
-  return Array.from(plain(text).matchAll(DATE_FORMS), (match) => parseDate(match[0])).filter((date): date is string => date !== null);
-}
-
-/** Dollar figures in the text: "$25,000", "$25K", "1.5 million". */
-function moneyIn(text: string): number[] {
-  return Array.from(plain(text).matchAll(/\$?\s?(\d+(?:,\d{3})*(?:\.\d+)?)\s*(k|m|thousand|million|billion)?\b/g), (match) => {
-    const scale = { k: 1e3, thousand: 1e3, m: 1e6, million: 1e6, billion: 1e9 }[match[2] as 'k'] ?? 1;
-    return Math.round(Number(match[1].replace(/,/g, '')) * scale * 100);
-  });
-}
-
-type Verdict = { ok: true; value: unknown } | { ok: false; reason: string };
-const no = (reason: string): Verdict => ({ ok: false, reason });
-
-function checkDeadline(value: string, quote: string, context: string): Verdict {
-  if (/rolling/i.test(value)) return ROLLING.test(plain(quote)) ? { ok: true, value: 'Rolling' } : no("the quoted words don't say applications are taken all year");
-  const annual = /^annual(?:ly)?\s*[:,-]?\s*([a-z]+)\.?\s+(\d{1,2})$/i.exec(value);
-  if (annual) {
-    const day = new RegExp(String.raw`\b${annual[1].slice(0, 3)}[a-z]*\.?\s+${annual[2]}(?:st|nd|rd|th)?\b`, 'i');
-    if (!day.test(plain(quote))) return no("the date isn't in the quoted words");
-    return EVERY_YEAR.test(plain(quote)) ? { ok: true, value } : no("the page gives the date but doesn't say it repeats every year");
-  }
-  const date = parseDate(value);
-  if (!date) return no("it isn't a date GrantFinder can check");
-  if (!datesIn(quote).includes(date)) return no("the full date, with its year, isn't in the quoted words");
-  return DUE.test(plain(context)) ? { ok: true, value } : no("the quoted words don't say this date is a deadline");
-}
-
-function checkMoney(value: string, quote: string): Verdict {
-  const wanted = moneyIn(value);
-  if (!wanted.length) {
-    const words = wordsOf(value);
-    if (/^var(?:y|ies)/.test(words)) return /\bvar(?:y|ies)\b/.test(plain(quote)) ? { ok: true, value } : no("the quoted words don't say the amount varies");
-    return ` ${wordsOf(quote)} `.includes(` ${words} `) ? { ok: true, value } : no("the amount isn't in the quoted words");
-  }
-  const given = moneyIn(quote);
-  if (!/\$|\bdollars?\b|\busd\b/.test(plain(quote))) return no("the quoted words don't give a dollar amount");
-  return wanted.every((amount) => given.includes(amount)) ? { ok: true, value } : no("the amount isn't in the quoted words");
-}
-
-const RELIGIOUS_WORDS = /\b(?:religious|faith[-\s]based|sectarian|parochial|catholic|christian|private|non-?public|church(?:es)?|parish(?:es)?|dioces(?:e|es|an)|houses?\s+of\s+worship|congregations?)\b/;
-const NEGATIVE = /\bnot\b|n't\b|\bno\b|\bnever\b|\bcannot\b|\bexcept\b|\bexclud|\bineligible\b|\bunless\b|\bonly\b/;
-
-function checkReligious(value: string, quote: string, context: string): Verdict {
-  const claimed = parseReligiousEligibility(value);
-  const says = parseReligiousEligibility(quote);
-  const around = parseReligiousEligibility(context);
-  const mentions = RELIGIOUS_WORDS.test(plain(quote));
-  if (says === 'excluded' && (mentions || /\bpublic\b/.test(plain(quote)))) return { ok: true, value: 'excluded' satisfies ReligiousEligibility };
-  // The words just around the quote turn it around ("we do not fund" + "religious schools").
-  if (says !== around && (around === 'excluded' || (around === null && NEGATIVE.test(plain(context)) && !NEGATIVE.test(plain(quote))))) {
-    return no('the words around the quote may say the opposite');
-  }
-  if (says === 'eligible' && around === 'secular_purpose_only') return no('the words around the quote limit what the money may pay for');
-  if (says === 'secular_purpose_only') return { ok: true, value: says };
-  if (claimed === 'eligible' && mentions && (says === 'eligible' || (says === null && !NEGATIVE.test(plain(quote))))) return { ok: true, value: claimed };
-  return no("the quoted words don't say whether religious organizations or schools may apply");
-}
-
-function checkApplicants(value: unknown, quote: string): Verdict {
-  const named = parseApplicants(quote);
-  const kept = parseApplicants(value).filter((type) => named.includes(type));
-  return kept.length ? { ok: true, value: kept } : no("the quoted words don't say who applies");
-}
-
-const COMMON = new Set(['and', 'the', 'of', 'in', 'area', 'areas', 'region', 'county', 'counties', 'only', 'state', 'city', 'greater']);
-function checkGeography(value: string, quote: string): Verdict {
-  const text = plain(quote);
-  if (/^\s*(?:national|nationwide|united states)/i.test(value)) {
-    return /\bnational(?:ly)?\b|\bnationwide\b|\bunited states\b|\bu\.\s?s\.?(?=\W|$)|\ball\s+(?:50|fifty)\s+states\b|\bacross\s+the\s+(?:country|nation)\b/.test(text)
-      ? { ok: true, value }
-      : no("the quoted words don't say it is national");
-  }
-  const places = wordsOf(value).split(' ').filter((word) => /^\p{L}{3,}$/u.test(word) && !COMMON.has(word));
-  const said = ` ${wordsOf(quote)} `;
-  return places.length > 0 && places.every((place) => said.includes(` ${place} `)) ? { ok: true, value } : no("the place isn't in the quoted words");
-}
-
-function checkStatus(value: string, quote: string): Verdict {
-  const text = plain(quote);
-  if (/clos/i.test(value)) {
-    return /\bclosed\b|\bno\s+longer\b|\bnot\s+(?:currently\s+)?accept|\bended\b|\bdiscontinued\b|\bsuspended\b|\bpaused\b|\bhas\s+passed\b/.test(text) ? { ok: true, value: 'CLOSED' } : no("the quoted words don't say it is closed");
-  }
-  if (/open/i.test(value)) {
-    return /\bnow\s+open\b|\b(?:is|are)\s+(?:now\s+|currently\s+)?open\b|\b(?:now|currently)\s+accepting\b|\bapply\s+now\b/.test(text) && !/\bnot\b|\bopens\b/.test(text) ? { ok: true, value: 'OPEN' } : no("the quoted words don't say it is open now");
-  }
-  return no('nothing to check');
-}
+export const quoteOnPage = (page: PageRead, quote: string): boolean => placesOf(page, quote).length > 0;
 
 /** Sentences of the page: line breaks from bold text and links are joined, headings and list items are not. */
 function sentencesOf(text: string): string[] {
@@ -258,12 +157,15 @@ function sentencesOf(text: string): string[] {
 const RELIGIOUS_APPLICANT = /\b(?:religious|faith[-\s]based|sectarian|parochial|private|catholic|christian|non-?public)(?:\s+(?:or|and)\s+[a-z-]+)?\s+(?:organizations?|institutions?|schools?|groups|entities|nonprofits?|non-profits?)\b/;
 const PUBLIC_ONLY = /\bonly\b.{0,40}\bpublic\b.{0,30}\bschools?\b|\bpublic\b.{0,30}\bschools?\b.{0,20}\bonly\b/;
 
-/** The first sentence that plainly rules out religious organizations or private schools, whatever anyone claimed. */
-export function exclusionOnPage(page: PageRead): string | null {
+/** The first sentence that plainly rules out religious organizations or private schools, whatever anyone claimed. One about another program on the page doesn't count. */
+export function exclusionOnPage(page: PageRead, grant: Pick<Grant, 'grant_name' | 'funder'>): string | null {
   for (const sentence of sentencesOf(page.text)) {
     const text = plain(sentence);
     if (!RELIGIOUS_APPLICANT.test(text) && !PUBLIC_ONLY.test(text)) continue;
-    if (parseReligiousEligibility(sentence) === 'excluded') return sentence;
+    if (parseReligiousEligibility(sentence) !== 'excluded') continue;
+    const places = placesOf(page, sentence);
+    const lines = page.text.split('\n');
+    if (!places.length || places.some((place) => !otherProgram(lines.slice(0, place.line), sentence, grant.grant_name, grant.funder))) return sentence;
   }
   return null;
 }
@@ -274,7 +176,7 @@ export function exclusionOnPage(page: PageRead): string | null {
 
 export interface CheckedLead {
   grant: Grant;
-  /** The page loads and names the program or its funder. */
+  /** The page loads and names the program, or names its funder and proves at least one fact. */
   confirmed: boolean;
   /** The page itself rules out religious organizations or private schools. */
   excluded: boolean;
@@ -313,23 +215,34 @@ function quoteFor(entry: Record<string, unknown>, field: string): string {
   return quote.slice(0, MAX_QUOTE).replace(/\s+\S*$/, '');
 }
 
-function checkClaim(claim: { field: string; raw: unknown; value: string }, quote: string, page: PageRead): Verdict {
+function checkClaim(claim: { field: string; raw: unknown; value: string }, quote: string, page: PageRead, grant: Pick<Grant, 'grant_name' | 'funder'>): Verdict {
   if (!quote) return no('no quote from the page came with it');
-  const found = locate(page, quote);
-  if (!found) return no("the quoted words aren't on the page");
+  const places = placesOf(page, quote);
+  if (!places.length) return no("the quoted words aren't on the page");
+  const lines = page.text.split('\n');
+  let verdict: Verdict = no("the quoted words aren't on the page");
+  for (const place of places) {
+    const other = otherProgram(lines.slice(0, place.line), quote, grant.grant_name, grant.funder);
+    verdict = other ? no(`the quoted words are about another program on the page (${clip(other, 80)})`) : checkValue(claim, quote, place.context);
+    if (verdict.ok) break;
+  }
+  return verdict;
+}
+
+function checkValue(claim: { field: string; raw: unknown; value: string }, quote: string, context: string): Verdict {
   switch (claim.field) {
     case 'deadline':
-      return checkDeadline(claim.value, quote, found.context);
+      return checkDeadline(claim.value, quote, context);
     case 'religious_eligibility':
-      return checkReligious(claim.value, quote, found.context);
+      return checkReligious(claim.value, quote, context);
     case 'applicants':
-      return checkApplicants(claim.raw, quote);
+      return checkApplicants(claim.raw, quote, context);
     case 'geography':
-      return checkGeography(claim.value, quote);
+      return checkGeography(claim.value, quote, context);
     case 'status':
       return checkStatus(claim.value, quote);
     default:
-      return checkMoney(claim.value, quote);
+      return checkMoney(claim.value, quote, context);
   }
 }
 
@@ -392,7 +305,8 @@ export function checkLead(userId: string, source: string, entry: Record<string, 
   if (!page) return unconfirmed('it came without a web address');
   if (!page.ok) return unconfirmed(`its page couldn't be opened (${page.error})`);
   if (isListingSite(page.url)) return unconfirmed("its link goes to a directory or news site, not the funder's own page");
-  if (!namedOnPage(page, made.grant_name, made.funder)) return unconfirmed("the page opened but doesn't name this program or its funder");
+  const names = namedOnPage(page, made.grant_name, made.funder);
+  if (!names) return unconfirmed("the page opened but doesn't name this program or its funder");
 
   const grant = withoutClaims(made);
   grant.lead_status = 'confirmed';
@@ -402,7 +316,7 @@ export function checkLead(userId: string, source: string, entry: Record<string, 
 
   for (const claim of claimsIn(entry)) {
     const quote = quoteFor(entry, claim.field);
-    const verdict = checkClaim(claim, quote, page);
+    const verdict = checkClaim(claim, quote, page, made);
     if (!verdict.ok) {
       if (claim.field === 'status') continue;
       dropped.push({ field: claim.field, value: clip(claim.value, 300), reason: verdict.reason });
@@ -440,7 +354,7 @@ export function checkLead(userId: string, source: string, entry: Record<string, 
   }
 
   // The page's own exclusion counts even when the claim said otherwise.
-  const exclusion = exclusionOnPage(page);
+  const exclusion = exclusionOnPage(page, made);
   if (exclusion && grant.religious_eligibility !== 'excluded') {
     const contradicted = evidence.some((item) => item.field === 'religious_eligibility');
     const at = evidence.findIndex((item) => item.field === 'religious_eligibility');
@@ -464,6 +378,9 @@ export function checkLead(userId: string, source: string, entry: Record<string, 
     const list = dropped.map((claim) => `${claimLabel(claim.field)}: ${clip(claim.value, 120)}`).join('; ');
     grant.eligibility_notes = clip([grant.eligibility_notes, `Reported but not confirmed on the page: ${sentence(list)}`].filter(Boolean).join(' '), 1500);
   }
+
+  // The funder's home page, or a sign-in page a link redirects to, names the funder and nothing else.
+  if (names === 'funder' && !evidence.length) return unconfirmed("the page names the funder but not this program, and none of its facts are there");
 
   const proven = new Set(evidence.map((item) => item.field));
   grant.sources = [page.url];

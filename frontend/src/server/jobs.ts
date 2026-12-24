@@ -187,15 +187,52 @@ export async function findActiveJob(userId: string, exclusiveKey: string): Promi
   return null;
 }
 
+const newJobId = () => `job_${sortableId()}`;
+
+interface JobClaim {
+  job_id: string;
+  at: string;
+}
+/** A claim whose job record hasn't appeared after this long was left by a request that died. */
+const CLAIM_GRACE_MS = 5_000;
+
+/**
+ * Reserve an exclusive key for a job about to be created. Two clicks in the same instant both find
+ * nothing running, and would both pay for the step; only one of them wins the claim. Returns the
+ * other job when there is one already, else null.
+ */
+async function claimExclusiveKey(userId: string, exclusiveKey: string, jobId: string): Promise<Job | null> {
+  const key = `jobclaims/${keyPart(userId)}/${crypto.createHash('sha256').update(exclusiveKey).digest('hex').slice(0, 32)}`;
+  for (;;) {
+    let active: Job | null = null;
+    let wait = false;
+    await update<JobClaim>(key, async (current) => {
+      active = null;
+      wait = false;
+      if (current) {
+        const job = await getJob(userId, current.job_id);
+        if (job?.status === 'queued' || job?.status === 'running') active = job;
+        // Claimed a moment ago: its job record is being written right now.
+        else if (!job) wait = Date.now() - Date.parse(current.at) < CLAIM_GRACE_MS;
+        if (active || wait) return undefined;
+      }
+      return { job_id: jobId, at: new Date().toISOString() };
+    });
+    if (!wait) return active;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
 export async function createJob(
   userId: string,
   kind: string,
   input: unknown,
   options: JobOptions = {},
+  id = newJobId(),
 ): Promise<Job> {
   const now = new Date().toISOString();
   const job: Job = {
-    id: `job_${sortableId()}`,
+    id,
     user_id: userId,
     kind,
     status: 'queued',
@@ -289,8 +326,9 @@ export async function startJob(
 ): Promise<Response> {
   const user = await ctx.user();
   const exclusiveKey = options.exclusiveKey === undefined ? `${kind}:${options.applicationId ?? '-'}` : options.exclusiveKey;
+  const jobId = newJobId();
   if (exclusiveKey) {
-    const active = await findActiveJob(user.id, exclusiveKey);
+    const active = (await findActiveJob(user.id, exclusiveKey)) ?? (await claimExclusiveKey(user.id, exclusiveKey, jobId));
     if (active) {
       const minutes = Math.max(0, Math.round((Date.now() - Date.parse(active.created_at)) / 60000));
       const ago = minutes === 0 ? 'less than a minute' : `${minutes} minute${minutes === 1 ? '' : 's'}`;
@@ -316,7 +354,7 @@ export async function startJob(
       );
     }
   }
-  const job = await createJob(user.id, kind, input, { ...options, exclusiveKey });
+  const job = await createJob(user.id, kind, input, { ...options, exclusiveKey }, jobId);
   await dispatchJob(job, ctx.origin);
   return jsonResponse({ job_id: job.id, status: job.status, kind, ...(job.mode === 'direct' ? { run: 'direct' } : {}) }, 202);
 }

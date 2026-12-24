@@ -105,6 +105,122 @@ for (const [name, field, value, quote, lines, expected] of claimCases) {
   const got = lead({ [field]: value, quotes: { [field]: quote } }, ...lines).grant as Json;
   check(`claim: ${name}`, same(got[field], expected), { got: got[field], unconfirmed: got.unconfirmed });
 }
+// The figure is right but the sentence is about something else, or says the opposite.
+type Phrase = [field: string, value: unknown, quote: string, page?: string];
+const proves = ([field, value, quote, text]: Phrase) => lead({ [field]: value, quotes: { [field]: quote } }, text ?? quote).grant.evidence?.some((e) => e.field === field) === true;
+const notThat: Array<[string, ...Phrase]> = [
+  ['deadline','LOI','2027-03-01','Letters of intent are due March 1, 2027.'],
+  ['deadline','opens','2027-03-01','Applications open March 1, 2027 and close May 1, 2027.'],
+  ['deadline','notified','2027-03-01','Winners will be notified by March 1, 2027.'],
+  ['deadline','announce','2027-03-01','Awards are announced on or before March 1, 2027.'],
+  ['deadline','spent','2027-03-01','All funds must be spent by March 1, 2027.'],
+  ['deadline','report','2027-03-01','Final reports are due March 1, 2027.'],
+  ['deadline','extended','2027-03-01','The deadline is no longer March 1, 2027.'],
+  ['deadline','was','2027-03-01','The deadline was moved from March 1, 2027 to April 1, 2027.'],
+  ['deadline','other prog','2027-03-01','Applications are due March 1, 2027.','Example Garden Grant\nApplications are due March 1, 2027.'],
+  ['deadline','annual gala','Annual: March 1','Our annual gala is on March 1.'],
+  ['deadline','annual open','Annual: March 1','Applications open March 1 every year.'],
+  ['deadline','not rolling','Rolling','Applications are not accepted on a rolling basis.'],
+  ['deadline','ongoing support','Rolling','We provide ongoing support to schools.'],
+  ['deadline','online any time','Rolling','You can contact our staff any time.'],
+  ['amount','total','Up to $2,000,000','Since 1990 the fund has awarded more than $2,000,000 to schools.'],
+  ['amount','budget','Up to $500,000','Applicants must have an annual budget under $500,000.'],
+  ['amount','pool','$1,000,000','Total available funding is $1,000,000.'],
+  ['amount','bare number','$5,000','We serve 5,000 students and charge a $10 fee.'],
+  ['amount','min','Up to $5,000','The minimum request is $5,000.'],
+  ['amount','not','$5,000','We do not make grants of $5,000.'],
+  ['applicants','no',['school'],'Schools are not eligible to apply.'],
+  ['applicants','before',['school'],'Private schools and churches','The following may not apply: Private schools and churches'],
+  ['applicants','except',['school'],'Any nonprofit may apply except schools.'],
+  ['applicants','mention',['school'],'Our founder loved schools.'],
+  ['applicants','benefit',['family'],'Schools apply on behalf of students.'],
+  ['geography','not Texas','Texas','We do not fund organizations in Texas.'],
+  ['geography','US dept','National','A partnership with the United States Department of Education.'],
+  ['geography','bank','National','First National Bank supports Ohio schools.'],
+  ['geography','outside','Texas','Organizations outside Texas may apply.'],
+  ['status','no longer','CLOSED','Letters of inquiry are no longer required.'],
+  ['status','office','CLOSED','Our office is closed on Fridays.'],
+  ['status','were open','OPEN','Applications are open March 1, 2027.'],
+  ['religious_eligibility','stat','eligible','Private schools in Texas enroll 300,000 students.'],
+  ['religious_eligibility','name','eligible','The Catholic Example Foundation was founded in 1950.'],
+  ['religious_eligibility','nolonger','eligible','Catholic schools were once eligible.'],
+  ['typical_award','loan','$5,000','Tuition averages $5,000 per student.'],
+];
+for (const [name, ...phrase] of notThat) check(`not proof of ${phrase[0]}: ${name}`, !proves(phrase as unknown as Phrase), phrase);
+// The ways funders really write it still count.
+const saysSo: Phrase[] = [
+  ['deadline','2027-03-01','Deadline: March 1, 2027'],
+  ['deadline','2027-03-01','The application deadline is Monday, March 1, 2027 at 11:59 p.m. CT.'],
+  ['deadline','2027-03-01','Applications will be accepted from January 4, 2027 through March 1, 2027.'],
+  ['deadline','2027-03-01','The grant cycle is open January 4, 2027 to March 1, 2027.'],
+  ['deadline','2027-03-01','Completed applications must be received by March 1, 2027.'],
+  ['deadline','2027-03-01','March 1, 2027 is the deadline for applications.'],
+  ['deadline','2027-03-01','March 1, 2027: Applications due'],
+  ['deadline','2027-03-01','Applications opened January 4, 2027. The deadline has been extended to March 1, 2027.'],
+  ['deadline','2027-03-01','Submit your application no later than March 1, 2027.'],
+  ['deadline','2027-03-01','Apply by March 1, 2027'],
+  ['deadline','2027-03-01','Applications due 3/1/2027'],
+  ['deadline','2027-03-01','2027 application window: January 4, 2027 - March 1, 2027.'],
+  ['deadline','2027-03-01','Proposals are due March 1, 2027 and awards are announced in May.'],
+  ['deadline','2027-03-01','Grant proposals postmarked by March 1, 2027 will be considered.'],
+  ['deadline','2027-03-01','Applications received after March 1, 2027 will not be considered.'],
+  ['deadline','2027-03-01','The application period closes on March 1, 2027.'],
+  ['deadline','2027-03-01','Awards will be announced May 1, 2027; applications close March 1, 2027.'],
+  ['deadline','Annual: March 1','Applications are due March 1 each year.'],
+  ['deadline','Annual: March 1','Applications open January 4 and close March 1 every year.'],
+  ['deadline','Rolling','Applications are reviewed on an ongoing basis.'],
+  ['deadline','Rolling','There is no deadline to apply.'],
+  ['deadline','Rolling','Grants are awarded on a rolling basis.'],
+  ['deadline','Rolling','Schools may apply at any time.'],
+  ['amount','Up to $5,000','Maximum award: $5,000'],
+  ['amount','Up to $5,000','Awards will not exceed $5,000 per school.'],
+  ['amount','$500 - $5,000','Grants typically range between $500 and $5,000.'],
+  ['amount','$5,000','Each school receives a $5,000 grant.'],
+  ['amount','Up to $5,000','Schools may request up to $5,000 per year.'],
+  ['amount','Up to $5,000','Winning teachers receive as much as $5,000 to cover project costs.'],
+  ['amount','$25,000','The Foundation awards five $25,000 grants each year.'],
+  ['amount','Average $10,000','Our average grant is $10,000.'],
+  ['amount','Up to 1.5 million','Awards of up to $1.5 million'],
+  ['amount','Up to $10,000','Matching grants of up to $10,000 are available.'],
+  ['applicants',['school'],'Eligible applicants include public and private K-12 schools.'],
+  ['applicants',['teacher'],'Open to all K-12 teachers in Texas.'],
+  ['applicants',['school','parish'],'Schools, parishes and dioceses','Who can apply\nSchools, parishes and dioceses'],
+  ['applicants',['school'],'Applicants must be accredited schools.'],
+  ['geography','Texas','The foundation funds organizations in Texas.'],
+  ['geography','Texas','Applicants must be located in Texas.'],
+  ['geography','National','Schools across the United States may apply.'],
+  ['geography','National','Open to schools nationwide.'],
+  ['geography','National','U.S.-based nonprofits may apply.'],
+  ['status','CLOSED','The 2026 application is now closed.'],
+  ['status','CLOSED','We are not accepting applications at this time.'],
+  ['status','OPEN','The spring cycle is now open.'],
+  ['status','OPEN','Applications are open until March 1, 2027.'],
+  ['religious_eligibility','eligible','Public, private, and parochial schools are eligible.'],
+  ['religious_eligibility','eligible','Private schools with 501(c)(3) status may apply.'],
+  ['religious_eligibility','eligible','Faith-based organizations are welcome to apply.'],
+  ['religious_eligibility','eligible','We make grants to Catholic parishes, schools and ministries.'],
+  ['religious_eligibility','eligible','Accredited private schools','Eligible applicants\nAccredited private schools'],
+  ['religious_eligibility','eligible','Our mission is to support the Catholic Church through grants.'],
+];
+const lost = saysSo.filter((phrase) => !proves(phrase));
+check(`${saysSo.length} ordinary ways of stating a fact are all accepted`, lost.length === 0, lost);
+const siblings = ['Example Garden Grant', 'Applications are due March 1, 2027.', 'Awards are up to $9,000.', 'Religious organizations are not eligible.'];
+const ownPart = ['Applications are due May 1, 2027.', 'Awards are up to $5,000.', 'Catholic schools may apply.'];
+const twoPrograms = lead({ deadline: '2027-03-01', amount: 'Up to $5,000', quotes: { deadline: siblings[1], amount: ownPart[1] } }, ...ownPart, ...siblings).grant;
+check('two programs on one page: only the words under this one count, for facts and for exclusions', twoPrograms.deadline === 'Check website' && /another program on the page \(Example Garden Grant\)/.test(JSON.stringify(twoPrograms.unconfirmed)) && twoPrograms.amount === 'Up to $5,000' && twoPrograms.religious_eligibility === 'unclear', twoPrograms);
+const repeated = lead({ deadline: '2027-03-01', quotes: { deadline: siblings[1] } }, ...siblings, 'Example Lab Grant', siblings[1]).grant;
+check('the same sentence under both programs counts for this one', repeated.deadline === '2027-03-01', repeated.unconfirmed);
+const signIn = evidence.checkLead('u', 'web_discovery', { grant_name: 'Example Lab Grant', funder: 'Example Fund', url: 'https://fund.example/x', deadline: DUE }, page('Example Fund', 'Sign in to continue. Forgot your password?'))!;
+check("a sign-in or home page that names only the funder doesn't confirm the program", !signIn.confirmed && signIn.grant.lead_status === 'unconfirmed' && /names the funder but not this program/.test(signIn.grant.eligibility_notes ?? ''), signIn.grant);
+
+// What the reader sees on the page, in the page's own encoding.
+const shown = net.htmlToText('<p style="display: none">Old deadline</p><div hidden>Old amount</div><button aria-controls="more">More</button><div id="more" hidden>Behind a button</div><div class="accordion-body" style="display:none">In an accordion</div><p>Plain</p>', 'https://fund.example/').text;
+check('hidden text is not evidence; text a click opens is', shown === 'More\nBehind a button\nIn an accordion\nPlain', shown);
+const latin = new Uint8Array(Buffer.from('We don\x92t fund travel \x96 ever. Jos\xe9', 'latin1'));
+const accents = 'We don\u2019t fund travel \u2013 ever. Jos\u00e9';
+check('older encodings are read: named in the header, named in the page, or not named at all',
+  net.decodeText(latin, 'text/html; charset=windows-1252') === accents && net.decodeText(latin, 'text/html') === accents && net.decodeText(new Uint8Array(Buffer.concat([Buffer.from('<meta charset="iso-8859-1">'), latin])), 'text/html').endsWith(accents) &&
+    net.decodeText(new Uint8Array(Buffer.from(accents)), 'text/html; charset=no-such-thing') === accents && net.decodeText(new Uint8Array(Buffer.from(`\ufeff${accents}`, 'utf16le')), 'text/html') === accents);
 const invented = lead({ deadline: DUE, amount: 'Up to $90,000', quotes: { deadline: `Send it by ${words(DUE)}.` } }, 'We help schools buy lab equipment.').grant;
 check(
   'an invented quote and a claim without one: both back to unknown, both listed with a reason, no check date, never "verified"',
@@ -230,12 +346,25 @@ check('identity: opportunity number, then program address, then names', key({ fe
 check('address spellings match', new Set(['https://www.roof.example/apply/', 'http://ROOF.example/apply#x', 'https://roof.example/apply?utm_source=a&fbclid=b', 'https://roof.example/apply/index.html'].map(discovery.canonicalUrl)).size === 1);
 const merge = (current: Json[], incoming: Json[]) => discovery.mergeGrants(current, incoming);
 check('two programs on one page stay two grants', merge([base({})], [base({ id: 'b', grant_name: 'Example Library Books Grant' })]).added === 1);
+const sameProgram = (a: string, b: string) => merge([base({ grant_name: a, funder: 'Example Fund' })], [base({ id: 'b', grant_name: b, funder: 'Example Fund' })]).added === 0;
+const apart = [['Catholic School Innovation Grant', 'Catholic School Technology Grant'], ['Example Fund School Grant', 'Example Fund School Security Grant'], ['Roof Grant', 'Roof Repair Grant'], ['Example School Grant', 'Example Parish Grant'], ['Spring Community Grant', 'Fall Community Grant']];
+const together = [['Facilities Grants for Catholic Schools', 'Catholic School Facilities Grant'], ['Example Fund Grants', 'The Example Fund Grant Program'], ['Innovation Lab Grant 2026', 'Example Fund Innovation Lab Grants'], ['Historic Preservation Matching Grant', 'Historic Preservation Grant']];
+check('one page: different programs with similar names are not merged', apart.every(([a, b]) => !sameProgram(a, b)), apart.filter(([a, b]) => sameProgram(a, b)));
+check('one page: one program under two spellings is', together.every(([a, b]) => sameProgram(a, b)), together.filter(([a, b]) => !sameProgram(a, b)));
+const pair = merge([base({ id: 'a', grant_name: 'Example Books and Labs' }), base({ id: 'b', grant_name: 'Example Books and Labs Expansion' })], [base({ id: 'c', grant_name: 'Example Books and Labs Expansion' })]);
+check('an exact name wins over a similar one on the same page', pair.ids[0] === 'b', pair.ids);
 check("this year's and last year's opportunity numbers are two grants", merge([base({ federal: { opportunity_number: 'EX-26-1' } })], [base({ id: 'b', federal: { opportunity_number: 'EX-27-1' } })]).added === 1);
 const uploaded = base({ source: 'upload', deadline: plusDays(10), amount: 'Varies' });
 const proof = (field: string) => ({ field, url: 'https://roof.example/apply', quote: 'q', checked_at: new Date().toISOString(), content_hash: 'h' });
 const news = base({ id: 'b', deadline: plusDays(20), amount: '$5,000', evidence: [proof('deadline'), proof('amount')], last_verified: today });
 const onUpload = merge([uploaded], [news]).merged[0] as Json;
 check("a grant from the person's own list: their values stay, gaps are filled", onUpload.deadline === plusDays(10) && onUpload.amount === '$5,000' && onUpload.conflicts[0].field === 'deadline' && onUpload.source === 'upload', onUpload);
+const stale = (deadline: string) => merge([base({ deadline })], [base({ id: 'b', deadline: plusDays(-200), evidence: [proof('deadline')], last_verified: today })]).merged[0] as Json;
+for (const kept of ['Annual: October 15', 'Rolling', plusDays(60)]) {
+  const after = stale(kept);
+  check(`a page still showing last year's date doesn't replace "${kept === plusDays(60) ? 'a later date' : kept}", and says so`, after.deadline === kept && after.last_verified !== today && /earlier date/.test(after.unconfirmed?.[0]?.reason ?? ''), after);
+}
+check('a deadline that moved up and has just passed does replace the saved one', (merge([base({ deadline: plusDays(20) })], [base({ id: 'b', deadline: plusDays(-2), evidence: [proof('deadline')] })]).merged[0] as Json).deadline === plusDays(-2));
 const sheet = excel.upsertGrants([news], [{ grant: { ...news, id: 'z', deadline: plusDays(33) }, provided: ['deadline'] }]).merged[0] as Json;
 check('a spreadsheet correction to a found grant is remembered, and the old proof for that field goes', same(sheet.user_edited_fields, ['deadline']) && !sheet.evidence.some((e: Json) => e.field === 'deadline') && sheet.evidence.length === 1, sheet);
 
@@ -391,6 +520,8 @@ many.push(base({ id: 'grant_past', deadline: plusDays(-3) }), base({ id: 'grant_
 await repo.saveGrants(t.id, many);
 const top = await call('POST', '/api/grants/refresh-top', { token: t.token, json: {} });
 check('the 10 due soonest are checked, soonest first; closed and past ones are not', top.status === 200 && same(top.data.results.map((x: Json) => x.grant_id), Array.from({ length: 10 }, (_, i) => `grant_t${12 - i}`)) && top.data.unchanged === 10, top.data);
+const doubleClick = await Promise.all([1, 2].map(() => call('POST', '/api/grants/refresh-top', { token: s.token, json: {} })));
+check('two clicks at once on "check the most urgent": one check, and it finishes', doubleClick.map((x) => x.status).sort().join() === '200,409' && doubleClick.find((x) => x.status === 409)?.data.running === true, doubleClick.map((x) => [x.status, x.data?.detail]));
 const top2 = await call('POST', '/api/grants/refresh-top', { token: t.token, json: {} });
 check('clicking again moves on to the next ones instead of repeating', same(top2.data.results.map((x: Json) => x.grant_id), ['grant_t2', 'grant_t1', 'grant_t0', 'grant_rolling']), top2.data.results?.map((x: Json) => x.grant_id));
 check("someone else's or a made-up run id -> 404", (await api('POST', '/api/grants/refresh-top', { token: t.token, json: { run_id: 'run_x' } })).status === 404 && (await api('POST', '/api/discovery/web-search', { token: w.token, json: { run_id: 5 } })).status === 404 && (await api('POST', '/api/discovery/grants-gov', { token: g.token, json: { run_id: null } })).status === 404);
