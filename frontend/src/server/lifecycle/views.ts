@@ -48,7 +48,16 @@ export interface OpportunitiesView {
   matched: boolean;
   matched_at: string | null;
   /** Things to confirm that would move the most grants out of "verify". */
-  confirmations: Array<{ task: string; grants: number; href: string }>;
+  confirmations: Array<{
+    task: string;
+    /** Grants waiting on it. */
+    grants: number;
+    /** Of those, the grants with nothing else left to confirm. */
+    unblocks: number;
+    href: string;
+  }>;
+  /** Rows left out of the end of the list because the answer would be too large to send (0 in normal use). */
+  omitted: number;
   as_of: string;
 }
 
@@ -88,4 +97,12 @@ export interface ProjectView extends Project {
   /** total cost - committed - awards linked to it (null when the cost is unknown). Never below zero. */
   gap_cents: number | null;
   awarded_cents: number;
+  /** Money that looks counted twice, or a gap that can't be right yet, in plain words. */
+  warnings: string[];
+}
+
+/** An editable starting point: no amounts and no claimed needs. `prompts` are questions to answer, not answers. */
+export interface ProjectTemplate extends Pick<Project, 'name' | 'description' | 'tags' | 'purpose'> {
+  id: string;
+  prompts: string[];
 }
