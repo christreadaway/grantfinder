@@ -480,7 +480,7 @@ await newPursuit({ grant_id: 'y_late', stage: 'preparing' });
 await newPursuit({ grant_id: 'y_stale', stage: 'selected' });
 await newPursuit({ grant_id: 'y_far', stage: 'preparing', next_step: 'Think about it' });
 await newPursuit({ grant_id: 'y_far', stage: 'passed', reason: 'No', project_id: null, cycle: 'rolling', next_step: 'Never shown', next_step_due: day(1) });
-await store.kv().set(repo.applicationKey(y.id, 'app_solo'), application('app_solo', y.id, 'y_solo', { grant_name: 'Solo Grant', deadline: day(15) }));
+await store.kv().set(repo.applicationKey(y.id, 'app_solo'), application('app_solo', y.id, 'y_solo', { grant_name: 'Solo Grant', deadline: day(3) }));
 const item = (id: string, kind = 'question', extra: Any = {}) => ({ id, kind, text: 'T', quote: 'Q', due_date: null, owner_role: null, answer: null, status: 'open', task_id: null, ...extra });
 const mail = await life.saveNewRecord(y.id, 'correspondence', message({ response_due: day(6), items: [item('q1'), item('q2'), item('ob1', 'obligation')] }));
 await y.post('/tasks', { title: 'Answer question one', due_date: day(3), origin_key: `correspondence:${mail.id}:q1` });
@@ -521,6 +521,7 @@ check('this week holds the next step and the deadline, with the owner', same(tit
 check('next 30 days: payment, renewal, term end and a writer application', ['$10,000 payment from Example Foundation: Running award', 'Renewal: Running award', 'Grant term ends: Running award', 'Application due: Solo Grant'].every((title) => titles(now.next_30_days).includes(title)), titles(now.next_30_days));
 check('no date: the open condition and the report with no date', titles(now.no_date).includes('Condition to meet: Running award') && titles(now.no_date).includes('Final report: Running award') && !JSON.stringify(all).includes('Done one'));
 check('an old check on a grant being worked on is flagged once', all.filter((entry) => entry.kind === 'verify').length === 1 && find('verify:y_stale').reason.includes(day(-200)));
+check('an application shows the date the grant has now, not the one saved when it was started', !titles(now.this_week).includes('Application due: Solo Grant'), titles(now.this_week));
 check('a deadline 90 days out waits its turn', !titles(all).includes('Application due: Far Grant') && titles(now.no_date).includes('Think about it: Far Grant'));
 check('closed awards and passed pursuits ask for nothing', !/Closed award|Never shown|Lost award/.test(JSON.stringify(all)));
 check('requested, awarded, received and spent stay apart', same(now.money, { requested_pending_cents: 600_000, awarded_cents: 5_000_000, received_cents: 1_900_000, spent_cents: 300_000, restricted_remaining_cents: 3_700_000 }), now.money);

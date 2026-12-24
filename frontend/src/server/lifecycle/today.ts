@@ -272,7 +272,9 @@ function applicationItems(snap: TodaySnapshot): Draft[] {
   return snap.applications
     .filter((app) => !tracked.has(app.id) && !tracked.has(app.grant_id))
     .flatMap((app): Draft[] => {
-      const { next_deadline: due, days_left: days } = deadlineInfo({ deadline: app.deadline ?? '', status: 'OPEN' }, snap.today);
+      // The grant's date as it stands now; the one saved when the application was started may have moved.
+      const grant = snap.grants.find((item) => item.id === app.grant_id);
+      const { next_deadline: due, days_left: days } = deadlineInfo(grant ?? { deadline: app.deadline ?? '', status: 'OPEN' }, snap.today);
       if (!due || days === null || days < 0) return [];
       return [{
         id: `application:${app.id}`,
