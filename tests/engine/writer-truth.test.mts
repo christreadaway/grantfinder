@@ -13,7 +13,7 @@ const types = await import('../../frontend/src/server/types.ts');
 const deadlines = await import('../../frontend/src/server/deadlines.ts');
 const store = await import('../../frontend/src/server/store.ts');
 const writerRepo = await import('../../frontend/src/server/services/writerRepo.ts');
-const evidenceModule = await import('../../frontend/src/server/services/evidence.ts');
+const evidenceModule = await import('../../frontend/src/server/services/facts.ts');
 const claimsModule = await import('../../frontend/src/server/services/claims.ts');
 const { findFigures, hasFigure } = await import('../../frontend/src/server/services/figures.ts');
 const budgetModule = await import('../../frontend/src/server/services/budget.ts');
@@ -115,7 +115,7 @@ async function makeUser(grantId: string, deadline = deadlines.addDaysIso(today, 
     grant_id: grantId, format_constraints: [], deliverables, rubric: [], rubric_source: 'inferred', funder_language_cues: [], funder_priorities: [], guidelines_text: null, enriched_at: new Date().toISOString(),
     required_sections: [{ id: 's1', title: 'Our School', prompt: 'Describe your school.', word_limit: 200, char_limit: null, notes: '' }],
   } as Json);
-  await writerRepo.saveFitAnalysis(userId, { application_id: app.id, fit_map: [], gaps: [], honesty_ledger: [], recommended_strategy: 'Lead with reading.', generated_at: new Date().toISOString() } as Json);
+  await writerRepo.saveFitAnalysis(userId, { application_id: app.id, fit_map: [], gaps: [], strength_leads: [], honesty_ledger: [], recommended_strategy: 'Lead with reading.', generated_at: new Date().toISOString() } as Json);
   await api('POST', `/api/writer/applications/${app.id}/confirm-strategy`, { token, json: {} });
   return { token, userId, appId: app.id as string, path: `/api/writer/applications/${app.id}` };
 }
@@ -332,6 +332,38 @@ await mock.fixtures({ self_score_v1: JSON.stringify({ per_criterion: [], overall
 await run('POST', `${a.path}/score`, a.token, {});
 check('later work never hides that it was submitted', (await stateOf()).application.status === 'submitted');
 check('a submission recorded by mistake can be removed', (await api('DELETE', `${a.path}/submission`, { token: a.token })).data.status === 'review');
+
+// --- Debug bundle and backup ------------------------------------------------------------
+
+await api('POST', `${a.path}/submission`, { token: a.token, json: { submitted_on: today, amount_cents: 1_250_050, receipt: 'Receipt-777' } });
+await api('POST', `${a.path}/attachments`, { token: a.token, json: { name: 'Letter from Example Pastor', status: 'ready', location: 'Blue cabinet' } });
+const bundle = (await api('GET', `${a.path}/debug-bundle`, { token: a.token })).data.bundle_markdown as string;
+const kept = await stateOf();
+const private_ = ['Example Pastor', 'Blue cabinet', 'Receipt-777', 'St. Example School', ...kept.budget.lines.map((l: Json) => l.description), ...kept.sections.flatMap((d: Json) => d.claims.flatMap((c: Json) => [c.claim, ...c.evidence.map((e: Json) => e.text)]))].filter((text: string) => text.length > 8);
+check('the debug bundle holds no claim, fact, budget line, document or receipt', private_.length > 6 && private_.every((text: string) => !bundle.includes(text)), private_.filter((text: string) => bundle.includes(text)));
+
+const backup = (await api('GET', '/api/workspace/backup', { token: a.token })).data;
+const target = await guest();
+const restoredRun = await api('POST', '/api/workspace/restore', { token: target, json: { backup, dry_run: false } });
+const targetId = (await api('GET', '/api/auth/me', { token: target })).data.id;
+const moved = (await api('GET', a.path, { token: target })).data;
+const comparable = (state: Json) => JSON.parse(JSON.stringify([state.application, state.sections, state.budget, state.attachments, state.preflight]).replaceAll(a.userId, 'OWNER').replaceAll(targetId ?? 'none', 'OWNER'));
+/** Paths where two values differ, whatever order their fields are in. */
+const unlike = (x: Json, y: Json, path = ''): string[] => (x && y && typeof x === 'object' && typeof y === 'object'
+  ? Array.from(new Set([...Object.keys(x), ...Object.keys(y)])).flatMap((key) => unlike(x[key], y[key], `${path}/${key}`))
+  : x === y ? [] : [`${path}: ${JSON.stringify(x)} / ${JSON.stringify(y)}`]);
+check('backup and restore bring back claims, budget, attachments, approval and the submission record', restoredRun.status === 200 && restoredRun.data.problems.length === 0 && kept.budget.lines.length > 0 && moved.application?.status === 'submitted' && unlike(comparable(kept), comparable(moved)).length === 0, [restoredRun.data, unlike(comparable(kept), comparable(moved))]);
+const damaged = structuredClone(backup);
+for (const key of Object.keys(damaged.data.writer)) {
+  if (key.endsWith('/budget')) damaged.data.writer[key].lines = [{ description: 'No amounts', requested_cents: 'lots' }];
+  if (key.endsWith('/attachments')) damaged.data.writer[key].items = [null];
+  if (key.includes('/sections/')) damaged.data.writer[key].claims = [null];
+}
+damaged.data.applications = damaged.data.applications.map((app: Json) => ({ ...app, submission: null, approval: 'yes' }));
+const wary = await guest();
+const damagedRun = await api('POST', '/api/workspace/restore', { token: wary, json: { backup: damaged, dry_run: false } });
+const opened = await api('GET', a.path, { token: wary });
+check('damaged writer records are left out by name, and the application still opens', damagedRun.data.problems.length >= 3 && opened.status === 200 && opened.data.application.status === 'review' && opened.data.application.approval === null, [damagedRun.data, opened.data]);
 
 // --- Another person ------------------------------------------------------------------
 

@@ -1,6 +1,6 @@
 /**
  * An application's budget: line items in whole cents, with every total and check worked out here.
- * Claude never adds anything up. The lines and totals are also on the evidence list (evidence.ts).
+ * Claude never adds anything up. The lines and totals are also on the evidence list (facts.ts).
  */
 import { HttpError } from '../errors';
 import { centsField, formatCents, MAX_CENTS } from '../lifecycle/money';

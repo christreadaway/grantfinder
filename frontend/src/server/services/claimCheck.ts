@@ -5,7 +5,7 @@
 import { HttpError } from '../errors';
 import type { ClaimFlag, SectionDraft } from '../types';
 import { claimsFromAnswer } from './claims';
-import { evidenceLines, evidenceMap, omittedNote, selectEvidence, type EvidenceItem } from './evidence';
+import { evidenceLines, evidenceMap, omittedNote, selectEvidence, type EvidenceItem } from './facts';
 import { parseObject, type WriterRun } from './writer';
 
 export const CLAIMS_CHECK_PROMPT_ID = 'claims_check_v1';

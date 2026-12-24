@@ -27,7 +27,8 @@ import {
   type GrantCategory,
   type GrantStatus,
 } from '../types';
-import { cleanUrl, dedupKey, newFoundationId, newGrantId, tagList } from './discovery';
+import { dedupKey } from './grantIdentity';
+import { cleanUrl, newFoundationId, newGrantId, tagList } from './grantRecord';
 
 /** Bigger than any real grant list; keeps one upload from producing a giant record. */
 export const MAX_UPLOAD_ROWS = 5000;
@@ -224,7 +225,7 @@ function richTextOf(value: unknown): string | null {
 }
 
 /** A cell's value like openpyxl's data_only=True: cached formula results, plain text for rich text. */
-function primitiveOf(value: CellValue): Primitive {
+export function primitiveOf(value: CellValue): Primitive {
   if (value === null || value === undefined) return null;
   if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return value;
   if (value instanceof Date) return value;
@@ -644,9 +645,9 @@ const sameValue = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON
  * applications that point at it keep working); other rows are added.
  * Nothing already in the database is removed.
  *
- * A starter grant (source "seed") the row changes remembers which fields the person changed
- * (`user_edited_fields`, added to any already there), so loading the starter database again
- * keeps the person's values instead of overwriting them.
+ * A grant GrantFinder found itself (starter database, Grants.gov, web, link) that the row changes
+ * remembers which fields the person changed (`user_edited_fields`, added to any already there), so
+ * loading the starter database, searching or re-checking its page keeps the person's values.
  */
 export function upsertGrants(current: Grant[], uploaded: UploadedGrant[]): { merged: Grant[]; added: number; updated: number } {
   const merged = [...current];
@@ -670,12 +671,17 @@ export function upsertGrants(current: Grant[], uploaded: UploadedGrant[]): { mer
     const patch: Partial<Grant> = {};
     for (const name of item.provided) (patch as Record<string, unknown>)[name] = item.grant[name];
     const next: Grant = { ...existing, ...patch };
-    if (existing.source === 'seed') {
+    if (existing.source !== 'upload') {
       const changed = item.provided.filter(
         (name) => !IDENTITY_FIELDS.has(name) && !sameValue((existing as unknown as Record<string, unknown>)[name], item.grant[name]),
       );
       const edited = Array.from(new Set([...(existing.user_edited_fields ?? []), ...changed]));
       if (edited.length) next.user_edited_fields = edited;
+      // Proof and open questions about a field end when the person replaces its value.
+      for (const list of ['evidence', 'unconfirmed', 'conflicts'] as const) {
+        const items = existing[list] as Array<{ field: string }> | undefined;
+        if (items) (next as unknown as Record<string, unknown>)[list] = items.filter((item) => !changed.includes(item.field as (typeof changed)[number]));
+      }
     }
     merged[position] = next;
     if (position < current.length) updated.add(position);

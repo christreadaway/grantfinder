@@ -7,13 +7,19 @@
  *   GET    /api/grants/foundations  Category 5 foundations
  *   GET    /api/grants/stats        counts by category, status, geography
  *   GET    /api/grants/:grantId     one grant
- *   DELETE /api/grants              clear grants and foundations
+ *   POST   /api/grants/refresh-top  re-check the 10 most urgent grants on their funders' pages (job)
+ *   POST   /api/grants/:grantId/refresh  re-check one grant (job; works without a Claude key)
+ *   DELETE /api/grants              clear grants and foundations, except the ones in use
  */
 import { maxUploadBytes } from '../config';
 import { HttpError } from '../errors';
 import { logger } from '../log';
 import { deleteFoundations, deleteGrants, getFoundations, getGrant, getGrants, updateFoundations, updateGrants } from '../repo';
 import type { Router } from '../router';
+import { findActiveJob, startJob } from '../jobs';
+import { newRun, requireRun, saveRun } from '../services/discoveryRuns';
+import { referencedGrantIds } from '../services/grantMerge';
+import { mostUrgent, statusNote } from '../services/pageFacts';
 import { parseGrantWorkbook, upsertFoundations, upsertGrants, XLS_MESSAGE } from '../services/excel';
 import {
   GEO_QUALIFIED_VALUES,
@@ -69,6 +75,14 @@ function categoryFilter(raw: string | null): GrantCategory | null {
     throw new HttpError(422, `Invalid category "${value}". Use one of: ${GRANT_CATEGORIES.join(', ')}.`);
   }
   return value as GrantCategory;
+}
+
+const REFRESH_TOP = 10;
+
+/** `status_note` (worked out on read, never stored): "OPEN" on an old record is not a promise about today. */
+function withStatusNote(grant: Grant): Grant & { status_note?: string } {
+  const note = statusNote(grant);
+  return note ? { ...grant, status_note: note } : grant;
 }
 
 export function registerGrantRoutes(router: Router): void {
@@ -157,7 +171,7 @@ export function registerGrantRoutes(router: Router): void {
     const user = await ctx.user();
     const category = categoryFilter(ctx.query.get('category'));
     const grants = await getGrants(user.id);
-    return category ? grants.filter((grant) => grant.category === category) : grants;
+    return (category ? grants.filter((grant) => grant.category === category) : grants).map(withStatusNote);
   });
 
   /** Catholic foundations (Category 5). */
@@ -175,6 +189,8 @@ export function registerGrantRoutes(router: Router): void {
       total_foundations: foundations.length,
       by_category: countBy(GRANT_CATEGORIES, grants, (grant) => grant.category),
       by_status: countBy(GRANT_STATUSES, grants, (grant) => grant.status),
+      /** Records marked open or rolling that nobody has verified in the last 45 days: not confirmed as open today. */
+      open_not_recently_verified: grants.filter((grant) => statusNote(grant) !== null).length,
       by_geo_qualified: countBy(GEO_QUALIFIED_VALUES, grants, (grant) => grant.geo_qualified),
     };
   });
@@ -184,14 +200,51 @@ export function registerGrantRoutes(router: Router): void {
     const user = await ctx.user();
     const grant = await getGrant(user.id, ctx.params.grantId);
     if (!grant) throw new HttpError(404, 'Grant not found');
-    return grant;
+    return withStatusNote(grant);
   });
 
-  /** Clear all grants and foundations (for a fresh upload). */
+  /** Re-check the 10 most urgent grants. Each part of a long run picks up where the last one stopped. */
+  router.post('/api/grants/refresh-top', async (ctx) => {
+    const user = await ctx.user();
+    const body = await ctx.json();
+    if (body.run_id !== undefined) {
+      const run = await requireRun(user.id, 'refresh_top', body.run_id);
+      return startJob(ctx, 'discovery.refresh_top', { run_id: run.id });
+    }
+    // A second click joins the running check.
+    const active = await findActiveJob(user.id, 'discovery.refresh_top:-');
+    if (active) return startJob(ctx, 'discovery.refresh_top', active.input);
+    const grants = await getGrants(user.id);
+    if (!grants.length) throw new HttpError(400, 'There are no grants to check yet. Load the starter database or search for grants first.');
+    const urgent = mostUrgent(grants, REFRESH_TOP);
+    if (!urgent.length) return { results: [], refreshed: 0, unchanged: 0, failed: 0, no_source: 0 };
+    const run = newRun('refresh_top', urgent.map((grant) => grant.id));
+    await saveRun(user.id, run);
+    return startJob(ctx, 'discovery.refresh_top', { run_id: run.id });
+  });
+
+  /** Re-check one grant on its funder's page (or Grants.gov). A failure never makes the record look fresher. */
+  router.post('/api/grants/:grantId/refresh', async (ctx) => {
+    const user = await ctx.user();
+    const grant = await getGrant(user.id, ctx.params.grantId);
+    if (!grant) throw new HttpError(404, 'Grant not found');
+    return startJob(ctx, 'discovery.refresh_grant', { grant_id: grant.id }, { exclusiveKey: `discovery.refresh_grant:${grant.id}` });
+  });
+
+  /** Clear grants and foundations (for a fresh upload). The ones an application, pursuit, award or message uses stay. */
   router.delete('/api/grants', async (ctx) => {
     const user = await ctx.user();
-    await Promise.all([deleteGrants(user.id), deleteFoundations(user.id)]);
-    logger.info('grant_database_cleared', { user_id: user.id });
-    return { message: 'Grant database cleared' };
+    const inUse = await referencedGrantIds(user.id);
+    if (!inUse.size) await Promise.all([deleteGrants(user.id), deleteFoundations(user.id)]);
+    let kept = 0;
+    if (inUse.size) {
+      const keep = <T extends { id: string }>(items: T[]) => items.filter((item) => inUse.has(item.id));
+      kept = (await updateGrants(user.id, keep)).length + (await updateFoundations(user.id, keep)).length;
+    }
+    logger.info('grant_database_cleared', { user_id: user.id, kept });
+    return {
+      message: kept ? `Grant database cleared, except ${kept} ${kept === 1 ? 'grant' : 'grants'} your applications, pursuits, awards or messages use.` : 'Grant database cleared',
+      kept,
+    };
   });
 }

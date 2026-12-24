@@ -11,13 +11,16 @@ export class HttpError extends Error {
   readonly detail: string;
   /** Extra JSON fields sent beside detail (e.g. job_id of a step that is already running). */
   readonly extra?: Record<string, unknown>;
+  /** What the logs say instead of `detail`, when the detail quotes something the person wrote. */
+  readonly logDetail?: string;
 
-  constructor(status: number, detail: string, extra?: Record<string, unknown>) {
+  constructor(status: number, detail: string, extra?: Record<string, unknown>, logDetail?: string) {
     super(detail);
     this.name = 'HttpError';
     this.status = status;
     this.detail = detail;
     this.extra = extra;
+    this.logDetail = logDetail;
   }
 }
 

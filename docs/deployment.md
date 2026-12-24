@@ -165,8 +165,9 @@ be opened again from the screens; GrantFinder asks before either one.
 
 - **Easiest:** the dashboard's **Copy debug report** link (top right; only a bug icon on a phone)
   and the writer's **Copy debug bundle** button. Each copies a paste-ready report of recent steps,
-  every error with its internal detail, and the AI calls behind it. No keys or secrets are included.
-  If the browser blocks copying, the report downloads as a `.md` file instead.
+  every error with its internal detail, and the AI calls behind it. The debug report also counts
+  the projects, pursuits, tasks, messages and awards, says how old the grant database is, and gives
+  the last error in each area. If the browser blocks copying, the report downloads as a `.md` file instead.
 - **Netlify:** **Logs**, then **Functions**. `___netlify-server-handler` is the engine API and,
   by default, also runs every AI step; `grantfinder-jobs-background` appears only with the
   background option. Every line is one JSON record.
@@ -174,6 +175,29 @@ be opened again from the screens; GrantFinder asks before either one.
 - **In the browser:** right-click, **Inspect**, **Console**. GrantFinder's own messages start with `[GrantFinder]`.
 
 Paste any of these into Claude Code when something breaks.
+
+**What is taken out first.** Reports and logs never carry API keys, sign-in tokens, email
+addresses, phone numbers, tax numbers, uploaded file names or your website address (it shows as
+`[site 3fa9c1]`, the same code each time). The debug report also takes out the names on your
+profile and your own words from evidence, answers and messages. Ids, counts, times, step names and
+error types stay, because those are what a fix needs. Look the report over before you post it
+anywhere public: a name GrantFinder has never been told is a name it can't recognize.
+
+## Checks on GitHub
+
+Every push and pull request to `main` runs the checks in `.github/workflows/ci.yml` (GitHub >
+**Actions**). They use a mock Claude and a throwaway secret, so there is nothing to set up. Netlify
+deploys on its own and doesn't wait for them. To make a red check block a merge, open
+GitHub > **Settings** > **Branches**, add a rule for `main`, and require them.
+
+| Check | What it runs | When it's red |
+|---|---|---|
+| Lint and types | `npx eslint .` and `npx tsc --noEmit -p .` | The log names the file and line |
+| Production build | The command Netlify runs | The site would not deploy |
+| Engine suites (normal, direct) | `.github/scripts/engine-suites.sh`: every suite in `tests/engine/`, then the ones that also run the way Netlify runs AI steps | The log lists each `FAIL` |
+| Browser test | `tests/e2e/run_e2e.sh` | Screenshots and logs are at the bottom of the run's page for 7 days |
+| Secret scan | `.github/scripts/secret-scan.mjs`: every file and every past commit | It names the place, never the key. Revoke a real key where it was made first |
+| Dependency report | `npm audit` | Never blocks; it adds a warning and the list |
 
 ## Known limits (today)
 

@@ -23,7 +23,7 @@ import type { Router } from '../router';
 import { attachmentList, changeAttachment, isIsoDate, MAX_ATTACHMENTS } from '../services/attachments';
 import { budgetView, emptyBudget, parseBudget } from '../services/budget';
 import { decide, liveClaims, locateSentence, personClaim, reviewOf, sentencesOf, textHash } from '../services/claims';
-import { evidenceMap } from '../services/evidence';
+import { evidenceMap } from '../services/facts';
 import { buildPreflight, loadPackage, packageFingerprint, refusal } from '../services/submission';
 import { loadApplication, loadWriterProfile, sectionsJobKey, withUrgency, WRITER_MESSAGES } from '../services/writer';
 import { getBudget, getGrantSpec, getSectionDraft, touchApplication, updateAttachments, updateBudget, updateSectionDraft } from '../services/writerRepo';
@@ -72,6 +72,7 @@ async function changeClaims(
 }
 
 async function decideClaim(ctx: RequestContext): Promise<SectionDraft> {
+  await context(ctx); // sign-in and ownership before anything else
   const body = await ctx.json();
   const decision = decisionField(body.decision);
   return changeClaims(ctx, 'claim_decided', (draft, live, evidence) => {
@@ -95,6 +96,7 @@ function keepStored(draft: SectionDraft, live: ClaimFlag): ClaimFlag {
 
 /** Confirm (or mark wrong) a sentence whose numbers no claim covers. */
 async function decideSentence(ctx: RequestContext): Promise<SectionDraft> {
+  await context(ctx); // sign-in and ownership before anything else
   const body = await ctx.json();
   const wanted = requireString(body, 'sentence').replace(/\s+/g, ' ').trim();
   const decision = decisionField(body.decision);
@@ -108,6 +110,7 @@ async function decideSentence(ctx: RequestContext): Promise<SectionDraft> {
 
 /** "I read this section against our facts": the claims list is current again. Claims still open stay open. */
 async function markReviewed(ctx: RequestContext): Promise<SectionDraft> {
+  await context(ctx); // sign-in and ownership before anything else
   const body = await ctx.json();
   const hash = requireString(body, 'text_hash');
   return changeClaims(ctx, 'section_claims_read', (draft, live) => {

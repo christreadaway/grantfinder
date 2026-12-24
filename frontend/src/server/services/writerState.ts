@@ -6,7 +6,7 @@ import type { Application, AttachmentItem, Gap, GrantSpec, OrganizationProfile, 
 import { attachmentList } from './attachments';
 import { budgetView } from './budget';
 import { liveClaims } from './claims';
-import { buildEvidence, evidenceMap, type EvidenceItem } from './evidence';
+import { buildEvidence, evidenceMap, type EvidenceItem } from './facts';
 import { liveCompliance, orderDrafts } from './writer';
 import { checklistKey, getAttachments, getBudget, getGaps, getGrantSpec, listSectionDrafts } from './writerRepo';
 

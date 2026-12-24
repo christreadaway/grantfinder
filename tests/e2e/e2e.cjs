@@ -1688,7 +1688,7 @@ async function writerFlow(page, S, urgency) {
 async function basics(browser) {
   await mock.reset();
   await mock.fixtures(FX.journeyFixtures());
-  await mock.latency({ default: 200, web_discovery_v1: 3000, grant_match_batch_v1: 800 });
+  await mock.latency({ default: 200, web_discovery_v2: 3000, grant_match_batch_v1: 800 });
   const context = await newContext(browser);
   const page = await newPage(context, 'basics');
   let token = null;
@@ -1708,6 +1708,18 @@ async function basics(browser) {
     return;
   }
 
+  await step('Grant step: starter database freshness, and adding a grant from a link', async () => {
+    const line = await page.locator('[data-starter-freshness]').first().innerText();
+    check('the page says when the starter database was last researched and how many days ago', /last researched on [A-Z][a-z]+ \d{1,2}, \d{4} \((today|\d+ days? ago)\)/.test(line), line);
+    await page.getByLabel("Link to a funder's grant page").fill('not a web address');
+    await expectingErrors([{ text: /422/, url: /import-url/ }], async () => {
+      await page.getByRole('button', { name: 'Add from link' }).click();
+      await page.getByText(/Paste the full web address of the grant's page/).first().waitFor({ timeout: 15000 });
+    });
+    check('a link that is not a web address gets a plain message', true);
+    check('there is a button to re-check the most urgent grants', (await page.getByRole('button', { name: /Check my 10 most urgent grants/ }).count()) === 1);
+  });
+
   await step('AI Web Discovery adds grants', async () => {
     const before = await requestCount();
     const { seen } = await watchStatus(page, async () => {
@@ -1719,7 +1731,7 @@ async function basics(browser) {
     check('web discovery finished with a summary ("found N grant(s), added N new (N total)")', /AI web discovery: found (1 grant|\d+ grants), added \d+ new \(\d+ total\)/.test(text), text);
     check('web discovery showed "Claude is searching the web"', seen.some((t) => /searching the web/i.test(t)), seen);
     check('web discovery showed the job\'s own progress line', seen.some((t) => /searching the web for grants that fit|usually 1-3 minutes/i.test(t)), seen);
-    const calls = await promptsFor('web_discovery_v1', before);
+    const calls = await promptsFor('web_discovery_v2', before);
     check('web discovery used the web search tool', calls.length >= 1 && calls.every((c) => (c.tools || []).some((t) => /web_search/.test(t))), calls.map((c) => c.tools));
     const total = Number((/\((\d+) total\)/.exec(text) || [])[1] || 0);
     const continueButton = page.getByRole('button', { name: new RegExp(`Continue with ${total} Discovered Grants`) });

@@ -57,7 +57,7 @@ import type {
 } from '../types';
 import { cutText } from './ai';
 import { claimsFromAnswer, reviewOf, sectionClaimsSettled, textChanged } from './claims';
-import { evidenceLines, evidenceMap, omittedNote, selectEvidence, type EvidenceItem } from './evidence';
+import { evidenceLines, evidenceMap, omittedNote, selectEvidence, type EvidenceItem } from './facts';
 
 /** PRD 5.2: a deadline within this many days marks the application urgent. */
 export const URGENCY_WINDOW_DAYS = 10;

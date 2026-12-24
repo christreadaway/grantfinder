@@ -30,8 +30,12 @@ export const applicationsPrefix = (userId: string) => `applications/${keyPart(us
 // Grants and foundations
 // =============================================================================
 
+/** Web finds saved before December 2026 carry Claude's own "verified" and date; nothing checked them, so they read as leads. */
+const uncheckedWebFind = (grant: Grant): Grant =>
+  grant.source === 'web_discovery' && !grant.lead_status && !grant.evidence?.length ? { ...grant, lead_status: 'unconfirmed', confidence: 'partial', last_verified: null } : grant;
+
 export async function getGrants(userId: string): Promise<Grant[]> {
-  return (await kv().get<Grant[]>(grantsKey(userId))) ?? [];
+  return ((await kv().get<Grant[]>(grantsKey(userId))) ?? []).map(uncheckedWebFind);
 }
 
 export async function saveGrants(userId: string, grants: Grant[]): Promise<void> {

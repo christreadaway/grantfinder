@@ -1,20 +1,89 @@
 # Grant Discovery
 
 GrantFinder no longer depends solely on a user-uploaded Excel file. Grants can
-enter the database from four sources, all merged with automatic deduplication
-(matching on normalized grant name + funder):
+enter the database from five sources, all merged by stable identity (see "Finding
+the same grant again"):
 
 | Source | Endpoint | Requires Claude API key | What it does |
 |---|---|---|---|
 | Excel upload | `POST /api/grants/upload` | No | User's own spreadsheet (5-category format, `.xlsx`, up to 4 MB). Merges into the database: a row matching a saved grant updates the cells it filled in; nothing is deleted |
 | Starter database | `POST /api/discovery/seed` | No | Built-in list of 97 grants a Catholic school or parish in Texas can apply to (Catholic funders, Texas funders, and national programs open to private religious schools), each checked on the funder's own site on 2026-10-15, with the funder's track record (past awards and levels, record with Catholic schools, outlook), plus 7 foundations to monitor. Loading it again refreshes your copy (see "The starter database" below) |
-| Grants.gov | `POST /api/discovery/grants-gov` | No | Runs as a job. Live search of the free Grants.gov Search2 API for open + forecasted federal opportunities. Keywords derive from the org profile (security concerns, facility needs, food pantry, school programs) or can be passed explicitly. If Grants.gov doesn't answer, the step fails with a clear message instead of reporting 0 grants. In direct mode (the Netlify default, about a minute per step) up to 4 keyword searches run at once, 10 seconds each at most, and a keyword that no longer fits is skipped and noted; with the background worker they run one after another, 30 seconds each at most. Each result has geography "National (federal)" and religious eligibility "unclear" (check the listing) |
-| AI web discovery | `POST /api/discovery/web-search` | Yes | Runs as a job. Claude uses its server-side web search tool to find current grant opportunities tailored to the organization profile (plus an optional focus typed on the dashboard). Instructed to only report grants with real web evidence and to use "Check website" when a deadline can't be verified. It asks for the same facts the starter database has (deadline notes, typical award, funder priorities, geography, religious eligibility with the funder's own words, who submits the application) and to skip programs that exclude religious organizations, religious schools or private schools. A result marked excluded anyway is never saved, and the notes say how many were skipped. In direct mode Claude runs at most 3 web searches (8 with the background worker) and one continuation of a paused search, and is asked for 5-8 grants, so the step ends within its minute. Grants already listed when time runs out are kept; if none were, the step says so plainly and suggests a narrower focus |
+| Grants.gov | `POST /api/discovery/grants-gov` | No | Runs as a job. Live search of the free Grants.gov Search2 API for open + forecasted federal opportunities. Keywords derive from the org profile (security concerns, facility needs, food pantry, school programs) or can be passed explicitly. Results are read 25 at a time, and each one's official record is then fetched (`fetchOpportunity`). See "Grants.gov records" below. If Grants.gov doesn't answer the search, the step fails with a clear message instead of reporting 0 grants. In direct mode (the Netlify default, about a minute per step) up to 4 requests run at once, 10 seconds each at most, a keyword that no longer fits is skipped and noted, and records still to read go on in the next step; with the background worker searches run one after another, 30 seconds each at most |
+| AI web discovery | `POST /api/discovery/web-search` | Yes | Runs as a job. Claude uses its server-side web search tool to find current grant opportunities tailored to the organization profile (plus an optional focus typed on the dashboard). What Claude lists are leads: code then opens each page and keeps only what it proves (see "How a web lead is checked" below). It asks for the same facts the starter database has (deadline notes, typical award, funder priorities, geography, religious eligibility with the funder's own words, who submits the application) and to skip programs that exclude religious organizations, religious schools or private schools. A result marked excluded, or whose page says so, is never saved, and the notes say how many were skipped. In direct mode Claude runs at most 3 web searches (8 with the background worker) and one continuation of a paused search, and is asked for 5-8 grants, so the search ends within its minute; opening the pages goes on in the next step when needed. Grants already listed when time runs out are kept; if none were, the step says so plainly and suggests a narrower focus. If the browser closes before the pages are opened, the same search within the hour picks up there instead of paying for a new one |
+| A link | `POST /api/discovery/import-url` `{"url"}` | Yes | Runs as a job. Reads one funder page into a grant, checked the same way. A page that won't open, is a grant directory, or names no program saves nothing and says what to do; one that rules religious organizations out is not added and quotes the words |
 
 `GET /api/discovery/sources` reports how many grants came from each source, plus
 `starter`: `updated` (the date of the starter database this site carries), `loaded` (the
 edition you last loaded) and `update_available` (true when you have starter grants from an
-older edition).
+older edition), and how old the edition is: `researched_on`, `days_old` and `stale` (more than 45
+days). The Grant Database step shows this, with a plain warning when stale. `unconfirmed` counts the
+leads nobody has confirmed yet.
+
+## How a web lead is checked
+
+`services/evidence.ts` does this in code, for web discovery, links and page re-checks alike:
+
+1. The page Claude named is opened with the guarded reader (`fetchPage` in `net.ts`: no private
+   addresses, size limits, PDFs read). Grant directories, news sites and Wikipedia never confirm a grant.
+2. The page must name the program, or its funder.
+3. Each claim (deadline, amount, typical award, who may apply, religious eligibility, location,
+   status) must come with a quote that is on the page word for word, and the quote must say the same
+   thing: the same full date with its year, the same dollar amount, a named applicant type. A date
+   without a year, an amount cut out of a bigger one or "eligible" cut out of "not eligible" is refused.
+4. A page that says religious organizations or private schools may not apply counts as that, whatever
+   Claude said. If a page says both, the grant is `unclear`.
+
+What passes is saved with `evidence`: field, page address, quote, `checked_at` and a `content_hash`
+of the page's words. What fails goes back to unknown and is listed in `unconfirmed` and in the
+eligibility notes ("Reported but not confirmed on the page: ..."). `confidence` is `verified` only when
+the deadline, amount, applicants and religious eligibility are all proven, and `last_verified` is set
+only when at least one of them is. The description is Claude's summary and is not checked.
+
+A lead whose page can't be opened, or doesn't name the program, is still saved with `lead_status:
+"unconfirmed"`, confidence `partial`, no `last_verified` and no facts: its notes start "Unconfirmed lead:".
+
+Pages are untrusted. The call that reads a page (`grant_page_facts_v1`) has no tools, the page can't
+close the box it is quoted in, and its answer can't change a grant's id, name, link, source or check date.
+
+## Grants.gov records
+
+`services/grantsGov.ts` keeps the official record on the grant as `federal`: opportunity number,
+agency, synopsis, eligible applicant codes and text, award floor and ceiling (whole cents), whether a
+match is required, posted and closing dates, and the link. A limit, match or date the record doesn't
+give stays null. Religious eligibility is `unclear` unless the listing's own words settle it.
+
+Left out, with a count and the reason in the notes: opportunities whose applicant types name neither
+nonprofits, "others" nor "unrestricted"; ones whose text rules religious organizations out; ones that
+closed, or were forecast long ago and never opened. A forecast's estimated date is a note, not a
+deadline. When a record can't be read, the search result is kept as an unconfirmed lead.
+
+## Finding the same grant again
+
+`services/grantIdentity.ts` recognizes a grant by its official opportunity number, else by its
+program page's address (when the names are alike, since one page can list several programs), else by
+normalized funder and program name. Two different opportunity numbers are two grants.
+
+A grant found again is refreshed in place and keeps its id (`services/grantMerge.ts`). Only proven
+facts replace what is there. Each replaced value is kept in `changes` (`field`, `from`, `to`, `at`,
+`source`). A field the person filled in or corrected (`user_edited_fields`, or anything on a grant from
+their own spreadsheet) keeps their value, and the disagreement is kept in `conflicts` (`field`, `yours`,
+`theirs`, `at`, `source`). `DELETE /api/grants` and a starter reload never delete a grant that an application,
+pursuit, award or message uses.
+
+## Re-checking a grant
+
+- `POST /api/grants/{id}/refresh` opens the grant's own page (or its Grants.gov record).
+- `POST /api/grants/refresh-top` does this for the 10 due soonest. Grants reached in the last 12 hours
+  are skipped, so asking again moves on to the next ones.
+
+The outcome is `refreshed`, `unchanged`, `failed` or `no_source`, saved on the grant as `check` with
+`last_attempt`. Only proof moves `last_verified`; a failure never does. Without a Claude key the check
+still opens the page, says whether its words changed since last time, and looks for the quotes on
+record. With a key it reads the facts again, unless the page is word for word the one already read.
+
+An OPEN or Rolling grant that was never verified, or not in the last 45 days, comes back from
+`GET /api/grants` with a `status_note` saying so. It is worked out on read, never stored, and
+`GET /api/grants/stats` counts them as `open_not_recently_verified`.
 
 ## The starter database
 
@@ -58,11 +127,12 @@ own words, from web discovery or a spreadsheet's Religious Eligibility column) a
   name (`renamed_from` in the file).
 - New starter grants are added, unless you already added the same grant and funder yourself
   (yours is kept).
-- A starter grant that is no longer listed is removed. When an application uses it, or you
-  changed it with your own spreadsheet, it is kept as CLOSED with a note saying why.
+- A starter grant that is no longer listed is removed. When an application, pursuit, award or
+  message uses it, or you changed it with your own spreadsheet, it is kept as CLOSED with a note saying why.
 - Cells you changed with your own spreadsheet keep your values (a starter grant remembers them in
   `user_edited_fields`): a refresh never overwrites your corrections.
-- Grants you added yourself (upload, Grants.gov, web discovery) are never changed.
+- A fact proven on the funder's page after the edition was researched keeps its newer value.
+- Grants you added yourself (upload, Grants.gov, web discovery, a link) are never changed.
 
 The response adds `updated`, `retired` and `kept_user_changes` counts, and the notes say what
 changed in full sentences ("Updated N starter grants with the latest deadlines and details.",
@@ -101,8 +171,8 @@ deploys, and each user clicks **Update my grants**.
 3. Run Grants.gov search + AI web discovery — both use the profile to target
    the search, so they find more relevant grants after the profile exists.
 4. Optionally upload your own Excel on top.
-5. Run matching. Grants.gov and web discovery only add grants you don't
-   already have, an upload also updates the grants it matches, and loading the
+5. Run matching. Grants.gov and web discovery add new grants and refresh the
+   ones you already have, an upload also updates the grants it matches, and loading the
    starter database again brings its grants up to date (see above).
 
 ## Matching improvements that ship with discovery
@@ -299,21 +369,28 @@ Constants in `frontend/src/server/config.ts`:
 - `GRANTS_GOV_API_URL`, `GRANTS_GOV_MAX_RESULTS`
 - `WEB_DISCOVERY_MAX_SEARCHES` — cap on web searches per discovery run with
   the background worker (8); direct mode uses `WEB_DISCOVERY_DIRECT` in
-  `services/discovery.ts` (3 searches, one continuation, 5-8 grants)
+  `services/webDiscovery.ts` (3 searches, one continuation, 5-8 grants)
 - `WEBSITE_CRAWL_MAX_PAGES` — pages crawled per org website
 
 Direct-mode matching settings live in `services/ai.ts`
 (`MATCH_DIRECT_CONCURRENCY` 8, `MATCH_BATCH_ROOM_MS` 25 seconds,
 `MATCH_MAX_PARTS` 12).
 
-Code: `frontend/src/server/services/discovery.ts`, `services/excel.ts`,
-`routes/grants.ts`, `routes/discovery.ts`, `handlers/discovery.ts`; the
+Code, in `frontend/src/server/`: `services/discovery.ts` (starter database, and one import
+point for the rest), `services/webDiscovery.ts`, `services/grantsGov.ts`,
+`services/evidence.ts`, `services/pageFacts.ts`, `services/grantRecord.ts`,
+`services/grantIdentity.ts`, `services/grantMerge.ts`, `services/seedRefresh.ts`,
+`services/discoveryRuns.ts` (work continued in the next step), `services/excel.ts`,
+`routes/grants.ts`, `routes/discovery.ts`, `handlers/discovery.ts`,
+`handlers/grantChecks.ts`; the
 starter database in `data/seed_grants.json`; grant facts in `types.ts` and
 `grantDetails.ts`; profile building and matching in `services/ai.ts`,
 `routes/processing.ts`, `handlers/processing.ts`; exports in
 `services/exportResults.ts` and `routes/export.ts`; the Results page in
 `frontend/src/app/dashboard/page.tsx`.
-Tests: `tests/engine/grants.test.mts` (132 checks),
+Tests: `tests/engine/discovery-evidence.test.mts` (128 checks: quotes, web leads,
+Grants.gov records, rediscovery, re-checks, links, freshness),
+`tests/engine/grants.test.mts` (132 checks),
 `tests/engine/processing.test.mts` (140 checks: website scan, questionnaire,
 documents, matching, and the deadline fields computed when results are read), `tests/engine/direct-processing.test.mts` (20
 checks: matching in parts, and the scan, Grants.gov, web discovery, documents

@@ -10,7 +10,7 @@ entirely on Netlify: a Next.js app whose engine is TypeScript in
 stack (per the PRD's own instruction to extend reality rather than fork it).
 Firestore collections became Netlify Blobs records (`services/writerRepo.ts`);
 `pino`/`winston` became JSON-line logging (`log.ts`). Code: `services/writer.ts`
-(stages and prompts), `services/evidence.ts`, `figures.ts`, `claims.ts` and
+(stages and prompts), `services/facts.ts`, `figures.ts`, `claims.ts` and
 `claimCheck.ts` (facts and claims), `services/budget.ts`, `attachments.ts` and
 `submission.ts` (final checks), `services/writerState.ts` (everything as it
 stands now), `services/writerExport.ts`, `routes/writer.ts`,
@@ -221,7 +221,7 @@ What the page shows, in plain words:
 
 ## Facts and claims
 
-**The evidence list** (`services/evidence.ts`) holds every fact a draft may use:
+**The evidence list** (`services/facts.ts`) holds every fact a draft may use:
 the profile, questionnaire and stakeholder answers, facts from documents, notes,
 and the application's budget. Each fact's id is made from its own words and
 source, so it survives re-reads, and a changed or removed fact takes its id with
@@ -270,6 +270,9 @@ them is trusted.
 - **Status:** a working draft changes nothing. The package sets `export` ("Ready
   to submit"), and later work takes it back to `review`. Recording the submission
   sets `submitted`, which stays until the record is removed.
+- **Backup and restore** carry the claims, budget, attachments, approval and
+  submission record. A damaged record is left out and named; the application
+  still opens.
 - **Applications saved before December 24, 2026** open and export as working
   drafts. Their old claims need review, and an old `export` status reads as
   `review`.
@@ -516,7 +519,7 @@ funder research and builds inside one-minute steps;
 and the funder history's one-at-a-time rule; `tests/engine/checklist.test.mts`
 (52 checks) covers the Application Checklist record (ticks, notes, the
 deadline countdown, validation, owner-only access);
-`tests/engine/writer-truth.test.mts` (69 checks) covers claims, budget,
+`tests/engine/writer-truth.test.mts` (72 checks) covers claims, budget,
 attachments, final checks, approval, both kinds of file, the submission record
 and applications saved by an older version. The browser test
 (`tests/e2e/README.md`) drives the same writer on screen: Funder History,

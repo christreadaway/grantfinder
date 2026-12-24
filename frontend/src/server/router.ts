@@ -68,7 +68,12 @@ export class Router {
     }
     const params: Record<string, string> = {};
     hit.route.keys.forEach((key, index) => {
-      params[key] = decodeURIComponent(hit.found[index + 1]);
+      // A broken escape ("%zz") is just an id that doesn't exist, not a crash.
+      try {
+        params[key] = decodeURIComponent(hit.found[index + 1]);
+      } catch {
+        params[key] = hit.found[index + 1];
+      }
     });
     return { kind: 'found', handler: hit.route.handler, params, pattern: hit.route.pattern };
   }

@@ -14,7 +14,7 @@ import crypto from 'node:crypto';
 
 import { asRecord, asString, asStringList } from '../json';
 import type { ClaimCheckView, ClaimFlag, ClaimsReview, ClaimState, SectionDraft, UncoveredFigure } from '../types';
-import type { EvidenceItem } from './evidence';
+import type { EvidenceItem } from './facts';
 import { findFigures, hasFigure, type Figure } from './figures';
 
 const FACT_ID = /fact_[0-9a-f]{10}/g;
