@@ -17,7 +17,7 @@ const MONEY: Array<{ label: string; value: (project: ProjectView) => number | nu
   { label: 'Committed', value: (project) => project.committed_cents, missing: '' },
   { label: 'Awarded', value: (project) => project.awarded_cents, missing: '' },
   { label: 'Requested', value: (project) => project.requested_cents, missing: '' },
-  { label: 'Gap', value: (project) => project.gap_cents, missing: 'Needs a cost' },
+  { label: 'Still needed', value: (project) => project.gap_cents, missing: 'Needs a cost' },
 ];
 
 export function ProjectList({ projects, applicants, pursuits, onOpen }: Props) {
@@ -26,7 +26,7 @@ export function ProjectList({ projects, applicants, pursuits, onOpen }: Props) {
   const count = (project: ProjectView) => pursuits.filter((pursuit) => pursuit.project_id === project.id && !isClosedStage(pursuit.stage)).length;
   const money = (project: ProjectView, column: (typeof MONEY)[number]) => {
     const value = column.value(project);
-    return <span className={value === null ? 'text-[var(--muted)]' : column.label === 'Gap' ? 'font-semibold' : undefined}>{formatCents(value, column.missing)}</span>;
+    return <span className={value === null ? 'text-[var(--muted)]' : column.label === 'Still needed' ? 'font-semibold' : undefined}>{formatCents(value, column.missing)}</span>;
   };
 
   if (!wide) {
@@ -65,7 +65,7 @@ export function ProjectList({ projects, applicants, pursuits, onOpen }: Props) {
             <tr key={project.id} onClick={() => onOpen(project.id)} className="align-top cursor-pointer hover:bg-[var(--secondary)]">
               <td className="px-4 py-2.5 break-words"><Name project={project} onOpen={onOpen} /></td>
               <td className="px-3 py-2.5 break-words">{who(project)}</td>
-              {MONEY.map((column) => <td key={column.label} className="px-2 py-2.5 text-right text-[13px] tabular-nums whitespace-nowrap">{money(project, column)}</td>)}
+              {MONEY.map((column) => <td key={column.label} className="px-2 py-2.5 text-right text-[13px] tabular-nums wrap-anywhere">{money(project, column)}</td>)}
               <td className="px-4 py-2.5 text-right tabular-nums">{count(project)}</td>
             </tr>
           ))}
@@ -85,7 +85,7 @@ const Name = ({ project, onOpen }: { project: ProjectView; onOpen: (id: string) 
         event.stopPropagation();
         onOpen(project.id);
       }}
-      className="text-left font-medium break-words hover:underline rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
+      className="text-left font-medium max-w-full wrap-anywhere hover:underline rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
     >
       {project.name}
     </button>

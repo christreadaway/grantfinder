@@ -7,6 +7,7 @@ import { ExternalLink as ExternalIcon, Undo2, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { errorDetail } from '@/lib/api';
+import { UnsavedScope, mayLeave } from './hooks';
 import { Button, ErrorNote, useReturnFocus } from './ui';
 
 /** Text links at 4.5:1 or better in both themes. */
@@ -28,8 +29,9 @@ export function ExternalLink({ href, children, className }: { href: string | nul
 /** A panel from the right on a computer, the whole screen on a phone. Escape closes it and focus goes back. */
 export function SidePanel({ open, onClose, title, subtitle, bar, contentKey, children, wide }: { open: boolean; onClose: () => void; title: string; subtitle?: ReactNode; bar?: ReactNode; /** Changing it starts the content over, scrolled to the top. */ contentKey?: string; children: ReactNode; wide?: boolean }) {
   const focus = useReturnFocus();
+  const scope = useRef(new Set<symbol>());
   return (
-    <Dialog.Root open={open} onOpenChange={(next) => !next && onClose()}>
+    <Dialog.Root open={open} onOpenChange={(next) => !next && mayLeave(scope) && onClose()}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 bg-black/50 z-40" />
         <Dialog.Content
@@ -46,6 +48,7 @@ export function SidePanel({ open, onClose, title, subtitle, bar, contentKey, chi
             wide ? 'sm:max-w-3xl' : 'sm:max-w-xl',
           )}
         >
+          <UnsavedScope.Provider value={scope}>
           <div className="flex items-start gap-3 px-4 sm:px-6 pt-4 pb-3 border-b border-[var(--card-border)]">
             <div className="min-w-0 flex-1">
               <Dialog.Title className="text-lg font-bold leading-snug break-words">{title}</Dialog.Title>
@@ -57,6 +60,7 @@ export function SidePanel({ open, onClose, title, subtitle, bar, contentKey, chi
             </Dialog.Close>
           </div>
           <div key={contentKey} className="flex-1 overflow-y-auto overflow-x-hidden px-4 sm:px-6 py-5">{children}</div>
+          </UnsavedScope.Provider>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
@@ -100,7 +104,7 @@ export function useUndo() {
   };
 
   const bar = (
-    <div role="status" className="fixed z-[60] bottom-4 inset-x-4 flex justify-center pointer-events-none">
+    <div role="status" aria-live="polite" className="fixed print:hidden z-[60] bottom-4 inset-x-4 flex justify-center pointer-events-none">
       {item && (
         <div
           key={item.key}
@@ -116,7 +120,7 @@ export function useUndo() {
               <Undo2 className="w-4 h-4" aria-hidden="true" /> Undo
             </Button>
           )}
-          <button type="button" aria-label="Dismiss this message" onClick={() => setItem(null)} className="p-1 rounded text-[var(--muted)] hover:text-[var(--foreground)] focus-visible:outline-2 focus-visible:outline-[var(--primary)]">
+          <button type="button" aria-label="Dismiss this message" onClick={() => setItem(null)} className="p-2 -mr-2 rounded text-[var(--muted)] hover:text-[var(--foreground)] focus-visible:outline-2 focus-visible:outline-[var(--primary)]">
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>

@@ -6,8 +6,9 @@ import { useState } from 'react';
 import { copyText } from '@/lib/download';
 import { correspondence, type Correspondence, type DraftClaim, type ResponseDraft } from '@/lib/workspaceApi';
 import { Button, Chip, TextArea, TextInput, formatDate } from '../ui';
+import { useUnsaved } from '../hooks';
 import type { useAiStep } from './aiSteps';
-import { Claims, NoKeyNote, SaveProblem, Section, StepProgress, claimsToConfirm, localToday, useKeptText, useSave, useUnsavedWarning } from './common';
+import { Claims, NoKeyNote, SaveProblem, Section, StepProgress, claimsToConfirm, localToday, useKeptText, useSave } from './common';
 import { openItems } from './labels';
 
 const originText = (draft: ResponseDraft) => (draft.origin === 'ai' ? 'Drafted by Claude' : 'Written by hand');
@@ -86,7 +87,7 @@ export function Reply({ message, ai, hasKey, onChanged, onReload, onReplied }: {
   const body = writingNew ? typedNew : typedDraft ?? draft?.body ?? '';
   const setBody = writingNew ? setTypedNew : setTypedDraft;
   const dirty = writingNew ? typedNew.trim() !== '' : typedDraft !== null && typedDraft !== draft?.body;
-  useUnsavedWarning(dirty);
+  useUnsaved(dirty);
 
   const saveDraft = () => save.run('save', async () => {
     const next = await correspondence.saveDraft(message.id, { ...(writingNew || !draft ? {} : { draft_id: draft.id, version: message.version }), body });
@@ -115,7 +116,7 @@ export function Reply({ message, ai, hasKey, onChanged, onReload, onReplied }: {
 
   const locked = Boolean(draft?.approved_at) && !writingNew && !editing && !dirty;
   const blocking = draft && !locked && !writingNew ? blockers(draft) : [];
-  const drafter = hasKey === false ? <NoKeyNote what="Draft a reply" /> : (
+  const drafter = hasKey === false ? <NoKeyNote what="Drafting a reply for you" /> : (
     <div className="flex flex-wrap items-end gap-2">
       <div className="flex-1 min-w-[12rem]">
         <TextInput label={draft ? 'Ask for a new draft' : 'Anything the reply should do (optional)'} placeholder="For example, ask for two more weeks" maxLength={2000} value={instruction} onChange={(event) => setInstruction(event.target.value)} />

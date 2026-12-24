@@ -2,23 +2,120 @@
 
 /** Shared behavior for the workspace screens: filters in the address, saves that never lose typing, undo. */
 import { useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 
 import { errorDetail } from '@/lib/api';
+import { holdUnsaved } from '@/lib/session';
 
-/** Read and change the page's query string without adding a history entry. An empty value removes the key. */
+declare global {
+  interface Window {
+    /** Called by the script in app/layout.tsx on every Back or Forward. */
+    grantfinderBack?: (event: PopStateEvent) => void;
+  }
+}
+
+const LEAVE = 'Leave this without saving? What you typed will be lost.';
+/** Set when the person already agreed to close, so going back in history doesn't ask twice. */
+let agreed = false;
+let stopWatching: (() => void) | null = null;
+let watchers = 0;
+/** The Back button closes a panel: ask first when it holds typing. Seen before the router acts on it. */
+function watchBack(): () => void {
+  if (watchers++ === 0) {
+    let returning = false;
+    const ask = (event: PopStateEvent) => {
+      const known = returning || agreed;
+      returning = agreed = false;
+      if (known || window.confirm(LEAVE)) return;
+      event.stopImmediatePropagation();
+      returning = true;
+      window.history.forward();
+    };
+    window.grantfinderBack = ask;
+    stopWatching = () => { delete window.grantfinderBack; };
+  }
+  return () => {
+    if (--watchers === 0) stopWatching?.();
+  };
+}
+
+/** The forms with unsaved typing inside one dialog or panel. */
+export const UnsavedScope = createContext<RefObject<Set<symbol>> | null>(null);
+
+/**
+ * Mark a form as holding typing that isn't saved: the dialog or panel around it asks before closing, the
+ * browser asks before a reload, and an ended sign-in stays on the page instead of dropping the text.
+ */
+export function useUnsaved(dirty: boolean) {
+  const scope = useContext(UnsavedScope);
+  useEffect(() => {
+    if (!dirty) return;
+    const inside = scope?.current;
+    const key = Symbol('form');
+    inside?.add(key);
+    const release = holdUnsaved();
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    const unwatch = watchBack();
+    return () => {
+      inside?.delete(key);
+      release();
+      unwatch();
+      window.removeEventListener('beforeunload', warn);
+    };
+  }, [dirty, scope]);
+}
+
+export const mayLeave = (scope: RefObject<Set<symbol>> | null): boolean => !scope?.current.size || window.confirm(LEAVE);
+/** Ask before moving away from typing inside this dialog or panel. True means go ahead. */
+export function useMayLeave(): () => boolean {
+  const scope = useContext(UnsavedScope);
+  return useCallback(() => mayLeave(scope), [scope]);
+}
+
+/** For a form that opens inside the page: when it closes, the keyboard goes back to the button that opened it. */
+export function useFocusBack(fallbackId?: string) {
+  useEffect(() => {
+    const from = document.activeElement;
+    return () => {
+      requestAnimationFrame(() => {
+        const now = document.activeElement;
+        if (now && now !== document.body && now.getAttribute('role') !== 'dialog') return;
+        const target = from instanceof HTMLElement && from !== document.body && from.isConnected ? from : fallbackId ? document.getElementById(fallbackId) : null;
+        target?.focus();
+      });
+    };
+  }, [fallbackId]);
+}
+
+/**
+ * Read and change the page's query string. An empty value removes the key. `push` adds a history entry, so the
+ * phone's Back button closes a panel instead of leaving the screen; close() undoes it.
+ */
 export function useUrlParams() {
   const params = useSearchParams();
-  const set = useCallback((changes: Record<string, string | null>) => {
+  const set = useCallback((changes: Record<string, string | null>, push = false) => {
     const next = new URLSearchParams(window.location.search);
     for (const [key, value] of Object.entries(changes)) {
       if (value) next.set(key, value);
       else next.delete(key);
     }
     const query = next.toString();
-    window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
+    const url = `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`;
+    const state = window.history.state as { panel?: boolean } | null;
+    if (push && !state?.panel) window.history.pushState({ panel: true }, '', url);
+    else window.history.replaceState({ panel: state?.panel }, '', url);
   }, []);
-  return { get: (key: string) => params.get(key) ?? '', set };
+  /** Close what `push` opened: back to the entry before it, or the same changes in place when a link opened it. */
+  const close = useCallback((changes: Record<string, string | null>) => {
+    if ((window.history.state as { panel?: boolean } | null)?.panel) {
+      agreed = true;
+      window.addEventListener('popstate', () => { agreed = false; }, { once: true });
+      window.history.back();
+    }
+    else set(changes);
+  }, [set]);
+  return { get: (key: string) => params.get(key) ?? '', set, close };
 }
 
 const REFRESH_AFTER_MS = 5 * 60 * 1000;
@@ -69,6 +166,8 @@ export function useDraft<T extends { version: number }>(record: T, save: (change
   /** Fields changed here and by the other save. Null until a latest version was loaded. */
   const [clashes, setClashes] = useState<Array<keyof T> | null>(null);
   const running = useRef(false);
+  const dirty = Object.keys(changes).length > 0 || invalid.size > 0;
+  useUnsaved(dirty);
 
   const set = useCallback(<K extends keyof T>(key: K, value: T[K] | undefined) => {
     setInvalid((current) => {
@@ -124,7 +223,7 @@ export function useDraft<T extends { version: number }>(record: T, save: (change
   return {
     values: { ...base, ...changes } as T,
     version: base.version,
-    dirty: Object.keys(changes).length > 0 || invalid.size > 0,
+    dirty,
     invalid,
     set,
     submit,

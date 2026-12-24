@@ -63,7 +63,7 @@ export function ProjectPanel({ project, applicants, projects, pursuits, highligh
         <Funding project={project} save={save} latest={latest} />
       </Section>
 
-      <Section title="Details" action={!editing && <Button className="!px-3 !py-1.5" onClick={() => setEditing(true)}>Edit details</Button>}>
+      <Section title="Details" action={<Button className="!px-3 !py-1.5" aria-expanded={editing} onClick={() => setEditing(true)}>Edit details</Button>}>
         {editing ? (
           <>
             <ProjectForm
@@ -93,7 +93,7 @@ export function ProjectPanel({ project, applicants, projects, pursuits, highligh
               ['Results', project.outcomes || <Missing key="m" />],
               ['Dates', project.start_date || project.end_date ? `${formatDate(project.start_date, 'No start')} to ${formatDate(project.end_date, 'no end date')}` : <Missing key="m" />],
               ['Readiness', READINESS[project.readiness]],
-              ['Who leads it', project.owner_role || <Missing key="m" />],
+              ['Owner', project.owner_role || <Missing key="m" />],
               ...(project.notes ? [['Notes', project.notes] as [string, string]] : []),
             ]}
           />

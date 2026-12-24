@@ -3,6 +3,7 @@
 import { useState } from 'react';
 
 import { linkClass } from '@/components/workspace/extras';
+import { useMayLeave } from '@/components/workspace/hooks';
 import { workspace, type Applicant, type Project, type ProjectTemplate, type ProjectView } from '@/lib/workspaceApi';
 import { ErrorNote, useLoad } from '@/components/workspace/ui';
 import { ProjectForm } from './ProjectForm';
@@ -44,7 +45,7 @@ export function NewProject({ applicants, onCreated, onCancel }: { applicants: Ap
   const start: Project = { ...BLANK, applicant_id: only, ...(chosen && { name: chosen.name, description: chosen.description, tags: chosen.tags, purpose: chosen.purpose }) };
   return (
     <>
-      <button type="button" className={`mb-4 text-sm ${linkClass}`} onClick={() => setTemplate(null)}>Pick a different starting point</button>
+      <PickAgain onPick={() => setTemplate(null)} />
       <ProjectForm
         project={start}
         applicants={applicants}
@@ -62,4 +63,9 @@ export function NewProject({ applicants, onCreated, onCancel }: { applicants: Ap
       />
     </>
   );
+}
+
+function PickAgain({ onPick }: { onPick: () => void }) {
+  const mayLeave = useMayLeave();
+  return <button type="button" className={`mb-4 text-sm ${linkClass}`} onClick={() => mayLeave() && onPick()}>Pick a different starting point</button>;
 }

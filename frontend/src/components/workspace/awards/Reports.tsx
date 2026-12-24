@@ -6,8 +6,9 @@ import { useState } from 'react';
 import { copyText } from '@/lib/download';
 import { awards, type AwardReport, type AwardView, type DraftEvidence } from '@/lib/workspaceApi';
 import { Button, Chip, Select, TextArea, TextInput, formatCents, formatDate } from '../ui';
+import { useUnsaved } from '../hooks';
 import { useAiStep } from '../correspondence/aiSteps';
-import { Claims, ConfirmDialog, Due, FormModal, NoKeyNote, SaveProblem, Section, StepProgress, claimsToConfirm, localToday, useKeptText, useSave, useUnsavedWarning } from '../correspondence/common';
+import { Claims, ConfirmDialog, Due, FormModal, NoKeyNote, SaveProblem, Section, StepProgress, claimsToConfirm, localToday, useKeptText, useSave } from '../correspondence/common';
 import { versioned, type PartProps } from './Money';
 import { REPORT_KINDS, REPORT_STATUSES, byDate } from './labels';
 
@@ -110,7 +111,7 @@ function ReportWork(props: PartProps & { report: AwardReport; hasKey: boolean | 
   const approved = report.status === 'approved' && !dirty && !writing;
   const waiting = claimsToConfirm(report.claims).length;
   const blanks = (report.draft?.match(/\[\s*needs input\b/gi) ?? []).length;
-  useUnsavedWarning(dirty);
+  useUnsaved(dirty);
 
   if (report.status === 'submitted' || locked) {
     return (

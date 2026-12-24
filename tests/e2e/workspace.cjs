@@ -7,7 +7,7 @@ const { check, checkErrors, tally } = require('./lib/workspace-kit.cjs');
   let browser;
   try {
     browser = await chromium.launch({ headless: process.env.E2E_HEADED !== '1' });
-    for (const part of ['core', 'mail']) await require(`./lib/workspace-${part}.cjs`)(browser);
+    for (const part of ['core', 'mail', 'review']) await require(`./lib/workspace-${part}.cjs`)(browser);
     checkErrors();
   } catch (error) {
     check('phase "workspace" crashed', false, error.stack || String(error));

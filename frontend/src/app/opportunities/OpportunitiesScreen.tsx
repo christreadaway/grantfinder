@@ -57,8 +57,8 @@ export function OpportunitiesScreen() {
   const filtering = FILTER_KEYS.some((key) => filters[key]);
   const clear = () => url.set(Object.fromEntries(FILTER_KEYS.map((key) => [key, null])));
 
-  const close = () => url.set({ grant: null, grant_id: null, lane: tab === 'pursue' ? null : tab });
-  const show = (row: OpportunityRow) => url.set({ grant: row.grant_id, grant_id: null });
+  const close = () => url.close({ grant: null, grant_id: null, lane: tab === 'pursue' ? null : tab });
+  const show = (row: OpportunityRow) => url.set({ grant: row.grant_id, grant_id: null }, true);
 
   const setDismissed = (grantId: string, dismissed: OpportunityRow['dismissed']) =>
     setData((view) => view && { ...view, rows: view.rows.map((row) => (row.grant_id === grantId ? { ...row, dismissed } : row)) });
@@ -94,7 +94,7 @@ export function OpportunitiesScreen() {
           title="No grants yet"
           action={<><Link href="/dashboard" className="btn btn-primary text-sm !bg-[var(--primary-hover)]">Load the grant list</Link><Button onClick={() => setAdding(true)}>Add one by hand</Button></>}
         >
-          Load the starter list on the setup page, or add a grant you already know about.
+          Load the starter list on the Find &amp; set up page, or add a grant you already know about.
         </Empty>
       ) : (
         <>
@@ -127,7 +127,7 @@ export function OpportunitiesScreen() {
                 <OpportunityList key={tab} rows={shown} sort={sort} onSort={(value) => url.set({ sort: value || null })} onOpen={show} />
               ) : filtering ? (
                 <Empty title="No grants match these filters" action={<Button onClick={clear}>Clear the filters</Button>}>
-                  {project ? "Grants line up with a project through its tags. Add tags to the project to see more." : 'Try fewer filters, or look in another tab.'}
+                  {project ? "Grants line up with a project through its topics. Add topics to the project to see more." : 'Try fewer filters, or look in another tab.'}
                 </Empty>
               ) : (
                 <EmptyTab tab={tab} verify={byTab.verify.length} onVerify={() => url.set({ lane: 'verify' })} />
@@ -161,7 +161,7 @@ export function OpportunitiesScreen() {
           setAdding(false);
           await reload();
           undo.show(existing ? `${name} was already in your list. Here it is.` : `Added: ${name}`);
-          url.set({ grant: grantId });
+          url.set({ grant: grantId }, true);
         }}
       />
       {undo.bar}

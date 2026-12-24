@@ -3,6 +3,7 @@
 import { useState } from 'react';
 
 import { Button, ErrorNote, Modal, TextArea, TextInput, useAction } from '@/components/workspace/ui';
+import { useUnsaved } from '@/components/workspace/hooks';
 import { workspace } from '@/lib/workspaceApi';
 
 const BLANK = { grant_name: '', funder: '', url: '', deadline: '', amount: '', description: '' };
@@ -11,6 +12,7 @@ const BLANK = { grant_name: '', funder: '', url: '', deadline: '', amount: '', d
 export function AddOpportunity({ open, onClose, onAdded }: { open: boolean; onClose: () => void; onAdded: (grantId: string, existing: boolean, name: string) => Promise<void> }) {
   const [form, setForm] = useState(BLANK);
   const { busy, error, setError, run } = useAction();
+  useUnsaved(open && Object.values(form).some((value) => value.trim() !== ''));
   const field = (key: keyof typeof BLANK) => ({ value: form[key], onChange: (event: { target: { value: string } }) => setForm({ ...form, [key]: event.target.value }) });
 
   const add = (event: React.FormEvent) => {

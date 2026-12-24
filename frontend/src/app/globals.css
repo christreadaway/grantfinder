@@ -4,6 +4,8 @@
 /* Per v2.6 Spec: Professional, terminal aesthetic */
 
 :root {
+  color-scheme: dark; /* date pickers, select menus and scrollbars */
+
   /* Dark mode as default */
   --background: #0a0a0a;
   --foreground: #ededed;
@@ -35,7 +37,8 @@
   --card-bg: #161b22;
   --card-border: #30363d;
   --input-bg: #0d1117;
-  --input-border: #30363d;
+  /* Edges of boxes to type in: 3:1 or better against the box and the page around it */
+  --input-border: #6b7280;
   /* Secondary text: 4.5:1 or better on the page and on cards */
   --muted: #9ca3af;
 }
@@ -48,7 +51,8 @@
   --card-bg: #ffffff;
   --card-border: #e2e8f0;
   --input-bg: #f8fafc;
-  --input-border: #e2e8f0;
+  --input-border: #7f8a9b;
+  color-scheme: light;
   --terminal-bg: #f6f8fa;
   --terminal-text: #24292f;
   --muted: #4b5563;
@@ -212,12 +216,12 @@ body {
 }
 
 .btn-primary {
-  background: var(--primary);
+  background: var(--primary-hover); /* white on --primary is only 3.7:1 */
   color: white;
 }
 
 .btn-primary:hover:not(:disabled):not([aria-disabled="true"]) {
-  background: var(--primary-hover);
+  background: #1d4ed8;
 }
 
 .btn-secondary {
@@ -400,6 +404,90 @@ body {
   outline: none;
   border-color: var(--primary);
   box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2);
+}
+
+/* Fingers: room to tap, and text big enough that an iPhone doesn't zoom into every box. */
+@media (pointer: coarse) {
+  .btn,
+  .input,
+  .results-select,
+  .workspace nav a,
+  .workspace main button,
+  .workspace main a.inline-block,
+  .workspace header button,
+  .workspace header a {
+    min-height: 44px;
+  }
+  .workspace header button,
+  .workspace header a[aria-label],
+  .tap {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+  }
+  .workspace nav a,
+  .workspace main a.inline-block,
+  .workspace header button,
+  .workspace header a,
+  .tap {
+    display: inline-flex;
+    align-items: center;
+  }
+  .input,
+  .results-select {
+    font-size: 16px;
+  }
+  input[type='checkbox'] {
+    width: 22px;
+    height: 22px;
+    margin-top: 0;
+    flex-shrink: 0;
+  }
+}
+
+/* Paper: the record itself in dark ink on white, without the menu and the buttons. */
+@media print {
+  :root,
+  .light {
+    color-scheme: light;
+    --background: #ffffff;
+    --foreground: #0f172a;
+    --secondary: #ffffff;
+    --card-bg: #ffffff;
+    --card-border: #94a3b8;
+    --input-bg: #ffffff;
+    --muted: #374151;
+  }
+  .btn,
+  .workspace nav,
+  .no-print {
+    display: none !important;
+  }
+  .workspace a {
+    color: inherit;
+    text-decoration: none;
+  }
+  .workspace [class*='text-red-'],
+  .workspace .info-chip,
+  .workspace .due-text {
+    color: #0f172a;
+  }
+  .workspace .card {
+    padding: 12px 0;
+    border: 0;
+    border-top: 1px solid var(--card-border);
+    border-radius: 0;
+  }
+  .workspace [role='row'],
+  .workspace li,
+  .workspace h2,
+  .workspace h3 {
+    break-inside: avoid;
+  }
+  .workspace h2,
+  .workspace h3 {
+    break-after: avoid;
+  }
 }
 
 /* Custom scrollbar */

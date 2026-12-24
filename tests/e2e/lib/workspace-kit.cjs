@@ -35,11 +35,12 @@ async function person() {
 }
 
 const pageErrors = [];
-async function open(browser, who, { width = 1440, height = 900, theme = 'dark', clipboard = false } = {}) {
+async function open(browser, who, { width = 1440, height = 900, theme = 'dark', clipboard = false, touch = false } = {}) {
   const context = await browser.newContext({
     viewport: { width, height },
     timezoneId: 'America/Chicago',
     reducedMotion: 'reduce',
+    ...(touch ? { hasTouch: true, isMobile: true } : {}),
     ...(clipboard ? { permissions: ['clipboard-read', 'clipboard-write'] } : {}),
   });
   await context.addInitScript(

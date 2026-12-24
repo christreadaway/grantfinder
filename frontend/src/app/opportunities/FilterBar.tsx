@@ -33,9 +33,9 @@ export function FilterBar({ rows, filters, sort, projects, onChange, onClear }: 
       </div>
       <div id="opportunity-filters" className={`${open ? 'grid' : 'hidden'} md:grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-2 mt-2`}>
         <Pick label="Project" any="Any project" value={filters.project} onPick={(project) => onChange({ project })} options={projects.filter((project) => project.status !== 'archived' || project.id === filters.project).map((project) => ({ value: project.id, label: project.name }))} />
-        <Pick label="Who applies" any="Anyone" value={filters.route} onPick={(route) => onChange({ route })} options={list(options.routes)} />
+        <Pick label="Who applies" any="Any applicant" value={filters.route} onPick={(route) => onChange({ route })} options={list(options.routes)} />
         <Pick label="Deadline" any="Any time" value={filters.window} onPick={(window) => onChange({ window })} options={WINDOWS} />
-        <Pick label="What it funds" any="Anything" value={filters.tag} onPick={(tag) => onChange({ tag })} options={list(options.tags, tagLabel)} />
+        <Pick label="Topic" any="Any topic" value={filters.tag} onPick={(tag) => onChange({ tag })} options={list(options.tags, tagLabel)} />
         <Pick label="Kind of award" any="Any kind" value={filters.type} onPick={(type) => onChange({ type })} options={list(Object.keys(AWARD_TYPES), (type) => AWARD_TYPES[type as keyof typeof AWARD_TYPES].label)} />
         <Pick label="Funder" any="Any funder" value={filters.funder} onPick={(funder) => onChange({ funder })} options={list(options.funders)} />
         <Pick label="Order" any={SORTS[0].label} value={sort} onPick={(value) => onChange({ sort: value })} options={sortOptions(sort)} />

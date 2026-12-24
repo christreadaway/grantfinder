@@ -4,6 +4,7 @@ import { Plus } from 'lucide-react';
 import { useRef, useState } from 'react';
 
 import { Button, ErrorNote, useAction } from '@/components/workspace/ui';
+import { useUnsaved } from '@/components/workspace/hooks';
 import { workspace, type Task } from '@/lib/workspaceApi';
 
 const label = 'block text-xs font-medium text-[var(--muted)] mb-1';
@@ -15,6 +16,7 @@ export function AddTask({ onAdded }: { onAdded: (task: Task) => Promise<void> })
   const [owner, setOwner] = useState('');
   const box = useRef<HTMLInputElement>(null);
   const { busy, error, setError, run } = useAction();
+  useUnsaved(title.trim() !== '');
 
   const add = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -46,7 +48,7 @@ export function AddTask({ onAdded }: { onAdded: (task: Task) => Promise<void> })
           <input id="task-due" type="date" className="input !py-2 !px-3" value={due} onChange={(event) => setDue(event.target.value)} />
         </div>
         <div>
-          <label htmlFor="task-owner" className={label}>Who, by role (optional)</label>
+          <label htmlFor="task-owner" className={label}>Owner (optional)</label>
           <input id="task-owner" className="input !py-2 !px-3" maxLength={100} value={owner} placeholder="Principal" onChange={(event) => setOwner(event.target.value)} />
         </div>
         <Button type="submit" busy={busy === 'add'} className="col-span-2 md:col-span-1 !py-2"><Plus className="w-4 h-4" aria-hidden="true" /> Add task</Button>

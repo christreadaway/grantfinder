@@ -5,9 +5,10 @@ import clsx from 'clsx';
 import { Bug, CalendarCheck, FolderKanban, LogOut, Mail, Moon, Search, Settings, Sun, Table2, Trophy } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { api, errorDetail, isSessionEnded } from '@/lib/api';
+import { useTheme } from '@/lib/theme';
 
 const NAV = [
   { href: '/today', label: 'Today', icon: CalendarCheck },
@@ -20,35 +21,6 @@ const NAV = [
 
 /** The session this tab has already checked, so moving between screens doesn't stop to check it again. */
 let checkedToken: string | null = null;
-
-const THEME_KEY = 'grantfinder_theme';
-const themeListeners = new Set<() => void>();
-const readTheme = () => {
-  try {
-    return localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark';
-  } catch {
-    return 'dark';
-  }
-};
-function useTheme(): ['light' | 'dark', () => void] {
-  const theme = useSyncExternalStore(
-    (listener) => {
-      themeListeners.add(listener);
-      return () => themeListeners.delete(listener);
-    },
-    readTheme,
-    () => 'dark' as const,
-  );
-  const toggle = () => {
-    try {
-      localStorage.setItem(THEME_KEY, theme === 'light' ? 'dark' : 'light');
-    } catch {
-      // Storage blocked: the theme stays as it is.
-    }
-    themeListeners.forEach((listener) => listener());
-  };
-  return [theme, toggle];
-}
 
 export function Shell({ title, intro, actions, children }: { title: string; intro?: ReactNode; actions?: ReactNode; children: ReactNode }) {
   const path = usePathname();
@@ -88,16 +60,6 @@ export function Shell({ title, intro, actions, children }: { title: string; intr
     };
   }, [router]);
 
-  useEffect(() => {
-    const root = document.documentElement;
-    root.classList.toggle('light', theme === 'light');
-    root.style.colorScheme = theme; // date pickers, select menus and scrollbars
-    return () => {
-      root.classList.remove('light');
-      root.style.colorScheme = '';
-    };
-  }, [theme]);
-
   // On a phone the menu scrolls sideways: keep the current screen's link in view.
   const nav = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -116,9 +78,9 @@ export function Shell({ title, intro, actions, children }: { title: string; intr
 
   const iconButton = 'p-2 rounded-lg text-[var(--muted)] hover:text-[var(--foreground)] focus-visible:outline-2 focus-visible:outline-[var(--primary)]';
   return (
-    <div className="min-h-screen lg:flex">
+    <div className="workspace min-h-screen lg:flex">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 btn btn-primary">Skip to content</a>
-      <header className="relative border-b lg:border-b-0 lg:border-r border-[var(--card-border)] bg-[var(--card-bg)] lg:w-56 lg:shrink-0 lg:h-screen lg:sticky lg:top-0 lg:flex lg:flex-col">
+      <header className="print:hidden relative border-b lg:border-b-0 lg:border-r border-[var(--card-border)] bg-[var(--card-bg)] lg:w-56 lg:shrink-0 lg:h-screen lg:sticky lg:top-0 lg:flex lg:flex-col">
         <div className="flex items-center justify-between px-4 py-3 lg:py-5">
           <Link href="/today" className="flex items-center gap-2 font-bold">
             <span className="w-7 h-7 rounded-lg bg-[var(--primary)] text-white flex items-center justify-center"><Search className="w-4 h-4" aria-hidden="true" /></span>

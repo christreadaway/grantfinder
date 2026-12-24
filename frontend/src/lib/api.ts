@@ -12,6 +12,8 @@
  */
 import axios, { AxiosError, AxiosInstance, AxiosResponse } from 'axios';
 
+import { SIGN_IN_ENDED, hasUnsaved, tokenSubject } from './session';
+
 /** Same-origin: the engine lives at /api on this site. */
 export const API_BASE_URL = '';
 
@@ -140,6 +142,8 @@ export function isSessionEnded(error: unknown): boolean {
 class ApiClient {
   private client: AxiosInstance;
   private token: string | null = null;
+  /** The session that ended while something was typed but not saved: the same person may sign in again in another tab. */
+  private ended: string | null = null;
   /** False when the browser refused to store the session (it then lasts only while this tab stays open). */
   private sessionStored = true;
 
@@ -153,6 +157,11 @@ class ApiClient {
 
     // Add auth interceptor
     this.client.interceptors.request.use((config) => {
+      if (this.ended) {
+        const again = this.loadToken();
+        if (again && tokenSubject(again) === tokenSubject(this.ended)) this.ended = null;
+        else this.token = null; // nobody, or someone else: never save into another person's account
+      }
       if (this.token) {
         config.headers.Authorization = `Bearer ${this.token}`;
       }
@@ -196,8 +205,21 @@ class ApiClient {
         const url: string = error?.config?.url || '';
         const missingToken = status === 403 && error?.response?.data?.detail === 'Not authenticated';
         if ((status === 401 || missingToken) && !url.startsWith('/api/auth/') && typeof window !== 'undefined') {
+          if (hasUnsaved()) {
+            // Leaving now would lose what is typed: say so in place instead.
+            console.warn(`[GrantFinder] Session ended (${status} on ${url}) with unsaved typing; staying on this page.`);
+            if (this.token && !this.ended) {
+              const ended = this.token;
+              if (this.loadToken() === ended) this.clearToken();
+              this.token = null;
+              this.ended = ended;
+            }
+            if (error.response) error.response.data = { detail: SIGN_IN_ENDED };
+            return Promise.reject(error);
+          }
           console.warn(`[GrantFinder] Session ended (${status} on ${url}); returning to sign-in.`);
-          this.clearToken();
+          if (this.ended) this.token = null; // whoever signed in since stays signed in
+          else this.clearToken();
           if (window.location.pathname !== '/') {
             window.location.href = '/?expired=1';
           }
@@ -367,6 +389,19 @@ class ApiClient {
       // Storage blocked: keep the session held in memory, if any.
     }
     return this.token;
+  }
+
+  /** The user id this page belongs to, also after its session ended. */
+  person(): string | null {
+    let stored: string | null = null;
+    if (!this.ended && !this.token && typeof window !== 'undefined') {
+      try {
+        stored = localStorage.getItem('auth_token');
+      } catch {
+        // Storage blocked: only the session in memory counts.
+      }
+    }
+    return tokenSubject(this.ended ?? this.token ?? stored);
   }
 
   clearToken() {

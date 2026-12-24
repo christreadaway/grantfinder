@@ -23,7 +23,7 @@ function LinkedTo({ message }: { message: Correspondence }) {
   if (message.award_id) links.push({ key: 'award', node: <Link className={linkClass} href={`/awards?id=${encodeURIComponent(message.award_id)}`}>{title(data?.awards.find((item) => item.id === message.award_id)?.title, 'Award')}</Link> });
   if (message.application_id) links.push({ key: 'application', node: <><Link className={linkClass} href={`/writer?id=${encodeURIComponent(message.application_id)}`}>{title(data?.applications.find((item) => item.id === message.application_id)?.grant_name, 'Application')}</Link> (application)</> });
   if (message.grant_id && !message.application_id) links.push({ key: 'grant', node: <>{title(data?.grants.find((item) => item.id === message.grant_id)?.grant_name, 'A grant in your list')} (grant)</> });
-  if (message.pursuit_id && !message.application_id && !message.grant_id) links.push({ key: 'pursuit', node: <>{title(data?.pursuits.find((item) => item.id === message.pursuit_id)?.grant_name, 'An opportunity you are working on')}</> });
+  if (message.pursuit_id && !message.application_id && !message.grant_id) links.push({ key: 'pursuit', node: <>{title(data?.pursuits.find((item) => item.id === message.pursuit_id)?.grant_name, 'A pursuit')}</> });
   if (links.length === 0) return <span className="text-[var(--muted)]">Nothing yet</span>;
   return <>{links.map(({ key, node }) => <span key={key} className="block break-words">{node}</span>)}</>;
 }
@@ -80,7 +80,7 @@ export function MessageDetail({ id, notice, onListChanged }: { id: string; notic
           ['Funder', message.funder || null],
           ['About', CATEGORIES[message.category] ?? 'Other'],
           message.sent_on ? ['Sent', formatDate(message.sent_on)] : ['Reply due', <Due key="due" date={message.response_due} quiet={finished} />],
-          ['Owner', message.owner_role ?? <span className="text-[var(--muted)]">Nobody yet</span>],
+          ['Owner', message.owner_role ?? <span className="text-[var(--muted)]">No owner yet</span>],
           ['Linked to', <LinkedTo key="links" message={message} />],
         ]} />
       </div>
