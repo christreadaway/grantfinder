@@ -511,7 +511,7 @@ check('every item says why, what to do and where', all.every((entry) => entry.re
 check('no item appears twice', new Set(all.map((entry) => entry.id)).size === all.length);
 check('overdue: the late report, payment and deadline, oldest first', same(titles(now.overdue), ['Progress report: Running award', 'Deadline passed: Late Grant', '$20,000 payment from Example Foundation: Running award']), titles(now.overdue));
 const replies = all.filter((entry) => entry.kind === 'response');
-check('a message and its tasks are one item, due at the first date', replies.length === 2 && find(`message:${mail.id}`).due_date === day(3) && /2 open tasks, starting with "Answer question one"/.test(find(`message:${mail.id}`).reason) && !titles(all).some((title) => title.startsWith('Answer question')), replies);
+check('a message and its tasks are one item, due at the first date', replies.length === 2 && find(`message:${mail.id}`).due_date === day(3) && /2 things still open, starting with "Answer question one"/.test(find(`message:${mail.id}`).reason) && !titles(all).some((title) => title.startsWith('Answer question')), replies);
 check('an obligation in the message keeps its own date', titles(now.next_30_days).includes('Yearly report they asked for'));
 check('a reminder a person linked to the message stays', titles(now.this_week).includes('My own reminder about that letter'));
 check('answered and closed messages are gone', !/Handled|Already answered|Our answer/.test(JSON.stringify(all)));

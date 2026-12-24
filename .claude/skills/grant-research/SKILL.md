@@ -70,7 +70,14 @@ Sanity checks before going on:
 - The Kenedy Memorial Foundation grant is still present (its deadline is the funder's stated date).
 - The database did not shrink by more than 15% unless every removal has a clear reason.
 - Fetch 5 random records' `url`s yourself and confirm the deadline and amount match the page.
-- `git diff --stat` touches only seed_grants.json, docs/grant-research-log.md and tools/grant-research/excluded.json.
+- `git diff --stat` touches only seed_grants.json, st_theresa_grants.json, docs/grant-research-log.md and tools/grant-research/excluded.json.
+
+### Judgments for St. Theresa
+`frontend/src/server/data/st_theresa_grants.json` says how each starter grant suits St. Theresa. After the merge, for every
+grant that was added, renamed, removed, or changed in deadline, amount, geography or who may apply: add, rename, delete or
+rewrite its entry from the new record and the public facts in `st_theresa.ts`, and set `reviewed` to `$RUN`. Follow the
+entries already there: `why` rests on a fact in the record, `idea` starts with "If" and never claims a need, no names of people.
+`npx tsx ../tests/engine/organization.test.mts` (from `frontend/`) checks them.
 
 ## 3. Test
 ```bash
@@ -88,7 +95,7 @@ and add one line to SESSION_NOTES.md (top entry) and PROJECT_STATUS.md ("Starter
 
 ## 5. Commit and push (review branch; the owner merges on GitHub)
 ```bash
-git add frontend/src/server/data/seed_grants.json docs/grant-research-log.md tools/grant-research/excluded.json SESSION_NOTES.md PROJECT_STATUS.md
+git add frontend/src/server/data/seed_grants.json frontend/src/server/data/st_theresa_grants.json docs/grant-research-log.md tools/grant-research/excluded.json SESSION_NOTES.md PROJECT_STATUS.md
 git commit -m "Grant research $RUN: <N> grants (+<added>, -<removed>, <changed> changed)"
 git push -u origin "$BRANCH"
 ```

@@ -30,6 +30,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { hardToRead } = require('./lib/readable.cjs');
 const { chromium } = require('playwright');
 
 const { FRONTEND, makePdf, makeDocx, makeXlsx, readZipEntry, wordXmlText } = require('./lib/files.cjs');
@@ -118,6 +119,9 @@ async function shot(label, page = activePage) {
  * Run one named step. A crash is a FAIL (with screenshot) and the run goes on.
  * Returns true when the step finished without crashing AND without failed checks.
  */
+const unreadable = new Map();
+let screens = 0;
+
 async function step(name, fn) {
   currentStep = name;
   stepFailures = 0;
@@ -128,6 +132,15 @@ async function step(name, fn) {
   } catch (error) {
     crashed = true;
     check(`${name}: finished without errors`, false, (error && error.message ? error.message : String(error)).split('\n').slice(0, 4).join(' | '));
+  }
+  // Whatever the step left on the screen must be readable in both themes.
+  if (activePage && !activePage.isClosed() && /^https?:/.test(activePage.url())) {
+    try {
+      for (const line of await hardToRead(activePage)) unreadable.set(line.replace(/"[^"]*" /, ''), `[${name}] ${line}`);
+      screens += 1;
+    } catch (error) {
+      info(`(could not measure the text on this screen: ${String(error.message).split('\n')[0]})`);
+    }
   }
   flushBrowserProblems();
   if (crashed || stepFailures > 0) await shot(`fail-${name}`);
@@ -141,6 +154,8 @@ function finish() {
   currentStep = 'phase checks';
   check('no unexpected browser console errors or page errors', unexpectedConsole.length === 0,
     unexpectedConsole.slice(0, 8).map((p) => `[${p.step}] ${p.text}${p.url ? ` @ ${p.url}` : ''}`).join(' || '));
+  for (const line of unreadable.values()) console.log(`  hard to read: ${line}`);
+  check(`text on every screen is readable, dark and light (${screens} screens)`, (screens > 0 || !activePage) && unreadable.size === 0, `${unreadable.size} kinds of hard-to-read text, listed above`);
   check('no 5xx responses from /api/*', serverErrors.length === 0,
     serverErrors.slice(0, 8).map((p) => `[${p.step}] ${p.text}`).join(' || '));
   const pass = results.filter((r) => r.status === 'PASS').length;
@@ -873,6 +888,7 @@ async function journey(browser) {
     await goToStep(page, 'website');
       await openBasicsForm(page);
       await page.getByPlaceholder('[Parish Name] Catholic Church and School').fill(FX.ORG.name);
+      await page.locator('#basics-city').fill(FX.ORG.city);
       await page.getByPlaceholder('TX').fill('TX');
       await page.getByRole('button', { name: 'Save basics and continue' }).click();
       await page.getByRole('heading', { name: 'Answer a Few Questions' }).waitFor({ timeout: JOB_TIMEOUT });
@@ -1883,11 +1899,11 @@ async function basics(browser) {
       await save.click();
       const alert = alertBox(page);
       await alert.waitFor({ timeout: 10000 });
-      check('name and state are required', /organization name and state/i.test(await alert.innerText()), await alert.innerText());
+      check('name, city and state are required', /organization name, city and state/i.test(await alert.innerText()), await alert.innerText());
     });
     await page.getByPlaceholder('[Parish Name] Catholic Church and School').fill('St. Testwell Mission Chapel');
     await page.getByPlaceholder('TX').fill('TX');
-    await page.locator('div:has(> label:text-is("City")) > input').fill('Exampleville');
+    await page.locator('div:has(> label:text-is("City *")) > input').fill('Exampleville');
     await page.locator('div:has(> label:text-is("Diocese")) > input').fill('Diocese of Example');
     await page.locator('div:has(> label:text-is("Number of students")) > input').fill('120');
     await page.locator('div:has(> label:text-is("Type")) > select').selectOption('school');
@@ -2219,11 +2235,35 @@ async function errors(browser) {
     await goToStep(page, 'website', 'sk-ant-test-e2e-3');
     await openBasicsForm(page);
     await page.getByPlaceholder('[Parish Name] Catholic Church and School').fill(FX.ORG.name);
+    await page.locator('#basics-city').fill(FX.ORG.city);
     await page.getByPlaceholder('TX').fill('TX');
     await page.getByRole('button', { name: 'Save basics and continue' }).click();
     await card(page, 'Answer a Few Questions').locator('.space-y-6 > div').first().waitFor({ timeout: JOB_TIMEOUT });
     const calls = await promptsFor('questionnaire_v1', before);
     check('the next AI step uses the new key', calls.length === 1 && calls[0].key_suffix === 'sk-ant-test-e2e-3'.slice(-4), calls.map((c) => c.key_suffix));
+  });
+
+  await step('Matching without a city stops and asks for it', async () => {
+    const profile = (await api('GET', '/api/processing/profile', { token })).data;
+    await api('PUT', '/api/processing/profile', { token, json: { ...profile, city: '' } });
+    await goToStep(page, 'documents', 'sk-ant-test-e2e-3');
+    const before = await requestCount();
+    await expectingErrors([{ text: /status of 422/ }, { text: /Matching failed/ }], async () => {
+      await page.getByRole('button', { name: /Skip & Find Matches/ }).click();
+      await page.getByText(/needs your organization's city/).waitFor({ timeout: 30000 });
+    });
+    check('nothing was spent on Claude', (await promptsFor('grant_match_batch_v2', before)).length === 0);
+    await page.getByRole('link', { name: 'Tell us about your organization' }).click();
+    await page.getByRole('heading', { name: /^Still needed: city/ }).waitFor({ timeout: 20000 });
+    check('the link opens the questions, with what is known filled in', (await page.getByLabel('Name of your parish or school').inputValue()) === FX.ORG.name);
+    await page.getByLabel('City').fill(FX.ORG.city);
+    await page.getByLabel('County').fill('Travis');
+    await page.getByLabel('Diocese').fill('Diocese of Austin');
+    await page.getByRole('button', { name: 'Check grants for us' }).click();
+    await page.waitForURL(/\/opportunities/, { timeout: 30000 });
+    check('the city is saved to the same profile', (await api('GET', '/api/processing/profile', { token })).data.city === FX.ORG.city);
+    await page.goto(`${BASE}/dashboard`, { waitUntil: 'domcontentloaded' });
+    await waitForDashboard(page);
   });
 
   await step('Claude overloaded during matching: results still arrive, honestly labeled', async () => {

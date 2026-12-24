@@ -76,8 +76,10 @@ everyone out and makes saved API keys unreadable, so people would re-enter them)
    (`"jobs":"direct"` means AI steps run inside normal requests, which works on every plan.
    `"claude_api":"api.anthropic.com"` means your Claude key goes straight to Anthropic.)
 2. Open `https://<your-site>/`. You should see **Continue as guest**.
-3. Click it, paste your Claude API key (from [console.anthropic.com](https://console.anthropic.com),
-   it starts with `sk-ant-`), then **Load Starter Database**: 105 grants should load, including
+3. Click it, pick **St. Theresa** (or answer the questions for another parish or school). The grant
+   list opens. No key is needed for any of that.
+4. For matching and the writer, open **Find & set up**, paste your Claude API key (from [console.anthropic.com](https://console.anthropic.com),
+   it starts with `sk-ant-`), then **Load Starter Database**: 105 grants should be there, including
    the Kenedy Memorial Foundation.
 
 Each person brings their own Claude API key; it is encrypted before it is stored, and Netlify

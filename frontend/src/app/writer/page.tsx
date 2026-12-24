@@ -25,6 +25,8 @@ import ClaimsPanel from './ClaimsPanel';
 import SubmissionCard from './SubmissionCard';
 import type { StepRunner } from './steps';
 import PasteMaterial from '../PasteMaterial';
+import { ThemeToggle } from '@/components/ThemeToggle';
+import { useTheme } from '@/lib/theme';
 import { readableDay } from '@/server/lifecycle/money';
 import { NEEDS_INPUT } from '@/server/services/checklistKey';
 import type {
@@ -1205,7 +1207,7 @@ function WriterInner({ appId }: { appId: string | null }) {
   };
 
   return (
-    <div className="min-h-screen p-6 max-w-5xl mx-auto space-y-6">
+    <div className="classic min-h-screen p-6 max-w-5xl mx-auto space-y-6">
       {/* Header */}
       <div id="writer-header" tabIndex={-1} className={`card ${TARGET}`}>
         <div className="flex items-center justify-between gap-2 mb-3">
@@ -1214,10 +1216,11 @@ function WriterInner({ appId }: { appId: string | null }) {
           </button>
           <Link href="/today" className="mr-auto ml-2 text-sm text-gray-500 hover:underline">Workspace</Link>
           <button onClick={() => void copyDebugBundle()} disabled={busy !== null}
-            className={`text-sm text-gray-500 hover:text-white flex items-center gap-1 ${OFF}`}
+            className={`text-sm text-gray-500 hover:text-[var(--foreground)] flex items-center gap-1 ${OFF}`}
             title="Copy this application's AI call log and errors to paste into Claude Code">
             <Bug className="w-4 h-4" /> Copy debug bundle
           </button>
+          <ThemeToggle />
         </div>
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
@@ -1782,6 +1785,7 @@ function WriterInner({ appId }: { appId: string | null }) {
 function WriterRoute() {
   const params = useSearchParams();
   const appId = params.get('id') ?? params.get('app');
+  useTheme();
   return <WriterInner key={appId ?? ''} appId={appId} />;
 }
 

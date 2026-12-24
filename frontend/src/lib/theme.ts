@@ -28,13 +28,20 @@ function toggle() {
   listeners.forEach((listener) => listener());
 }
 
+/** Screens and buttons using the theme right now: the last one out puts the page back to dark. */
+let inUse = 0;
+
 /** Shows the saved theme while the calling screen is up. */
 export function useTheme(): ['light' | 'dark', () => void] {
   const theme = useSyncExternalStore(subscribe, read, () => 'dark' as const);
   useLayoutEffect(() => {
     // The browser's own value, not the server's first guess, so a light page is never painted dark.
+    inUse += 1;
     document.documentElement.classList.toggle('light', read() === 'light');
-    return () => document.documentElement.classList.remove('light');
+    return () => {
+      inUse -= 1;
+      if (!inUse) document.documentElement.classList.remove('light');
+    };
   }, [theme]);
   return [theme, toggle];
 }

@@ -12,6 +12,7 @@ import {
 import api, { blobErrorDetail, errorDetail, isSessionEnded, onJobProgress } from '@/lib/api';
 import { copyText, saveFile } from '@/lib/download';
 import { useStore } from '@/lib/store';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { GrantPageTools, sentences, StarterFreshnessLine, type StarterFreshness } from '@/components/DiscoveryExtras';
 import PasteMaterial from '../PasteMaterial';
 import { FitBadge, isLaneFilter, laneOf, LaneTabs, MatchingNotices, WhereItStands, type LaneFilter, type MatchItem } from './MatchCards';
@@ -1270,8 +1271,8 @@ export default function Dashboard() {
 
   const saveBasics = () =>
     runBusy('Saving your organization basics', async () => {
-      if (!basics.organization_name.trim() || !basics.state.trim()) {
-        throw new Error('Please enter at least the organization name and state.');
+      if (!basics.organization_name.trim() || !basics.city.trim() || !basics.state.trim()) {
+        throw new Error('Please enter at least the organization name, city and state. Grants are checked against where you are.');
       }
       const existing: SavedProfile | null = await api.getProfile();
       const base: SavedProfile = existing || { user_id: user?.id, organization_type: 'parish', city: '', state: '', sources: [] };
@@ -1497,7 +1498,7 @@ export default function Dashboard() {
   const questions = questionnaire?.questions ?? [];
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="classic min-h-screen flex flex-col">
       {/* Header */}
       <header className="border-b border-[var(--card-border)]">
         <div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between gap-3">
@@ -1508,22 +1509,23 @@ export default function Dashboard() {
             <span className="text-lg sm:text-xl font-bold truncate">GrantFinder AI</span>
           </div>
           <div className="flex items-center gap-3 sm:gap-4 shrink-0">
-            <Link href="/today" className="text-sm text-gray-400 hover:text-white">Workspace</Link>
+            <Link href="/today" className="text-sm text-gray-400 hover:text-[var(--foreground)]">Workspace</Link>
             <button
               type="button"
               onClick={copyDebugReport}
-              className="text-sm text-gray-400 hover:text-white flex items-center gap-1"
+              className="text-sm text-gray-400 hover:text-[var(--foreground)] flex items-center gap-1"
               title="Copy a report of recent steps and errors to paste into Claude Code"
               aria-label="Copy debug report"
             >
               <Bug className="w-4 h-4" aria-hidden="true" />
               <span className="hidden md:inline">Copy debug report</span>
             </button>
+            <ThemeToggle />
             <span className="text-sm text-gray-400 truncate max-w-[7rem] sm:max-w-[14rem]">{user?.name || user?.email || ''}</span>
             <button
               type="button"
               onClick={signOut}
-              className="text-gray-400 hover:text-white"
+              className="text-gray-400 hover:text-[var(--foreground)]"
               aria-label="Sign out"
               title="Sign out"
             >
@@ -1544,7 +1546,7 @@ export default function Dashboard() {
               const isComplete = !restoring && index < currentStepIndex;
               const visitable = canVisit(step.id);
               const tone = isActive
-                ? 'bg-[var(--primary)] text-white'
+                ? 'bg-[var(--primary-hover)] text-white'
                 : isComplete
                   ? 'text-[var(--accent)]'
                   : visitable
@@ -1954,7 +1956,7 @@ export default function Dashboard() {
                         onChange={(e) => setBasics({ ...basics, diocese: e.target.value })} />
                     </div>
                     <div>
-                      <label htmlFor="basics-city" className="block text-sm font-medium mb-1">City</label>
+                      <label htmlFor="basics-city" className="block text-sm font-medium mb-1">City *</label>
                       <input className="input" id="basics-city" value={basics.city}
                         onChange={(e) => setBasics({ ...basics, city: e.target.value })} />
                     </div>
@@ -2201,7 +2203,7 @@ export default function Dashboard() {
                           onClick={() => setDocuments((queue) => queue.filter((file) => file !== doc))}
                           disabled={Boolean(busy)}
                           aria-label={`Remove ${doc.name}`}
-                          className="ml-auto shrink-0 text-gray-400 hover:text-white underline disabled:opacity-45 disabled:no-underline disabled:cursor-not-allowed"
+                          className="ml-auto shrink-0 text-gray-400 hover:text-[var(--foreground)] underline disabled:opacity-45 disabled:no-underline disabled:cursor-not-allowed"
                         >
                           Remove
                         </button>
@@ -2272,6 +2274,9 @@ export default function Dashboard() {
                   )}
                 </div>
               </div>
+              {!isProcessing && processingLogs.some((l) => l.status === 'error' && l.message.includes('Your organization page')) && (
+                <Link href="/organization" className="btn btn-primary w-full mt-4">Tell us about your organization</Link>
+              )}
               {!isProcessing && processingLogs.some((l) => l.status === 'error') && (
                 <button type="button" onClick={() => goTo('documents')} className="btn btn-secondary w-full mt-4">
                   ← Back — fix the issue and retry

@@ -3,6 +3,10 @@ const ARTIFACTS = process.env.E2E_ARTIFACTS;
 const BASE = process.env.E2E_BASE_URL;
 const MOCK = process.env.E2E_MOCK_URL;
 
+const { hardToRead } = require('./readable.cjs');
+const unreadable = new Map();
+let screens = 0;
+
 const tally = { pass: 0, fail: 0 };
 function check(name, ok, detail) {
   tally[ok ? 'pass' : 'fail'] += 1;
@@ -65,11 +69,19 @@ async function open(browser, who, { width = 1440, height = 900, theme = 'dark', 
 async function step(name, page, run) {
   try {
     await run();
+    if (!page.isClosed()) {
+      for (const line of await hardToRead(page)) unreadable.set(line.replace(/"[^"]*" /, ''), `[${name}] ${line}`);
+      screens += 1;
+    }
   } catch (error) {
     check(`${name}: finished without getting stuck`, false, error.message);
     await page.screenshot({ path: `${ARTIFACTS}/FAIL-workspace-${name}.png`, fullPage: true }).catch(() => {});
   }
 }
-const checkErrors = () => check('no unexpected browser console or page errors', pageErrors.length === 0, pageErrors.slice(0, 4));
+const checkErrors = () => {
+  check('no unexpected browser console or page errors', pageErrors.length === 0, pageErrors.slice(0, 4));
+  for (const line of unreadable.values()) console.log(`  hard to read: ${line}`);
+  check(`text on every screen is readable, dark and light (${screens} screens)`, screens > 5 && unreadable.size === 0, `${unreadable.size} kinds of hard-to-read text, listed above`);
+};
 
 module.exports = { ARTIFACTS, BASE, MOCK, check, checkErrors, iso, monthDay, open, person, step, tally };

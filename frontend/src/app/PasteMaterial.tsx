@@ -111,7 +111,7 @@ export default function PasteMaterial({ disabled, takenNames = [], onAdd, button
               value={kind}
               onChange={(e) => setKind(e.target.value as PasteKind)}
               disabled={disabled}
-              className="bg-black/30 border border-gray-700 rounded p-2 text-sm text-white"
+              className="bg-black/30 border border-gray-700 rounded p-2 text-sm text-[var(--foreground)]"
             >
               {PASTE_KINDS.map((k) => (
                 <option key={k.id} value={k.id}>{k.label}</option>
@@ -127,7 +127,7 @@ export default function PasteMaterial({ disabled, takenNames = [], onAdd, button
               disabled={disabled}
               maxLength={120}
               placeholder="e.g. 2024 library grant proposal"
-              className="bg-black/30 border border-gray-700 rounded p-2 text-sm text-white"
+              className="bg-black/30 border border-gray-700 rounded p-2 text-sm text-[var(--foreground)]"
             />
           </div>
         </div>

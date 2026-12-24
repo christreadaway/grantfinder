@@ -56,6 +56,16 @@
   --terminal-bg: #f6f8fa;
   --terminal-text: #24292f;
   --muted: #4b5563;
+  /* The brand colors as text on white: 4.5:1 or better */
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  --accent: #15803d;
+  --warning: #b45309;
+  --danger: #b91c1c;
+  --terminal-green: #1a7f37;
+  --terminal-yellow: #8a5a00;
+  --terminal-blue: #0757c0;
+  --terminal-purple: #6f3fc7;
 }
 
 @theme inline {
@@ -163,7 +173,7 @@ body {
 
 .score-badge.weak {
   background: rgba(239, 68, 68, 0.2);
-  color: var(--score-weak);
+  color: #fca5a5; /* the plain red is only 3.7:1 on its own tint */
 }
 
 /* The tier arrives as "not_eligible" (the engine's name); "not-eligible" is kept for older markup. */
@@ -171,7 +181,7 @@ body {
 .score-badge.not-eligible,
 .score-badge.not_eligible {
   background: rgba(107, 114, 128, 0.2);
-  color: var(--score-not-eligible);
+  color: #d1d5db;
 }
 
 /* A match whose grant is no longer in the database: no score, just a muted label. */
@@ -358,6 +368,7 @@ body {
 .light .score-badge.good { color: #854d0e; }
 .light .score-badge.possible { color: #9a3412; }
 .light .score-badge.weak { color: #991b1b; }
+.light .score-badge.unscored,
 .light .score-badge.not-eligible,
 .light .score-badge.not_eligible,
 .light .score-badge.removed { color: #374151; }
@@ -366,6 +377,52 @@ body {
    are about 2.6:1 on white as gray-400; gray-600 is 7.5:1. */
 .light .text-gray-400,
 .light .text-gray-500 { color: #4b5563; }
+
+/* Gray 500 is only 3.6:1 on the dark cards. */
+.classic { --color-gray-500: oklch(70.7% 0.022 261.325); }
+
+/* Light mode on the two older pages (Find & set up, Application Writer), which name their colors directly:
+   the same names, swapped for the shade that reads on white. */
+.light .classic {
+  --color-black: #cbd5e1;
+  --color-gray-100: oklch(21% 0.034 264.665);
+  --color-gray-200: oklch(27.8% 0.033 256.848);
+  --color-gray-300: oklch(37.3% 0.034 259.733);
+  --color-gray-600: oklch(55.1% 0.027 264.364);
+  --color-gray-700: oklch(87.2% 0.01 258.338);
+  --color-gray-800: oklch(92.8% 0.006 264.531);
+  --color-amber-100: oklch(41.4% 0.112 45.904);
+  --color-amber-200: oklch(41.4% 0.112 45.904);
+  --color-amber-300: oklch(47.3% 0.137 46.201);
+  --color-amber-400: oklch(47.3% 0.137 46.201);
+  --color-amber-800: oklch(87.9% 0.169 91.605);
+  --color-amber-950: oklch(98.7% 0.022 95.277);
+  --color-red-200: oklch(39.6% 0.141 25.723);
+  --color-red-300: oklch(44.4% 0.177 26.899);
+  --color-red-400: oklch(50.5% 0.213 27.518);
+  --color-red-500: oklch(50.5% 0.213 27.518);
+  --color-red-700: oklch(80.8% 0.114 19.571);
+  --color-red-800: oklch(80.8% 0.114 19.571);
+  --color-red-900: oklch(88.5% 0.062 18.334);
+  --color-red-950: oklch(97.1% 0.013 17.38);
+  --color-green-200: oklch(39.3% 0.095 152.535);
+  --color-green-300: oklch(44.8% 0.119 151.328);
+  --color-green-400: oklch(44.8% 0.119 151.328);
+  --color-green-700: oklch(87.1% 0.15 154.449);
+  --color-green-800: oklch(87.1% 0.15 154.449);
+  --color-green-900: oklch(92.5% 0.084 155.995);
+  --color-green-950: oklch(98.2% 0.018 155.826);
+  --color-yellow-300: oklch(47.6% 0.114 61.907);
+  --color-yellow-400: oklch(47.6% 0.114 61.907);
+  --color-yellow-700: oklch(90.5% 0.182 98.111);
+  --color-yellow-800: oklch(90.5% 0.182 98.111);
+  --color-yellow-900: oklch(94.5% 0.129 101.54);
+  --color-orange-400: oklch(47% 0.157 37.304);
+  --color-orange-700: oklch(83.7% 0.128 66.29);
+  --color-blue-300: oklch(42.4% 0.199 265.638);
+  --color-blue-900: oklch(88.2% 0.059 254.128);
+  --color-blue-950: oklch(97% 0.014 254.604);
+}
 
 .due-text.soon { color: #fca5a5; }
 .due-text.near { color: #fcd34d; }

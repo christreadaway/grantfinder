@@ -79,7 +79,7 @@ function messageItems(snap: TodaySnapshot, openTasks: Task[], covered: Set<strin
     const tasks = tasksFromMessage(message, openTasks);
     for (const task of tasks) covered.add(task.id);
     const due = earliest([message.response_due, ...tasks.map((task) => task.due_date)]);
-    const steps = tasks.length ? ` It has ${plural(tasks.length, 'open task')}, starting with "${quoted([...tasks].sort((a, b) => (a.due_date ?? '9').localeCompare(b.due_date ?? '9'))[0].title)}".` : '';
+    const steps = tasks.length ? ` It asks for ${plural(tasks.length, 'thing')} still open, starting with "${quoted([...tasks].sort((a, b) => (a.due_date ?? '9').localeCompare(b.due_date ?? '9'))[0].title)}".` : '';
     const reason =
       message.status === 'approved'
         ? `The reply is approved but not recorded as sent${due ? `, and it is due ${due}` : ''}.`

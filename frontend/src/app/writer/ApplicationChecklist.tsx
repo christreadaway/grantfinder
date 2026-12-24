@@ -541,7 +541,7 @@ const CHIP_TONES: Record<ChipTone, string> = {
 };
 
 const ACTION_BUTTON =
-  'inline-flex shrink-0 items-center gap-1 rounded-md bg-[var(--primary)] px-3 py-1.5 text-xs font-medium text-white ' +
+  'inline-flex shrink-0 items-center gap-1 rounded-md bg-[var(--primary-hover)] px-3 py-1.5 text-xs font-medium text-white ' +
   'enabled:hover:bg-[var(--primary-hover)] disabled:opacity-50 disabled:cursor-not-allowed ' +
   'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]';
 

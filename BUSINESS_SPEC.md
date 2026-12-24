@@ -30,6 +30,8 @@ An AI-powered grant matching platform that builds a comprehensive profile of a C
 4. **Non-Catholic Qualifying** — Secular grants Catholic orgs can apply for
 5. **Catholic Foundations** — Grants from Catholic philanthropic organizations
 
+**St. Theresa is built in:** St. Theresa Catholic Church and School (Austin) is set up in one click, and each starter grant carries a judgment of how well it suits the parish and school. Any other parish or school answers a few questions (name, kind, city, state, county, diocese, tax status) before grants are checked for it.
+
 **Starter database:** 105 grants a Catholic school or parish in Texas can apply to (10 of them for AI in education), plus 7 foundations to monitor. Each was checked on the funder's own site (last on 2026-12-24; the few that couldn't be re-checked that day keep their earlier date) and is re-checked every month on a review branch. Every grant carries the funder's track record: real past awards (described by recipient type and city, never by name) and award levels, its record with Catholic schools, its giving trend, and anything it has announced about the future, read from its grants list, annual report and IRS Form 990. **Update my grants** refreshes a user's copy in place and keeps any corrections the user made with their own spreadsheet.
 
 ### Grant Data Structure

@@ -3,9 +3,56 @@
 **Repository:** `grantfinder`  
 **Total Sessions Logged:** 4  
 **Date Range:** 2025-02-01 to 2025-02-02  
-**Last Updated:** 2026-10-15
+**Last Updated:** 2026-12-24
 
 This file contains a complete history of Claude Code sessions for this repository, automatically generated from transcript files. Sessions are listed in reverse chronological order (most recent first).
+
+---
+
+## 2026-12-24 — The Whole Grant Lifecycle, and St. Theresa Built In
+
+### What We Built
+Chris brought another AI's review (`docs/2026-12-24-grantfinder-code-review-and-roadmap.md`) and asked to integrate it with multiple agents, test everything, fix every bug and push to main by 11 PM. Midway he asked for help deciding what is appropriate for St. Theresa Catholic Church and School, hard coded, with everyone else asked about their organization first.
+
+1. **St. Theresa built in** (`/organization`, `lifecycle/organization.ts`, `data/st_theresa.ts`, `data/st_theresa_grants.json`): one click sets up the parish and the school from public facts. Every starter grant and foundation was read against those facts and given a level, a reason, an idea to test and a first step. Shown on Opportunities under "Best for St. Theresa". It never changes eligibility.
+2. **Everyone else is asked first:** name, kind, city, state, county, diocese, tax status and needs. Opportunities shows the questions instead of a list, and matching stops before spending anything, until the basics are known.
+3. **The lifecycle:** Today, Opportunities, Projects (and who can apply), Correspondence, Awards, with backup and restore. Whole cents, versioned records, append-only history.
+4. **Eligibility in code**, apart from fit, with a hand-labeled answer key (`tests/engine/golden/eligibility.json`). The "probability" wording is gone: the fit index is out of 100 and never odds.
+5. **Evidence:** a web find is a lead until the funder's own page backs each fact word for word. In the writer every claim cites saved facts that code checks on every read.
+6. **Starter database:** 97 to 105 grants, 91 re-checked on funders' sites.
+7. **Light theme on every page**, and a contrast check of every screen in the browser tests.
+
+### Bugs Found by Separate Reviewers and Fixed
+- Critical: a quote with the right number could prove the wrong fact (a letter-of-intent date accepted as the final deadline).
+- Critical: 27 of 29 planted false claims read as "Backed by a fact".
+- A hand-edited backup could crash Today; an AI reply could carry a promise nobody listed; the older setup form allowed no city, which matching then needed; the test helper sometimes picked a port that fetch refuses.
+
+### Technical Details
+- Map: `docs/lifecycle.md`. New suites: `eligibility`, `golden-eligibility`, `discovery-evidence`, `writer-truth`, `workspace`, `organization`, `correspondence`, `awards`; new browser phase `workspace`.
+- `services/starterDatabase.ts` holds the starter load that the button and organization setup share.
+
+### Current Status
+- ✅ Engine: @@ENGINE@@
+- ✅ Browser: @@BROWSER@@
+- ❌ Monthly research task: 403 on push until this repository is authorized for it
+- 🚧 Never run with a real Claude key in this session
+
+### Branch Info
+- `claude/exciting-albattani-0jer1z`, pushed to `main` at Chris's request. Netlify deploys from `main`.
+
+### Decisions Made
+- St. Theresa is named in the code at Chris's request. That overrides the placeholder rule for the organization's name only.
+- Tax status is asked, never assumed, even for St. Theresa.
+- Judgments are advice beside the rules, not a score.
+- Left out: roles for several people, a connected mailbox, an encrypted file vault, scheduled web discovery. Each needs a decision or an outside service.
+
+### Next Steps
+1. Pick St. Theresa, confirm the tax status with the diocese.
+2. Add 3 to 5 real projects with costs.
+3. Give the monthly research task push access before January 1.
+
+### Questions/Blockers
+- See "Questions for the owner" in PROJECT_STATUS.md.
 
 ---
 

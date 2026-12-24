@@ -25,7 +25,7 @@ const list = (items: string[]) => items.map((item) => `"${item.slice(0, 160)}"`)
 export function assertConditionsMet(award: Award): void {
   const unmet = unmetConditions(award);
   if (award.status === 'active' && unmet.length) {
-    throw new HttpError(409, `${unmet.length === 1 ? 'A condition is' : `${unmet.length} conditions are`} not met yet: ${list(unmet.map((item) => item.text))}. Mark ${unmet.length === 1 ? 'it' : 'them'} met, or keep the status "conditional".`, undefined, `${unmet.length} condition(s) not met`);
+    throw new HttpError(409, `${unmet.length === 1 ? 'A condition is' : `${unmet.length} conditions are`} not met yet: ${list(unmet.map((item) => item.text))}. Mark ${unmet.length === 1 ? 'it' : 'them'} met, or keep it at "Awarded with conditions".`, undefined, `${unmet.length} condition(s) not met`);
   }
 }
 

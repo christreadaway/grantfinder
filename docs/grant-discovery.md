@@ -164,6 +164,9 @@ deploys, and each user clicks **Update my grants**.
 
 ## Recommended flow
 
+Say who you are first (**Your organization**): St. Theresa is built in, and anyone else answers a few
+questions. That also loads the starter database. The steps below add the parts that use Claude.
+
 1. Load the starter database (instant, free).
 2. Complete the profile (website scan, questionnaire, documents, free-form notes).
    If your website blocks automated reading, use "Enter the basics by hand" or

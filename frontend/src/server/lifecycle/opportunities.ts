@@ -147,7 +147,6 @@ export async function opportunities(userId: string, projectId: string | null): P
   const project = projectId ? (snap.projects.find((item) => item.id === projectId) ?? null) : null;
   if (projectId && !project) throw notFound('projects');
   const organization = organizationView(snap.profile, snap.applicants);
-  const ours = organization.st_theresa;
   const applicants = applicantsForProject(snap.applicants, project);
   const matches = new Map((Array.isArray(snap.matches?.matches) ? snap.matches!.matches : []).map((match) => [match.grant_id, match]));
   const pursuitsOf = pursuitsByGrant(snap.pursuits, snap.grants, today);
@@ -165,13 +164,20 @@ export async function opportunities(userId: string, projectId: string | null): P
   const rows = Array.from(groups.values()).map((group): OpportunityRow => {
     const grant = pick(group, (item) => applicationOf.has(item.id) || pursuitsOf(item).length > 0);
     const pursuits = Array.from(new Map(group.flatMap(pursuitsOf).map((pursuit) => [pursuit.id, pursuit])).values());
-    const decision = rules.best(grant, applicants, project, today) ?? noApplicantYet(grant, project, today);
+    const advice = organization.st_theresa ? (group.map(adviceFor).find(Boolean) ?? null) : null;
+    let decision = rules.best(grant, applicants, project, today) ?? noApplicantYet(grant, project, today);
+    // The parish and the school often may both apply. Name the one the judgment picked, when the rules treat it no worse.
+    const picked = advice && applicants.filter((applicant) => applicant.kind === advice.for);
+    if (picked?.length) {
+      const theirs = rules.best(grant, picked, project, today);
+      if (theirs && theirs.lane === decision.lane && theirs.outcome === decision.outcome) decision = theirs;
+    }
     const tags = grant.funds_for ?? [];
     const words = new Set(tags.map((tag) => tag.toLowerCase()));
     const fit = fitOf(group.map((item) => matches.get(item.id)).find(Boolean));
     const dismissed = group.map((item) => (Object.hasOwn(snap.dismissals, item.id) ? snap.dismissals[item.id] : null)).find(Boolean) ?? null;
     const base: Omit<OpportunityRow, 'next_action'> = {
-      advice: ours ? group.map(adviceFor).find(Boolean) ?? null : null,
+      advice,
       grant_id: grant.id,
       grant_name: grant.grant_name,
       funder: grant.funder,
