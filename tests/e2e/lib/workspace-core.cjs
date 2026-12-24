@@ -169,7 +169,9 @@ module.exports = async (browser) => {
     await p.getByRole('button', { name: 'Show grants for every project' }).click();
     await p.locator('tbody tr, [role=tab]').first().waitFor();
     check('unknown project has a way out', !p.url().includes('project='));
-    await p.goto(BASE + '/opportunities?grant=' + row.grant_id);
+    // A grant outside the default Pursue tab, so the tab has to follow the grant.
+    const toVerify = (await u.api('GET', '/api/workspace/opportunities')).data.rows.find((r) => r.lane === 'verify' && !r.dismissed);
+    await p.goto(BASE + '/opportunities?grant=' + toVerify.grant_id);
     await p.getByRole('dialog').waitFor();
     await p.keyboard.press('Escape');
     await p.waitForTimeout(300);
