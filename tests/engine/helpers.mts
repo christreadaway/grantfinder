@@ -10,6 +10,7 @@
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -80,7 +81,17 @@ export interface MockClaude {
 
 let mockProcess: ChildProcess | null = null;
 
-export async function startMock(port = 4000 + Math.floor(Math.random() * 900)): Promise<MockClaude> {
+/** A port nothing uses. (A random one can be taken, or be one of the ports fetch refuses, such as 4045 and 4190.) */
+async function freePort(): Promise<number> {
+  const probe = net.createServer().listen(0, '127.0.0.1');
+  await new Promise((resolve) => probe.once('listening', resolve));
+  const { port } = probe.address() as net.AddressInfo;
+  await new Promise((resolve) => probe.close(resolve));
+  return port;
+}
+
+export async function startMock(givenPort?: number): Promise<MockClaude> {
+  const port = givenPort ?? (await freePort());
   const url = `http://127.0.0.1:${port}`;
   mockProcess = spawn(process.execPath, [path.join(repoRoot, 'tests', 'mock-claude', 'server.mjs'), '--port', String(port)], {
     stdio: ['ignore', 'pipe', 'inherit'],

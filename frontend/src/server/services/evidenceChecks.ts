@@ -290,6 +290,7 @@ export function checkStatus(value: string, quote: string): Verdict {
 /** Words in a heading that don't tell one program from another. */
 const PLAIN_NAME_WORDS = new Set(
   ('the and for of to in a an at by our your this that its with from on all any other new current past more about how what who when where why is are ' +
+    'we us you they do does will not can each match matching ' +
     'grant grants grantmaking program programs award awards fund funds funding foundation scholarship scholarships initiative initiatives trust ' +
     'apply application applications applying guideline guidelines overview amount amounts size eligibility eligible deadline deadlines process timeline schedule information info ' +
     'details criteria requirements faq questions recipients recipient winners cycle cycles round rounds period year annual open available opportunities opportunity types type areas ' +
@@ -306,11 +307,14 @@ const keyWords = (name: string) => plain(name).split(/[^\p{L}\p{N}]+/u).filter((
 export function otherProgram(lines: string[], quote: string, grantName: string, funder: string): string | null {
   const funderWords = new Set(keyWords(funder));
   const ours = new Set(keyWords(grantName).filter((word) => !funderWords.has(word)));
+  const initials = plain(grantName).split(/[^\p{L}\p{N}]+/u).map((word) => word.charAt(0)).join('');
+  /** "The EE Grants" for the Environmental Education Grants. */
+  const isOurs = (word: string) => ours.has(word) || (word.length >= 2 && word.length <= 6 && new RegExp(word.split('').join('.?'), 'u').test(initials));
   /** Another program's name; '' when it is ours; null when the name says nothing. */
   const belongs = (name: string): string | null => {
     const words = keyWords(name).filter((word) => !funderWords.has(word));
     if (!words.length) return null;
-    return words.filter((word) => ours.has(word)).length >= words.length / 2 ? '' : name.trim();
+    return words.filter(isOurs).length >= words.length / 2 ? '' : name.trim();
   };
   const inline = Array.from(quote.matchAll(PROGRAM_NAME), (match) => belongs(match[0])).filter((name): name is string => name !== null);
   if (inline.length) return inline.includes('') ? null : inline[0];

@@ -156,6 +156,7 @@ writer/{userId}/funder/{grantId}  FunderRecord: funder history notes, files, web
 writer/{userId}/checklist/{appId} Application Checklist: items ticked by hand and their notes
 seedloaded/{userId}               the starter database edition this user last loaded (for "Update my grants")
 jobs/{userId}/{jobId}             Job (input, status, result, error, AI call log, notes)
+jobclaims/{userId}/{key}          which job holds an exclusive key (two clicks at once start one job)
 ratelimit/{bucket}/{ipHash}       sign-in rate-limit window
 ```
 

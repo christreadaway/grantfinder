@@ -210,6 +210,8 @@ const twoPrograms = lead({ deadline: '2027-03-01', amount: 'Up to $5,000', quote
 check('two programs on one page: only the words under this one count, for facts and for exclusions', twoPrograms.deadline === 'Check website' && /another program on the page \(Example Garden Grant\)/.test(JSON.stringify(twoPrograms.unconfirmed)) && twoPrograms.amount === 'Up to $5,000' && twoPrograms.religious_eligibility === 'unclear', twoPrograms);
 const repeated = lead({ deadline: '2027-03-01', quotes: { deadline: siblings[1] } }, ...siblings, 'Example Lab Grant', siblings[1]).grant;
 check('the same sentence under both programs counts for this one', repeated.deadline === '2027-03-01', repeated.unconfirmed);
+const short = evidence.checkLead('u', 'web_discovery', { grant_name: 'Friends of the Lab Grant Program', funder: 'Example Fund', amount: 'Up to $5,000', quotes: { amount: 'The FOL Grant Program provides up to $5,000.' } }, page('Friends of the Lab Grant Program', 'What We Fund', 'The FOL Grant Program provides up to $5,000.'))!.grant;
+check("a program's own initials and a plain heading are not another program", short.amount === 'Up to $5,000', short.unconfirmed);
 const signIn = evidence.checkLead('u', 'web_discovery', { grant_name: 'Example Lab Grant', funder: 'Example Fund', url: 'https://fund.example/x', deadline: DUE }, page('Example Fund', 'Sign in to continue. Forgot your password?'))!;
 check("a sign-in or home page that names only the funder doesn't confirm the program", !signIn.confirmed && signIn.grant.lead_status === 'unconfirmed' && /names the funder but not this program/.test(signIn.grant.eligibility_notes ?? ''), signIn.grant);
 

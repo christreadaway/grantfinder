@@ -33,6 +33,11 @@ leads nobody has confirmed yet.
 4. A page that says religious organizations or private schools may not apply counts as that, whatever
    Claude said. If a page says both, the grant is `unclear`.
 
+The right figure is not enough: `services/evidenceChecks.ts` also reads what the words around it say
+it is. A letter-of-inquiry date, the day applications open or winners are told, the fund's total, an
+applicant's budget, "no longer", and a sentence under another program's heading on the same page
+prove nothing. Text the page hides is not read, unless a click opens it.
+
 What passes is saved with `evidence`: field, page address, quote, `checked_at` and a `content_hash`
 of the page's words. What fails goes back to unknown and is listed in `unconfirmed` and in the
 eligibility notes ("Reported but not confirmed on the page: ..."). `confidence` is `verified` only when
@@ -378,7 +383,7 @@ Direct-mode matching settings live in `services/ai.ts`
 
 Code, in `frontend/src/server/`: `services/discovery.ts` (starter database, and one import
 point for the rest), `services/webDiscovery.ts`, `services/grantsGov.ts`,
-`services/evidence.ts`, `services/pageFacts.ts`, `services/grantRecord.ts`,
+`services/evidence.ts`, `services/evidenceChecks.ts`, `services/pageFacts.ts`, `services/grantRecord.ts`,
 `services/grantIdentity.ts`, `services/grantMerge.ts`, `services/seedRefresh.ts`,
 `services/discoveryRuns.ts` (work continued in the next step), `services/excel.ts`,
 `routes/grants.ts`, `routes/discovery.ts`, `handlers/discovery.ts`,
@@ -388,7 +393,7 @@ starter database in `data/seed_grants.json`; grant facts in `types.ts` and
 `routes/processing.ts`, `handlers/processing.ts`; exports in
 `services/exportResults.ts` and `routes/export.ts`; the Results page in
 `frontend/src/app/dashboard/page.tsx`.
-Tests: `tests/engine/discovery-evidence.test.mts` (128 checks: quotes, web leads,
+Tests: `tests/engine/discovery-evidence.test.mts` (183 checks: quotes, web leads,
 Grants.gov records, rediscovery, re-checks, links, freshness),
 `tests/engine/grants.test.mts` (132 checks),
 `tests/engine/processing.test.mts` (140 checks: website scan, questionnaire,
