@@ -674,10 +674,10 @@ class ApiClient {
     return response.data;
   }
 
-  async exportApplication(appId: string, format: 'docx' | 'md' | 'txt' | 'form_map') {
+  async exportApplication(appId: string, format: 'docx' | 'md' | 'txt' | 'form_map', kind: 'draft' | 'submission' = 'draft') {
     const response = await this.client.post(
       `/api/writer/applications/${appId}/export`,
-      { format },
+      { format, kind },
       { responseType: 'blob' },
     );
     return response;

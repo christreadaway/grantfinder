@@ -19,9 +19,14 @@ import {
 import api, { blobErrorDetail, errorDetail, isSessionEnded, onJobProgress } from '@/lib/api';
 import { copyText, saveFile } from '@/lib/download';
 import ApplicationChecklist, { type ChecklistAction } from './ApplicationChecklist';
+import AttachmentsCard from './AttachmentsCard';
+import BudgetCard from './BudgetCard';
+import ClaimsPanel from './ClaimsPanel';
+import SubmissionCard from './SubmissionCard';
+import type { StepRunner } from './steps';
 import PasteMaterial from '../PasteMaterial';
 import type {
-  Application, FitAnalysis, FunderProfile, FunderRecordView, Gap, GrantSpec, IntakeRequest, RequiredSection, Scorecard, SectionDraft,
+  Application, AttachmentItem, BudgetView, FitAnalysis, FunderProfile, FunderRecordView, Gap, GrantSpec, IntakeRequest, Preflight, RequiredSection, Scorecard, SectionDraft,
 } from '@/server/types';
 
 /** What GET /api/writer/applications/:id returns (routes/writer.ts getApplicationState). */
@@ -38,6 +43,9 @@ interface WriterState {
   missing_sections: Array<{ id: string; title: string }>;
   stale_section_ids: string[];
   scorecard: Scorecard | null;
+  budget: BudgetView;
+  attachments: AttachmentItem[];
+  preflight: Preflight;
   /** What this funder has actually funded: notes, files, web research and the profile built from them. */
   funder_profile?: FunderRecordView | null;
   /** The fit analysis came before the funder profile (re-run it to use the profile). */
@@ -59,7 +67,8 @@ const APP_STATUS_LABELS: Record<string, string> = {
   intake: 'Gathering information',
   drafting: 'Drafting',
   review: 'Reviewing the draft',
-  export: 'Ready to export',
+  export: 'Ready to submit',
+  submitted: 'Submitted',
 };
 
 /** Gap status in plain words. */
@@ -90,6 +99,7 @@ const JOB_BUSY: Record<string, string> = {
   'writer.draft': 'draft',
   'writer.refine': 'refine',
   'writer.score': 'score',
+  'writer.claims_check': 'claims',
 };
 
 /** What each busy label means to a person watching the screen. */
@@ -111,6 +121,12 @@ const BUSY_LABELS: Record<string, string> = {
   edit: 'Saving your edit',
   restore: 'Restoring the earlier version',
   score: 'Scoring the draft against the rubric',
+  claims: 'Checking each claim against your facts',
+  claim: 'Saving your decision',
+  budget: 'Saving the budget',
+  attachment: 'Saving the attachment list',
+  approve: 'Saving the approval',
+  submission: 'Saving the submission record',
 };
 
 const RATING_COLORS: Record<string, string> = {
@@ -124,7 +140,7 @@ const RATING_COLORS: Record<string, string> = {
 const OFF = 'disabled:opacity-50 disabled:cursor-not-allowed';
 
 /** Notices that report a problem (e.g. "Could not read <url> (HTTP 403)...") show amber, not green. */
-const WARNING_NOTICE = /^(Could not|Couldn't|No guidelines|No facts|Not drafted|Left out|Still in|Web research|Your pasted notes|Only part|Only the first)/;
+const WARNING_NOTICE = /^(Could not|Couldn't|No guidelines|No facts|Not drafted|Left out|[\d,]+ of your|Still in|Web research|Your pasted notes|Only part|Only the first)/;
 
 /** Files added on this page: the same limits as profile documents (Netlify accepts uploads up to about 4 MB). */
 const MAX_FILE_BYTES = 4 * 1024 * 1024;
@@ -681,7 +697,7 @@ function WriterInner({ appId }: { appId: string | null }) {
   const strategyChanged = Boolean(app.strategy_confirmed && strategyText.trim() && strategyText.trim() !== (app.strategy || '').trim());
   const exportable = sections.filter((s) => !staleIds.includes(s.section_id));
   const placeholderTotal = exportable.reduce((sum, s) => sum + placeholdersIn(s.current_draft).length, 0);
-  const unsupportedTotal = exportable.reduce((sum, s) => sum + (s.claims || []).filter((c) => c.flagged).length, 0);
+  const unsettledTotal = exportable.reduce((sum, s) => sum + (s.claim_check ? s.claim_check.open + s.claim_check.uncovered.length : 0), 0);
   const noticeIsWarning = notice !== null && WARNING_NOTICE.test(notice);
   const rankedFixes = scorecard?.ranked_fixes || [];
   const strengthLeads = analysis?.strength_leads || [];
@@ -725,6 +741,9 @@ function WriterInner({ appId }: { appId: string | null }) {
     }
     return ok;
   };
+
+  /** A plain save (budget, attachments, approval, submission). */
+  const step: StepRunner = (label, method, path, body) => run(label, () => api.request(method, path, body), () => null);
 
   /** A step for one section (its buttons show the spinner). */
   const forSection = async (sectionId: string, task: () => Promise<boolean>): Promise<boolean> => {
@@ -778,8 +797,10 @@ function WriterInner({ appId }: { appId: string | null }) {
     let facts = 0;
     const ok = await run('material', () => api.uploadDocument(file), (result) => {
       facts = keyFactsOf(result);
+      const dropped = (result as { evidence_dropped?: number } | null)?.evidence_dropped ?? 0;
+      const full = dropped ? ` Your profile was full, so the ${dropped} oldest fact${dropped === 1 ? '' : 's'} from earlier documents ${dropped === 1 ? 'was' : 'were'} removed.` : '';
       return facts > 0
-        ? `"${file.name}": ${facts} fact${facts === 1 ? '' : 's'} added for the writer.`
+        ? `"${file.name}": ${facts} fact${facts === 1 ? '' : 's'} added for the writer.${full}`
         : `No facts the writer can cite were found in "${file.name}".`;
     });
     if (ok && facts > 0) setMaterialAdded(true);
@@ -841,7 +862,7 @@ function WriterInner({ appId }: { appId: string | null }) {
         void run('score', () => api.scoreApplication(appId));
         return;
       case 'export':
-        reveal(byId('writer-export'));
+        reveal(byId('writer-submit') ?? byId('writer-export'));
         return;
       default: {
         const anchor = action.slice('scroll:'.length);
@@ -986,17 +1007,17 @@ function WriterInner({ appId }: { appId: string | null }) {
     }
   };
 
-  const download = async (format: ExportFormat) => {
+  const download = async (format: ExportFormat, kind: 'draft' | 'submission' = 'draft') => {
     if (unsavedExportMessage) {
       // The file would hold the saved text, not what is in the open edit box.
       setError(unsavedExportMessage);
       return;
     }
-    setBusy(`export-${format}`);
+    setBusy(kind === 'submission' ? `export-submission-${format}` : `export-${format}`);
     setError(null);
     setNotice(null);
     try {
-      const response = await api.exportApplication(appId, format);
+      const response = await api.exportApplication(appId, format, kind);
       const disposition = String(response.headers['content-disposition'] ?? '');
       const match = disposition.match(/filename="(.+?)"/);
       const filename = match ? match[1] : `application.${format === 'form_map' ? 'json' : format}`;
@@ -1040,7 +1061,7 @@ function WriterInner({ appId }: { appId: string | null }) {
     const editing = own(edits, s.section_id) !== undefined;
     const editText = own(edits, s.section_id) ?? '';
     const refineText = own(refineInputs, s.section_id) ?? '';
-    const flagged = (s.claims || []).filter((c) => c.flagged);
+    const claimsPath = `/api/writer/applications/${appId}/sections/${s.section_id}/claims`;
     const placeholders = placeholdersIn(s.current_draft);
     const versions = s.versions || [];
     const mine = activeSection === s.section_id;
@@ -1099,12 +1120,17 @@ function WriterInner({ appId }: { appId: string | null }) {
         {placeholders.length > 0 && (
           <p className="text-amber-400 text-xs mb-2 break-words">Fill in before you submit: {placeholders.join('; ')}</p>
         )}
-        {flagged.length > 0 && (
-          <p className="text-yellow-400 text-xs mb-2">
-            ⚑ Unsupported claims: {flagged.map((c) => c.claim).join('; ')}
-            {versions.length > 0 ? ' (checked on the first draft)' : ''}
-          </p>
-        )}
+        <ClaimsPanel
+          section={s}
+          busy={busy !== null || editing}
+          checking={busy === 'claims' && mine}
+          actions={{
+            decide: (claim, decision) => void step('claim', 'PUT', `${claimsPath}/${claim.id}`, { decision, sentence: claim.sentence }),
+            decideSentence: (sentence, decision) => void step('claim', 'POST', claimsPath, { sentence, decision }),
+            checkAgain: () => void forSection(s.section_id, () => run('claims', () => api.request('POST', `${claimsPath}/check`, {}), () => `Checked the claims in "${s.title}".`)),
+            markRead: () => void step('claim', 'PUT', `${claimsPath}-review`, { text_hash: s.claim_check?.text_hash }),
+          }}
+        />
         {s.banned_phrase_hits.length > 0 && (
           <p className="text-red-400 text-xs mb-2">Banned phrases present: {s.banned_phrase_hits.join(', ')}</p>
         )}
@@ -1171,7 +1197,7 @@ function WriterInner({ appId }: { appId: string | null }) {
   return (
     <div className="min-h-screen p-6 max-w-5xl mx-auto space-y-6">
       {/* Header */}
-      <div className="card">
+      <div id="writer-header" tabIndex={-1} className={`card ${TARGET}`}>
         <div className="flex items-center justify-between gap-2 mb-3">
           <button onClick={() => router.push('/dashboard')} className="text-sm text-gray-500 hover:underline flex items-center gap-1">
             <ChevronLeft className="w-4 h-4" /> Back to dashboard
@@ -1626,9 +1652,21 @@ function WriterInner({ appId }: { appId: string | null }) {
             {busy === 'draft' && activeSection === null && <Loader2 className="w-4 h-4 animate-spin" />}
             {sections.length > 0 ? 'Redraft All Sections' : 'Draft All Sections'}
           </button>
-          <div className="space-y-4">
+          <div id="writer-sections" tabIndex={-1} className={`space-y-4 ${TARGET}`}>
             {sections.map(renderSection)}
           </div>
+        </div>
+      )}
+
+      {/* Budget and attachments: part of every file, checked before the submission package */}
+      {spec && state.budget && (
+        <div id="writer-budget" tabIndex={-1} className={`card ${TARGET}`}>
+          <BudgetCard appId={appId} budget={state.budget} disabled={busy !== null} step={step} />
+        </div>
+      )}
+      {spec && state.attachments && (
+        <div id="writer-attachments" tabIndex={-1} className={`card ${TARGET}`}>
+          <AttachmentsCard appId={appId} items={state.attachments} disabled={busy !== null} step={step} />
         </div>
       )}
 
@@ -1636,6 +1674,7 @@ function WriterInner({ appId }: { appId: string | null }) {
       {sections.length > 0 && (
         <div id="writer-score" tabIndex={-1} className={`card ${TARGET}`}>
           <h2 className="text-xl font-bold mb-2">5 · Self-Score Against the Rubric</h2>
+          <p className="text-gray-400 text-sm mb-3">This is a practice review against the rubric, not your odds.</p>
           <button className={`btn btn-primary mb-4 ${OFF}`} disabled={busy !== null || hasUnsavedEdits}
             onClick={() => void run('score', () => api.scoreApplication(appId))}>
             {busy === 'score' ? <Loader2 className="w-4 h-4 animate-spin" /> : scorecard ? 'Re-Score Draft' : 'Score Draft'}
@@ -1643,6 +1682,7 @@ function WriterInner({ appId }: { appId: string | null }) {
           {scorecard && (
             <div className="space-y-3 text-sm">
               <div className="text-3xl font-bold">{Math.round(scorecard.overall_score)}<span className="text-lg text-gray-500">/100</span></div>
+              {scorecard.note && <p className="text-amber-300 text-xs break-words">{scorecard.note}</p>}
               <div className="p-3 rounded bg-yellow-900/20 text-yellow-300">
                 <span className="font-semibold">Biggest lever:</span> {scorecard.top_fix}
               </div>
@@ -1680,13 +1720,13 @@ function WriterInner({ appId }: { appId: string | null }) {
       {/* Stage 6: Export */}
       {sections.length > 0 && (
         <div id="writer-export" tabIndex={-1} className={`card ${TARGET}`}>
-          <h2 className="text-xl font-bold mb-2 flex items-center gap-2"><Download className="w-5 h-5" /> 6 · Export</h2>
+          <h2 className="text-xl font-bold mb-2 flex items-center gap-2"><Download className="w-5 h-5" /> 6 · Export a Working Draft</h2>
           <p className="text-gray-400 text-sm mb-3">
-            Final human gate: you review, you submit. Nothing is sent to the funder automatically.
+            For reading and sharing at any time. Each file is labeled a working draft and lists what is unfinished. The version to send comes from step 7.
           </p>
-          {(placeholderTotal > 0 || unsupportedTotal > 0) && (
+          {(placeholderTotal > 0 || unsettledTotal > 0) && (
             <p role="note" className="mb-3 px-3 py-2 rounded border border-amber-800 bg-amber-950/40 text-amber-300 text-sm">
-              Still in the draft: {placeholderTotal} [NEEDS INPUT] placeholder(s) and {unsupportedTotal} unsupported claim(s).
+              Still in the draft: {placeholderTotal} [NEEDS INPUT] placeholder(s) and {unsettledTotal} claim(s) or number(s) to settle.
               {' '}They will appear in the exported file; fix them before you submit.
             </p>
           )}
@@ -1702,6 +1742,15 @@ function WriterInner({ appId }: { appId: string | null }) {
               </button>
             ))}
           </div>
+        </div>
+      )}
+
+      {/* Stage 7: final checks, approval, submission package, record of submitting */}
+      {sections.length > 0 && state.preflight && (
+        <div id="writer-submit" tabIndex={-1} className={`card ${TARGET}`}>
+          <SubmissionCard key={state.budget?.totals.requested_cents ?? 0} app={app} preflight={state.preflight} requestedCents={state.budget?.totals.requested_cents ?? 0} busy={busy} unsaved={unsavedExportMessage}
+            download={(format) => void download(format, 'submission')} step={step}
+            goTo={(anchor) => reveal(document.getElementById(anchor) ?? document.getElementById('writer-requirements'))} />
         </div>
       )}
     </div>

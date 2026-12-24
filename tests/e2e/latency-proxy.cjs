@@ -6,7 +6,7 @@
  *
  *   node tests/e2e/latency-proxy.cjs --port 4997 --target http://127.0.0.1:4999
  *
- *   POST /__latency {"default": 300, "section_draft_v1": 1500}   delay (ms) per prompt id
+ *   POST /__latency {"default": 300, "section_draft_v2": 1500}   delay (ms) per prompt id
  *   GET  /__latency                                               current settings
  * Everything else is forwarded to the target unchanged.
  */

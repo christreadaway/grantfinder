@@ -458,6 +458,8 @@ export interface DocumentExtractionResult {
   other_signals: string[];
   /** Citable facts stated in the document (at most 15); also saved as profile evidence for the writer. */
   key_facts?: string[];
+  /** Older facts removed because the profile was full; absent when none were. */
+  evidence_dropped?: number;
 }
 
 export interface DiscoveryResult {
@@ -480,7 +482,31 @@ export interface DiscoveryResult {
 // GrantWriter
 // =============================================================================
 
-export type ApplicationStatus = 'analysis' | 'intake' | 'drafting' | 'review' | 'export';
+/**
+ * export: the final submission package was downloaded and nothing has changed since (a working
+ * draft never sets it). submitted: a person sent it themselves and recorded that here.
+ */
+export type ApplicationStatus = 'analysis' | 'intake' | 'drafting' | 'review' | 'export' | 'submitted';
+
+/** A person's final approval of the whole package. It counts only while nothing has changed since (`fingerprint`). */
+export interface PackageApproval {
+  approved_at: string;
+  /** Who approved, as a role ("Principal"), never a name. */
+  approved_by_role: string | null;
+  fingerprint: string;
+}
+
+/** What the person recorded after sending the application themselves (the app never submits). */
+export interface SubmissionRecord {
+  submitted_on: string;
+  /** The amount asked for, in whole cents; null when not recorded. */
+  amount_cents: number | null;
+  /** Confirmation number, or how the receipt was kept. */
+  receipt: string | null;
+  recorded_at: string;
+  /** The final checks passed and the approval was current when this was recorded. */
+  package_approved: boolean;
+}
 
 export interface Application {
   id: string;
@@ -496,6 +522,10 @@ export interface Application {
   correlation_id: string;
   created_at: string;
   updated_at: string;
+  /** Absent on applications saved before these existed. */
+  approval?: PackageApproval | null;
+  package_exported_at?: string | null;
+  submission?: SubmissionRecord | null;
 }
 
 export interface RubricCriterion {
@@ -575,12 +605,67 @@ export interface IntakeRequest {
   response?: string | null;
 }
 
+/**
+ * supported: the cited facts exist now and hold every figure in the claim (checked in code).
+ * needs_review: the sentence or a cited fact changed, or code can't tell that the fact says this.
+ * unsupported: no fact backs it, a figure is not in the cited facts, or a person marked it wrong.
+ * confirmed_by_person: a person said it is true (decided_at).
+ */
+export type ClaimState = 'supported' | 'needs_review' | 'unsupported' | 'confirmed_by_person';
+
+/** One factual statement in a section. `state`, `flagged`, `reason` and `evidence` are worked out on every read (services/claims.ts). */
 export interface ClaimFlag {
   claim: string;
   criterion_ref?: string | null;
+  /** The cited facts in words, for reading. Never proof of anything. */
   evidence_ref?: string | null;
+  /** True unless supported or confirmed by a person. */
   flagged: boolean;
   reason?: string | null;
+  /** The rest is absent on claims saved by an older version. */
+  id?: string;
+  state?: ClaimState;
+  /** The sentence of the section that makes the claim, word for word; null when it isn't in the text. */
+  sentence?: string | null;
+  /** Ids from the evidence list (services/facts.ts). */
+  evidence_ids?: string[];
+  /** The cited facts as they read when they were cited. */
+  evidence?: Array<{ id: string; label: string; text: string }>;
+  /** Ids Claude cited that were never on the evidence list. */
+  unknown_refs?: string[];
+  /** The sentence changed after the claim was checked. */
+  stale?: boolean;
+  /** What a person decided, and when. */
+  decision?: 'confirmed' | 'wrong' | null;
+  decided_at?: string | null;
+}
+
+/** When a section's claims were last compared with its text. Any text change makes it stale. */
+export interface ClaimsReview {
+  status: 'current' | 'stale';
+  at: string;
+  /** draft: with the draft itself; check: "Check claims again"; person: read by hand. */
+  by: 'draft' | 'check' | 'person';
+  text_hash: string;
+}
+
+/** A number or amount in the text that no claim covers. */
+export interface UncoveredFigure {
+  figure: string;
+  sentence: string;
+}
+
+/** What the website shows for a section's claims (worked out on every read, never stored). */
+export interface ClaimCheckView {
+  current: boolean;
+  checked_at: string | null;
+  checked_by: ClaimsReview['by'] | null;
+  /** Send it back when marking the section as read, so a stale tab can't approve text it never showed. */
+  text_hash: string;
+  open: number;
+  uncovered: UncoveredFigure[];
+  /** One plain sentence: what is left to check, or that nothing is. */
+  message: string;
 }
 
 export interface SectionDraft {
@@ -596,6 +681,11 @@ export interface SectionDraft {
   over_limit: boolean;
   banned_phrase_hits: string[];
   compliance_notes: string[];
+  /** When the text last changed (absent on older drafts). */
+  text_updated_at?: string | null;
+  claims_review?: ClaimsReview | null;
+  /** Only in answers to the website. */
+  claim_check?: ClaimCheckView;
 }
 
 export interface CriterionScore {
@@ -614,9 +704,97 @@ export interface Scorecard {
   ranked_fixes: string[];
   compliance_results: Array<Record<string, unknown>>;
   generated_at: string;
+  /** Said on screen when part of the draft did not fit in the review. */
+  note?: string | null;
 }
 
 export type WriterExportFormat = 'docx' | 'md' | 'txt' | 'form_map';
+/** draft: always allowed, labeled as a working draft. submission: only when every final check passes. */
+export type WriterExportKind = 'draft' | 'submission';
+
+/** One line of an application's budget, in whole cents. */
+export interface BudgetLine {
+  id: string;
+  description: string;
+  requested_cents: number;
+  match_cents: number;
+  /** Other money already committed to this line that isn't match. */
+  other_cents: number;
+  note: string | null;
+}
+
+/** Stored at writer/{user}/apps/{app}/budget. Totals and checks are worked out on read (services/budget.ts). */
+export interface ApplicationBudget {
+  application_id: string;
+  version: number;
+  lines: BudgetLine[];
+  /** The most the funder gives, when it says. */
+  request_cap_cents: number | null;
+  /** Required match in hundredths of a percent (2500 = 25%), and what it is a percent of. */
+  match_rate_bps: number | null;
+  match_basis: 'request' | 'total';
+  /** What the whole project costs, as the person states it elsewhere; the lines must add up to it. */
+  stated_total_cents: number | null;
+  updated_at: string;
+}
+
+export interface BudgetView extends ApplicationBudget {
+  totals: { requested_cents: number; match_cents: number; other_cents: number; total_cents: number };
+  match_required_cents: number | null;
+  /** Plain sentences; empty when the budget adds up. */
+  problems: string[];
+}
+
+export type AttachmentStatus = 'needed' | 'ready' | 'not_applicable';
+
+/** One document to send with the application. The app keeps no files, only where each one is. */
+export interface AttachmentItem {
+  id: string;
+  name: string;
+  /** requirements: from the grant requirements; added: by the person. */
+  source: 'requirements' | 'added';
+  status: AttachmentStatus;
+  /** Where the document is kept ("Office drive, Grants folder"). */
+  location: string | null;
+  expires_on: string | null;
+  note: string | null;
+  /** The current requirements no longer ask for it. */
+  no_longer_required: boolean;
+  /** Raised on every change to this item; send it back when saving. */
+  version: number;
+}
+
+/** Stored at writer/{user}/apps/{app}/attachments: only what a person set. The full list adds what the requirements ask for. */
+export interface AttachmentsRecord {
+  application_id: string;
+  items: AttachmentItem[];
+  updated_at: string;
+}
+
+export interface PreflightCheck {
+  id: string;
+  title: string;
+  passed: boolean;
+  /** One plain sentence. */
+  message: string;
+  /** Each thing to fix, when there is more than one. */
+  details: string[];
+  /** Where on the writer page to fix it (an element id), and the button's words. */
+  fix: { anchor: string; label: string } | null;
+}
+
+/** GET /api/writer/applications/:id/preflight */
+export interface Preflight {
+  /** Every check passes, approval included. */
+  ready: boolean;
+  /** Everything but the approval passes, so a person can approve. */
+  can_approve: boolean;
+  checks: PreflightCheck[];
+  approval: { approved_at: string; approved_by_role: string | null; current: boolean } | null;
+  /** What was looked at. Send it back when approving, so a stale tab can't approve something else. */
+  fingerprint: string;
+  as_of: string;
+}
 
 // =============================================================================
 // Funder history (what a grantor has actually funded; one record per grant)

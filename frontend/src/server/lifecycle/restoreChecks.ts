@@ -8,9 +8,11 @@ import { parseFunderIntel } from '../grantDetails';
 import { parseProfileBody } from '../routes/profile';
 import { cleanUrl } from '../services/discovery';
 import { isMatchSessionId } from '../services/ai';
+import { changeAttachment, MAX_ATTACHMENTS } from '../services/attachments';
+import { parseBudget } from '../services/budget';
 import {
   APPLICANT_TYPES, GEO_QUALIFIED_VALUES, GRANT_CATEGORIES, GRANT_STATUSES,
-  type Application, type Foundation, type Grant, type MatchResults, type OrganizationProfile,
+  type Application, type AttachmentItem, type Foundation, type Grant, type MatchResults, type OrganizationProfile, type PackageApproval, type SubmissionRecord,
 } from '../types';
 import { dateValue, isObject, type Body } from './fields';
 import { MAX_CENTS } from './money';
@@ -230,15 +232,38 @@ export function foundation(raw: Body, userId: string): Foundation {
 
 export const profile = (raw: Body): Partial<OrganizationProfile> => parseProfileBody(raw);
 
-export function application(raw: Body, userId: string): Application {
+const wholeVersion = (value: unknown) => (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : 0);
+
+/** The final approval. It only counts while its fingerprint matches the restored package. */
+function approval(raw: unknown): PackageApproval | null {
+  if (!isObject(raw) || !isTime(raw.approved_at) || typeof raw.fingerprint !== 'string') return null;
+  return { approved_at: raw.approved_at, approved_by_role: words(raw, 'approved_by_role') || null, fingerprint: raw.fingerprint };
+}
+
+function submission(raw: unknown): SubmissionRecord | null {
+  if (raw === undefined || raw === null) return null;
+  if (!isObject(raw)) throw wrong('its record of being submitted is damaged.');
+  const submitted_on = dateValue(raw.submitted_on ?? null, 'submitted_on');
+  if (!submitted_on) throw wrong('its record of being submitted has no date.');
+  const amount = raw.amount_cents;
   return {
+    submitted_on,
+    amount_cents: typeof amount === 'number' && Number.isSafeInteger(amount) && amount >= 0 && amount <= MAX_CENTS ? amount : null,
+    receipt: words(raw, 'receipt') || null,
+    recorded_at: timeOr(raw.recorded_at, new Date().toISOString()),
+    package_approved: raw.package_approved === true,
+  };
+}
+
+export function application(raw: Body, userId: string): Application {
+  const app = {
     ...extras(raw),
     id: recordId(raw),
     user_id: userId,
     grant_id: words(raw, 'grant_id', true),
     grant_name: words(raw, 'grant_name'),
     funder: words(raw, 'funder'),
-    status: oneOf(raw, 'status', ['analysis', 'intake', 'drafting', 'review', 'export'] as const),
+    status: oneOf(raw, 'status', ['analysis', 'intake', 'drafting', 'review', 'export', 'submitted'] as const),
     strategy: words(raw, 'strategy') || null,
     // An approval has to be the real thing, not "yes" or 1.
     strategy_confirmed: raw.strategy_confirmed === true,
@@ -247,7 +272,15 @@ export function application(raw: Body, userId: string): Application {
     correlation_id: words(raw, 'correlation_id') || recordId(raw),
     created_at: timeOr(raw.created_at, new Date().toISOString()),
     updated_at: timeOr(raw.updated_at, new Date().toISOString()),
+    // Older applications have none of these, and stay that way.
+    ...('approval' in raw ? { approval: approval(raw.approval) } : {}),
+    ...('package_exported_at' in raw ? { package_exported_at: isTime(raw.package_exported_at) ? raw.package_exported_at : null } : {}),
+    ...('submission' in raw ? { submission: submission(raw.submission) } : {}),
   } as Application;
+  // "Submitted" always has its record, and a record always shows as submitted.
+  if (app.submission) app.status = 'submitted';
+  else if (app.status === 'submitted') app.status = 'review';
+  return app;
 }
 
 export function matchResults(raw: Body, userId: string): MatchResults {
@@ -268,6 +301,19 @@ const WRITER_LISTS: Record<string, string[]> = {
   sections: ['versions', 'claims', 'banned_phrase_hits', 'compliance_notes'],
 };
 
+function attachmentItem(raw: unknown): AttachmentItem {
+  if (!isObject(raw) || !['requirements', 'added'].includes(raw.source as string)) throw wrong('one of its documents is damaged.');
+  const name = words(raw, 'name', true);
+  const blank: AttachmentItem = { id: recordId(raw), name, source: 'added', status: 'needed', location: null, expires_on: null, note: null, no_longer_required: false, version: 0 };
+  return { ...changeAttachment(blank, raw), source: raw.source as AttachmentItem['source'], version: wholeVersion(raw.version) };
+}
+
+/** Claims are worked out again on every read, but each has to be readable. */
+const isClaim = (value: unknown) =>
+  isObject(value) && typeof value.claim === 'string' && ['string', 'undefined'].includes(typeof value.id) && ['reason', 'sentence', 'evidence_ref', 'criterion_ref', 'decided_at'].every((field) => value[field] === undefined || value[field] === null || typeof value[field] === 'string') &&
+  [undefined, null, 'confirmed', 'wrong'].includes(value.decision as undefined) &&
+  (value.evidence === undefined || (Array.isArray(value.evidence) && value.evidence.every((fact) => isObject(fact) && [fact.id, fact.label, fact.text].every((part) => typeof part === 'string'))));
+
 /** A writer record by its key under writer/{user}/ ("apps/{app}/sections/{section}"). */
 export function writerRecord(key: string, value: unknown): unknown {
   const parts = key.split('/');
@@ -278,6 +324,14 @@ export function writerRecord(key: string, value: unknown): unknown {
     if (!Array.isArray(value) || !value.every(isObject)) throw wrong('it is not a list of entries.');
   } else if (WRITER_LISTS[kind]) {
     if (!isObject(value) || WRITER_LISTS[kind].some((field) => !Array.isArray(value[field]))) throw wrong('part of it is missing or damaged.');
+    if (kind === 'sections' && (typeof value.current_draft !== 'string' || !(value.claims as unknown[]).every(isClaim) || !(isObject(value.claims_review ?? {})))) throw wrong('its text or its claims are damaged.');
+    if (kind === 'specs' && !(value.deliverables as unknown[]).every((item) => typeof item === 'string')) throw wrong('its list of documents to send is damaged.');
+  } else if (kind === 'budget') {
+    if (!isObject(value)) throw wrong('it is not a budget.');
+    return { ...parseBudget(value, parts[1], wholeVersion(value.version)), updated_at: timeOr(value.updated_at, '') };
+  } else if (kind === 'attachments') {
+    if (!isObject(value) || !Array.isArray(value.items) || value.items.length > MAX_ATTACHMENTS * 2) throw wrong('its list of documents is damaged.');
+    return { application_id: parts[1], items: value.items.map(attachmentItem), updated_at: timeOr(value.updated_at, '') };
   }
   return value;
 }
