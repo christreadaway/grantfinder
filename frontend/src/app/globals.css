@@ -464,8 +464,8 @@ body {
   box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2);
 }
 
-/* Fingers: room to tap, and text big enough that an iPhone doesn't zoom into every box. */
-@media (pointer: coarse) {
+/* Fingers, or any phone-sized window (some browsers do not report touch): room to tap, and text big enough that an iPhone doesn't zoom into every box. */
+@media (pointer: coarse), (max-width: 767px) {
   .btn,
   .input,
   .results-select,

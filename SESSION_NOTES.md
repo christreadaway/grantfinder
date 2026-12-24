@@ -36,6 +36,7 @@ Chris brought another AI's review (`docs/2026-12-24-grantfinder-code-review-and-
 - ✅ Engine: all 4,280 checks pass (both job modes), also when run as if on Feb 10, 2027 and Nov 20, 2028
 - ✅ Browser: all 714 checks pass in 8 phases, on a production build, in both job modes
 - ❌ Monthly research task: 403 on push until this repository is authorized for it
+- ✅ GitHub ran its checks on `main` for the first time. That found two things, both fixed: the browser test needed an older Ubuntu image, and thumb-sized buttons now show on any phone-sized window, not only when the browser reports touch.
 - 🚧 Never run with a real Claude key in this session
 
 ### Branch Info
