@@ -191,6 +191,35 @@ module.exports = async (browser) => {
     await q.context().close();
   });
 
+  await step('shared', p, async () => {
+    // Two people, one after the other, in the same tab without a reload.
+    const first = await person();
+    const key = { api_key: 'sk-ant-test-key-0000' };
+    await first.api('POST', '/api/auth/api-key', key);
+    const q = await open(browser, first);
+    q.on('dialog', (dialog) => void dialog.accept());
+    await q.goto(`${BASE}/awards`, { waitUntil: 'networkidle' });
+    await q.getByRole('button', { name: 'From a letter' }).first().click();
+    const letter = () => q.getByRole('dialog').locator('textarea').first();
+    await letter().fill('We are pleased to award you a grant.');
+    await q.keyboard.press('Escape');
+    await q.getByRole('dialog').waitFor({ state: 'detached' });
+    await q.getByRole('button', { name: 'From a letter' }).first().click();
+    check('a pasted letter is still there after closing the window', (await letter().inputValue()).startsWith('We are pleased'));
+    await q.keyboard.press('Escape');
+    await q.getByRole('link', { name: 'Account and sign out' }).click();
+    await q.getByRole('button', { name: 'Sign out' }).click();
+    await q.getByRole('button', { name: /guest/i }).first().click();
+    await q.waitForURL('**/dashboard');
+    const token = await q.evaluate(() => localStorage.getItem('auth_token'));
+    await fetch(`${BASE}/api/auth/api-key`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(key) });
+    await q.getByRole('link', { name: 'Workspace' }).first().click();
+    await q.getByRole('link', { name: 'Awards', exact: true }).click();
+    await q.getByRole('button', { name: 'From a letter' }).first().click();
+    check('the next person signing in does not see it', (await letter().inputValue()) === '', await letter().inputValue());
+    await q.context().close();
+  });
+
   await step('twice', p, async () => {
     await p.goto(`${BASE}/today`, { waitUntil: 'networkidle' });
     await p.getByRole('textbox', { name: 'Add a task' }).fill('Only once');
