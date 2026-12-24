@@ -1610,7 +1610,7 @@ async function writerFlow(page, S, urgency) {
 async function basics(browser) {
   await mock.reset();
   await mock.fixtures(FX.journeyFixtures());
-  await mock.latency({ default: 200, web_discovery_v1: 3000, grant_match_batch_v1: 800 });
+  await mock.latency({ default: 200, web_discovery_v2: 3000, grant_match_batch_v1: 800 });
   const context = await newContext(browser);
   const page = await newPage(context, 'basics');
   let token = null;
@@ -1641,7 +1641,7 @@ async function basics(browser) {
     check('web discovery finished with a summary ("found N grant(s), added N new (N total)")', /AI web discovery: found (1 grant|\d+ grants), added \d+ new \(\d+ total\)/.test(text), text);
     check('web discovery showed "Claude is searching the web"', seen.some((t) => /searching the web/i.test(t)), seen);
     check('web discovery showed the job\'s own progress line', seen.some((t) => /searching the web for grants that fit|usually 1-3 minutes/i.test(t)), seen);
-    const calls = await promptsFor('web_discovery_v1', before);
+    const calls = await promptsFor('web_discovery_v2', before);
     check('web discovery used the web search tool', calls.length >= 1 && calls.every((c) => (c.tools || []).some((t) => /web_search/.test(t))), calls.map((c) => c.tools));
     const total = Number((/\((\d+) total\)/.exec(text) || [])[1] || 0);
     const continueButton = page.getByRole('button', { name: new RegExp(`Continue with ${total} Discovered Grants`) });

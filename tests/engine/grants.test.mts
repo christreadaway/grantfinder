@@ -419,8 +419,8 @@ check(
 );
 check('web discovery notes', JSON.stringify(web1.data?.notes) === JSON.stringify(['Ran 0 web searches', 'AI verified 3 opportunities']), web1.data?.notes);
 let calls = await mock.requests();
-const firstCall = calls.find((c) => c.prompt_id === 'web_discovery_v1');
-check('Claude called with prompt id web_discovery_v1 and the web search tool', Boolean(firstCall) && JSON.stringify(firstCall?.tools) === JSON.stringify(['web_search_20260209']), firstCall?.tools);
+const firstCall = calls.find((c) => c.prompt_id === 'web_discovery_v2');
+check('Claude called with prompt id web_discovery_v2 and the web search tool', Boolean(firstCall) && JSON.stringify(firstCall?.tools) === JSON.stringify(['web_search_20260209']), firstCall?.tools);
 check(
   'prompt is the Python text (generic profile when none is saved)',
   Boolean(firstCall?.prompt.startsWith('You are a grant researcher for Catholic parishes and schools.')) &&
@@ -456,7 +456,7 @@ const pausedGrants = [
 ];
 await mock.reset();
 await mock.fixtures({
-  web_discovery_v1: {
+  web_discovery_v2: {
     turns: [
       { text: 'Searching the web for grants...', stop_reason: 'pause_turn', web_searches: 2 },
       { text: JSON.stringify(pausedGrants), web_searches: 1 },
@@ -464,13 +464,13 @@ await mock.fixtures({
   },
 });
 const paused = await call('POST', '/api/discovery/web-search', { token: tokenA, json: {} });
-calls = (await mock.requests()).filter((c) => c.prompt_id === 'web_discovery_v1');
+calls = (await mock.requests()).filter((c) => c.prompt_id === 'web_discovery_v2');
 check('paused web search (pause_turn) is continued and parsed: found 2', paused.status === 200 && paused.data.found === 2 && paused.data.added === 2, paused.data);
 check('paused search: second request continues the turn', calls.length === 2 && calls[0].turns === 1 && calls[1].turns === 2, calls.map((c) => c.turns));
 check('paused search: web searches counted across turns', paused.data?.notes?.[0] === 'Ran 3 web searches', paused.data?.notes);
 
 await mock.fixtures({
-  web_discovery_v1:
+  web_discovery_v2:
     'I searched foundation directories [1] and diocesan sites [2][3]. Here is what I verified:\n\n' +
     JSON.stringify([
       { grant_name: 'Example Bell Tower Restoration Grant', funder: 'Example Heritage Fund', category: 'church_parish', url: 'https://example.org/bells' },
@@ -482,7 +482,7 @@ const prose = await call('POST', '/api/discovery/web-search', { token: tokenA, j
 check('prose-wrapped answer with [1] citations: the real array is found', prose.status === 200 && prose.data.found === 2 && prose.data.added === 2, prose.data);
 
 await mock.fixtures({
-  web_discovery_v1: 'Here you go:\n[{"grant_name": "Example Salvaged Grant", "funder": "Example Salvage Fund", "url": "https://example.org/s"},]',
+  web_discovery_v2: 'Here you go:\n[{"grant_name": "Example Salvaged Grant", "funder": "Example Salvage Fund", "url": "https://example.org/s"},]',
 });
 const salvaged = await call('POST', '/api/discovery/web-search', { token: tokenA, json: {} });
 check(
@@ -492,20 +492,20 @@ check(
 );
 
 await mock.fixtures({
-  web_discovery_v1: 'Sources consulted:\n[{"source": "https://example.org/a", "note": "foundation directory"}, {"source": "https://example.org/b", "note": "diocese page"}]',
+  web_discovery_v2: 'Sources consulted:\n[{"source": "https://example.org/a", "note": "foundation directory"}, {"source": "https://example.org/b", "note": "diocese page"}]',
 });
 const citationsOnly = await call('POST', '/api/discovery/web-search', { token: tokenA, json: {} });
 check('a list of citation objects is not a grant list -> 502', citationsOnly.status === 502 && /readable grant list/.test(citationsOnly.data.detail), citationsOnly.data);
 
-await mock.fixtures({ web_discovery_v1: '[{"title": "Example Titled Grant", "funder": "Example Title Fund"}]' });
+await mock.fixtures({ web_discovery_v2: '[{"title": "Example Titled Grant", "funder": "Example Title Fund"}]' });
 const titled = await call('POST', '/api/discovery/web-search', { token: tokenA, json: {} });
 check('"title" is accepted as the grant name', titled.status === 200 && titled.data.found === 1, titled.data);
 
-await mock.fixtures({ web_discovery_v1: '[]' });
+await mock.fixtures({ web_discovery_v2: '[]' });
 const none = await call('POST', '/api/discovery/web-search', { token: tokenA, json: {} });
 check('empty list -> found 0 with a note', none.status === 200 && none.data.found === 0 && none.data.notes.includes('Claude found no grants it could verify on the web'), none.data);
 
-await mock.fixtures({ web_discovery_v1: 'I could not find any current grants for this organization [1].' });
+await mock.fixtures({ web_discovery_v2: 'I could not find any current grants for this organization [1].' });
 const unreadable = await call('POST', '/api/discovery/web-search', { token: tokenA, json: {} });
 check(
   'answer without a grant list -> job fails 502 with a clear message',
@@ -513,25 +513,25 @@ check(
   unreadable.data,
 );
 
-await mock.fixtures({ web_discovery_v1: { text: '[{"grant_name": "Example Cut', stop_reason: 'max_tokens' } });
+await mock.fixtures({ web_discovery_v2: { text: '[{"grant_name": "Example Cut', stop_reason: 'max_tokens' } });
 const cutOff = await call('POST', '/api/discovery/web-search', { token: tokenA, json: {} });
 check('answer cut off at max_tokens -> 502 saying so', cutOff.status === 502 && /cut off/.test(cutOff.data.detail), cutOff.data);
 
 await mock.reset();
-await mock.fail('web_discovery_v1', 401, 'authentication_error', 5);
+await mock.fail('web_discovery_v2', 401, 'authentication_error', 5);
 const fatal = await call('POST', '/api/discovery/web-search', { token: tokenA, json: {} });
 check(
   'fatal Claude error (bad key) -> job fails with the fix, no fallback',
   fatal.status === 400 && /rejected your Claude API key/.test(fatal.data.detail),
   fatal.data,
 );
-calls = (await mock.requests()).filter((c) => c.prompt_id === 'web_discovery_v1');
+calls = (await mock.requests()).filter((c) => c.prompt_id === 'web_discovery_v2');
 check('fatal error is not retried', calls.length === 1, calls.length);
 
 await mock.reset();
-await mock.fail('web_discovery_v1', 400, 'invalid_request_error', 1);
+await mock.fail('web_discovery_v2', 400, 'invalid_request_error', 1);
 const retried = await call('POST', '/api/discovery/web-search', { token: tokenA, json: {} });
-calls = (await mock.requests()).filter((c) => c.prompt_id === 'web_discovery_v1');
+calls = (await mock.requests()).filter((c) => c.prompt_id === 'web_discovery_v2');
 check(
   'tool rejected (400) -> one retry with the basic web search tool, like the Python',
   retried.status === 200 && retried.data.notes[0] === 'Retried with basic web search tool' &&
@@ -540,12 +540,12 @@ check(
 );
 
 await mock.reset();
-await mock.fail('web_discovery_v1', 400, 'invalid_request_error', 2);
+await mock.fail('web_discovery_v2', 400, 'invalid_request_error', 2);
 const rejectedTwice = await call('POST', '/api/discovery/web-search', { token: tokenA, json: {} });
 check('400 on the retry too -> job fails with Claude\'s message', rejectedTwice.status === 400 && /Claude rejected the request/.test(rejectedTwice.data.detail), rejectedTwice.data);
 
 await mock.reset();
-await mock.fail('web_discovery_v1', 529, 'overloaded_error', 3);
+await mock.fail('web_discovery_v2', 529, 'overloaded_error', 3);
 const overloaded = await call('POST', '/api/discovery/web-search', { token: tokenA, json: {} });
 check('Claude overloaded (after SDK retries) -> 503 with a clear message', overloaded.status === 503 && /overloaded/.test(overloaded.data.detail), overloaded.data);
 await mock.reset();
@@ -579,7 +579,7 @@ check(
 );
 
 const webFocus = await call('POST', '/api/discovery/web-search', { token: tokenA, json: { focus: '  playground equipment  ' } });
-calls = (await mock.requests()).filter((c) => c.prompt_id === 'web_discovery_v1');
+calls = (await mock.requests()).filter((c) => c.prompt_id === 'web_discovery_v2');
 const focusPrompt = calls[calls.length - 1]?.prompt ?? '';
 check('web discovery with profile and focus succeeds', webFocus.status === 200, webFocus.data);
 check(

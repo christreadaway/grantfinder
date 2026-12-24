@@ -808,7 +808,7 @@ const tokenW = await guest();
 await saveKey(tokenW);
 await mock.reset();
 await mock.fixtures({
-  web_discovery_v1: {
+  web_discovery_v2: {
     text: JSON.stringify([
       { grant_name: 'Example Web Open Grant', funder: 'Example Web Fund 1', deadline: plusDays(50), status: 'OPEN', religious_eligibility: 'eligible', url: 'https://example.org/w1' },
       { grant_name: 'Example Web Annual Grant', funder: 'Example Web Fund 2', deadline: 'Annual: January 5', url: 'https://example.org/w2' },
@@ -848,10 +848,10 @@ check(
   wordsW?.religious_eligibility === 'eligible' && wordsW?.religious_eligibility_text === 'Faith-based schools welcome' && same(wordsW?.applicants, ['school', 'teacher']) && wordsW?.amount === '$7,500',
   wordsW,
 );
-const webPrompt = (await mock.requests()).find((r) => r.prompt_id === 'web_discovery_v1')?.prompt ?? '';
+const webPrompt = (await mock.requests()).find((r) => r.prompt_id === 'web_discovery_v2')?.prompt ?? '';
 check('web discovery prompt asks for the funder\'s own words and who applies', webPrompt.includes('"religious_eligibility_text"') && webPrompt.includes('"applicants": ["who submits the application: school | parish | diocese | teacher | family | nonprofit"]'), webPrompt.slice(-1400));
 await mock.fixtures({
-  web_discovery_v1: {
+  web_discovery_v2: {
     text: JSON.stringify([
       { grant_name: 'Example Web Second Open Grant', funder: 'Example Web Fund 8', deadline: plusDays(20), url: 'https://example.org/w8' },
       { grant_name: 'Example Web Second Closed Grant', funder: 'Example Web Fund 9', status: 'Closed for 2026', url: 'https://example.org/w9' },

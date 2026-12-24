@@ -760,7 +760,7 @@ const tokenW = await guest();
 await saveKey(tokenW);
 await mock.reset();
 await mock.fixtures({
-  web_discovery_v1:
+  web_discovery_v2:
     'I verified these on the funders\' sites [1][2].\n\n' +
     JSON.stringify([
       {
@@ -811,7 +811,7 @@ check(
     webTutor?.geography === 'National' && webTutor?.last_verified === null && webTutor?.confidence === null,
   webTutor,
 );
-const webPrompt = (await mock.requests()).find((r) => r.prompt_id === 'web_discovery_v1')?.prompt ?? '';
+const webPrompt = (await mock.requests()).find((r) => r.prompt_id === 'web_discovery_v2')?.prompt ?? '';
 check(
   'web discovery prompt asks for religious_eligibility and the other new fields',
   webPrompt.includes('"religious_eligibility": "eligible | secular_purpose_only | excluded | unclear"') && webPrompt.includes('"deadline_notes"') &&
@@ -823,7 +823,7 @@ check(
   webPrompt.includes('Skip programs that exclude religious organizations, religious schools or private schools') && webPrompt.includes('"secular_purpose_only"'),
   webPrompt.slice(0, 1600),
 );
-await mock.fixtures({ web_discovery_v1: JSON.stringify([{ grant_name: 'Example Lone Excluded Grant', funder: 'Example Lone Fund', religious_eligibility: 'No' }]) });
+await mock.fixtures({ web_discovery_v2: JSON.stringify([{ grant_name: 'Example Lone Excluded Grant', funder: 'Example Lone Fund', religious_eligibility: 'No' }]) });
 const web2 = await call('POST', '/api/discovery/web-search', { token: tokenW, json: {} });
 check(
   'one excluded entry -> singular note, nothing saved',
