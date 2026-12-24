@@ -19,9 +19,10 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
+import { funderSite, html } from './funder-site.mts';
 import { api, call, check, finish, guest, repoRoot, saveKey, setupEnv, startMock } from './helpers.mts';
 
-setupEnv('finder-parsing');
+setupEnv('finder-parsing', { GRANTFINDER_ALLOW_LOCAL_FETCH: '1' });
 const mock = await startMock();
 
 // exceljs lives in frontend/node_modules; the test sits outside that folder.
@@ -807,32 +808,39 @@ check('keepOpenEligible: drops excluded, CLOSED and past-deadline grants (an "An
 const tokenW = await guest();
 await saveKey(tokenW);
 await mock.reset();
+const funders = await funderSite({
+  '/w1': html('Example Web Open Grant', 'Religious schools are eligible.'),
+  '/w2': html('Example Web Annual Grant', 'Applications are due every year on January 5.'),
+  '/w3': html('Example Web Words Grant', 'Faith-based schools welcome.', 'Schools and teachers may apply.', 'Each award is $7,500.'),
+  '/w8': html('Example Web Second Open Grant', 'We help schools.'),
+});
 await mock.fixtures({
   web_discovery_v2: {
     text: JSON.stringify([
-      { grant_name: 'Example Web Open Grant', funder: 'Example Web Fund 1', deadline: plusDays(50), status: 'OPEN', religious_eligibility: 'eligible', url: 'https://example.org/w1' },
-      { grant_name: 'Example Web Annual Grant', funder: 'Example Web Fund 2', deadline: 'Annual: January 5', url: 'https://example.org/w2' },
+      { grant_name: 'Example Web Open Grant', funder: 'Example Web Fund 1', deadline: plusDays(50), status: 'OPEN', religious_eligibility: 'eligible', url: funders.url('/w1') },
+      { grant_name: 'Example Web Annual Grant', funder: 'Example Web Fund 2', deadline: 'Annual: January 5', url: funders.url('/w2') },
       {
         grant_name: 'Example Web Words Grant', funder: 'Example Web Fund 3', deadline: 'Rolling', religious_eligibility: 'eligible',
-        religious_eligibility_text: 'Faith-based schools welcome', applicants: ['school', 'teacher'], amount: 7500, url: 'https://example.org/w3',
+        religious_eligibility_text: 'Faith-based schools welcome', applicants: ['school', 'teacher'], amount: 7500, url: funders.url('/w3'),
+        quotes: { religious_eligibility: 'Faith-based schools welcome.', applicants: 'Schools and teachers may apply.', amount: 'Each award is $7,500.' },
       },
-      { grant_name: 'Example Web Closed Grant', funder: 'Example Web Fund 4', deadline: plusDays(50), status: 'CLOSED', url: 'https://example.org/w4' },
-      { grant_name: 'Example Web Past Grant', funder: 'Example Web Fund 5', deadline: plusDays(-10), url: 'https://example.org/w5' },
-      { grant_name: 'Example Web Past Timed Grant', funder: 'Example Web Fund 6', deadline: `${plusDays(-3)}T17:00:00Z`, url: 'https://example.org/w6' },
-      { grant_name: 'Example Web Public Only Grant', funder: 'Example Web Fund 7', deadline: plusDays(50), religious_eligibility: 'Public schools only', url: 'https://example.org/w7' },
+      { grant_name: 'Example Web Closed Grant', funder: 'Example Web Fund 4', deadline: plusDays(50), status: 'CLOSED', url: 'https://w4.example/' },
+      { grant_name: 'Example Web Past Grant', funder: 'Example Web Fund 5', deadline: plusDays(-10), url: 'https://w5.example/' },
+      { grant_name: 'Example Web Past Timed Grant', funder: 'Example Web Fund 6', deadline: `${plusDays(-3)}T17:00:00Z`, url: 'https://w6.example/' },
+      { grant_name: 'Example Web Public Only Grant', funder: 'Example Web Fund 7', deadline: plusDays(50), religious_eligibility: 'Public schools only', url: 'https://w7.example/' },
     ]),
     web_searches: 1,
   },
 });
 const web1 = await call('POST', '/api/discovery/web-search', { token: tokenW, json: {} });
 check(
-  'web discovery: closed and past-deadline grants are skipped; the notes count them; "Ran 1 web search"; "AI verified" counts only saved ones',
+  'web discovery: closed and past-deadline grants are skipped; the notes count them; "Ran 1 web search"; only saved ones are counted as found',
   web1.status === 200 && web1.data.found === 3 && web1.data.added === 3 &&
     same(web1.data.notes, [
       'Ran 1 web search',
       "Skipped 1 grant that doesn't fund religious organizations",
       'Skipped 3 closed or past-deadline grants',
-      'AI verified 3 opportunities',
+      "Found 3 grants named on their funders' own pages, with only the facts that page proves",
     ]),
   web1.data,
 );
@@ -845,7 +853,7 @@ check(
 const wordsW = byName(grantsW, 'Example Web Words Grant');
 check(
   "web discovery: the funder's words, who applies and the amount as money are saved",
-  wordsW?.religious_eligibility === 'eligible' && wordsW?.religious_eligibility_text === 'Faith-based schools welcome' && same(wordsW?.applicants, ['school', 'teacher']) && wordsW?.amount === '$7,500',
+  wordsW?.religious_eligibility === 'eligible' && /^Faith-based schools welcome\.?$/.test(wordsW?.religious_eligibility_text) && same(wordsW?.applicants, ['school', 'teacher']) && wordsW?.amount === '$7,500',
   wordsW,
 );
 const webPrompt = (await mock.requests()).find((r) => r.prompt_id === 'web_discovery_v2')?.prompt ?? '';
@@ -853,18 +861,19 @@ check('web discovery prompt asks for the funder\'s own words and who applies', w
 await mock.fixtures({
   web_discovery_v2: {
     text: JSON.stringify([
-      { grant_name: 'Example Web Second Open Grant', funder: 'Example Web Fund 8', deadline: plusDays(20), url: 'https://example.org/w8' },
-      { grant_name: 'Example Web Second Closed Grant', funder: 'Example Web Fund 9', status: 'Closed for 2026', url: 'https://example.org/w9' },
+      { grant_name: 'Example Web Second Open Grant', funder: 'Example Web Fund 8', deadline: plusDays(20), url: funders.url('/w8') },
+      { grant_name: 'Example Web Second Closed Grant', funder: 'Example Web Fund 9', status: 'Closed for 2026', url: 'https://w9.example/' },
     ]),
     web_searches: 2,
   },
 });
 const web2 = await call('POST', '/api/discovery/web-search', { token: tokenW, json: {} });
 check(
-  'web discovery: singular notes ("1 closed or past-deadline grant", "1 opportunity"), plural searches',
-  web2.status === 200 && same(web2.data.notes, ['Ran 2 web searches', 'Skipped 1 closed or past-deadline grant', 'AI verified 1 opportunity']) && web2.data.found === 1,
+  'web discovery: singular notes ("1 closed or past-deadline grant", "1 grant"), plural searches',
+  web2.status === 200 && same(web2.data.notes, ['Ran 2 web searches', 'Skipped 1 closed or past-deadline grant', "Found 1 grant named on its funder's own page, with only the facts that page proves"]) && web2.data.found === 1,
   web2.data,
 );
 
+funders.close();
 mock.stop();
 finish();

@@ -266,7 +266,7 @@ const hit = (id: number, title: string, extra: Json = {}) => ({ id: String(id), 
 const NONPROFITS = [{ id: '12', description: 'Nonprofits having a 501(c)(3) status with the IRS, other than institutions of higher education' }, { id: '00', description: 'State governments' }];
 gov.hits.safety = [hit(401, 'Example Safe Schools'), hit(402, 'Example State Only'), hit(403, 'Example Forecast'), hit(404, 'Example Broken Record'), hit(405, 'Example Old Forecast'), hit(406, 'Example Blank Record'), hit(407, 'Example Secular Rule'), hit(408, 'Example Unknown Id')];
 gov.opportunities = {
-  401: opportunity(401, 'Example Safe Schools Program', 'EX-26-SAFE', {
+  401: opportunity(401, 'Example Safe Schools &ndash; Training &amp; Equipment', 'EX-26-SAFE', {
     responseDate: 'x', responseDateStr: `${DUE}-00-00-00`, awardCeiling: '150000', awardFloor: '1000', costSharing: true, applicantTypes: NONPROFITS,
     applicantEligibilityDesc: '<p>Faith-based organizations are eligible to apply.</p>', fundingDescLinkUrl: 'https://agency.example/safe',
   }),
@@ -283,7 +283,7 @@ let federal = await grantsOf(g.token);
 check('left out: not open to nonprofits (1), excludes religious (1), forecast long dead (1); the notes count each and say why', search.status === 200 && search.data.found === 5 &&
   search.data.notes.some((n: string) => /^Left out 1 opportunity that Grants\.gov lists as not open to nonprofits or private schools/.test(n)) && search.data.notes.some((n: string) => /^Left out 1 opportunity whose listing says religious/.test(n)) &&
   search.data.notes.some((n: string) => /^Left out 1 opportunity that already closed or were forecast/.test(n)) && search.data.notes.some((n: string) => /^Details couldn't be read for 2 opportunities/.test(n)), search.data);
-const safe = named(federal, 'Example Safe Schools Program');
+const safe = named(federal, 'Example Safe Schools \u2013 Training & Equipment');
 check(
   'the official record is stored: number, agency, synopsis, codes, text, award bounds in cents, match, dates, link',
   safe?.federal?.opportunity_number === 'EX-26-SAFE' && safe.federal.agency === 'Example Department of Safety' && safe.federal.synopsis === 'Funds safer buildings. Second paragraph.' &&

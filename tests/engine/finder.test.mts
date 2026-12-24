@@ -19,9 +19,10 @@ import { createRequire } from 'node:module';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 
+import { funderSite, html } from './funder-site.mts';
 import { api, call, check, finish, guest, repoRoot, saveKey, setupEnv, startMock } from './helpers.mts';
 
-setupEnv('finder');
+setupEnv('finder', { GRANTFINDER_ALLOW_LOCAL_FETCH: '1' });
 const mock = await startMock();
 
 // exceljs lives in frontend/node_modules; the test sits outside that folder.
@@ -759,23 +760,35 @@ check('GET /api/processing/match-results/:sessionId shows the same current detai
 const tokenW = await guest();
 await saveKey(tokenW);
 await mock.reset();
+// The funders' own pages: only what they say, word for word, is saved as fact.
+const STEM_DUE = plusDays(60);
+const longDate = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
+const funders = await funderSite({
+  '/stem': html('Example Verified STEM Grant', `Applications are due ${longDate(STEM_DUE)}.`, 'Awards are up to $20,000.', 'The median award is $8,000.', 'Catholic schools are eligible.', 'Applicants must be in Texas.', 'Letter of inquiry by January 15; full proposal by invitation'),
+  '/tutoring': html('Example Secular Tutoring Grant', 'Religious schools may apply for secular programs only.', 'We fund programs nationwide.'),
+});
 await mock.fixtures({
   web_discovery_v2:
     'I verified these on the funders\' sites [1][2].\n\n' +
     JSON.stringify([
       {
-        grant_name: 'Example Verified STEM Grant', funder: 'Example STEM Fund', category: 'catholic_school', deadline: '2027-02-15',
+        grant_name: 'Example Verified STEM Grant', funder: 'Example STEM Fund', category: 'catholic_school', deadline: STEM_DUE,
         deadline_notes: 'Letter of inquiry by January 15; full proposal by invitation', amount: 'Up to $20,000', typical_award: '$8,000 median',
         focus_areas: ['STEM labs', 'teacher training', 'STEM labs'], eligibility_notes: '501(c)(3) schools', religious_eligibility: 'eligible',
-        geography: 'Texas', last_verified: '2026-10-01', confidence: 'verified', sources: ['https://example.org/stem', 'javascript:alert(1)'],
-        url: 'https://example.org/stem', geo_qualified: 'Yes', funds_for: ['technology'],
+        geography: 'Texas', last_verified: '2026-10-01', confidence: 'verified', sources: ['https://made-up.example/x', 'javascript:alert(1)'],
+        url: funders.url('/stem'), applicants: ['school'], geo_qualified: 'Yes', funds_for: ['technology'],
+        quotes: {
+          deadline: `Applications are due ${longDate(STEM_DUE)}.`, amount: 'Awards are up to $20,000.', typical_award: 'The median award is $8,000.',
+          religious_eligibility: 'Catholic schools are eligible.', applicants: 'Catholic schools are eligible.', geography: 'Applicants must be in Texas.',
+        },
       },
       {
         grant_name: 'Example Secular Tutoring Grant', funder: 'Example Tutoring Fund', category: 'non_catholic', religious_eligibility: 'secular_purpose_only',
-        typical_award: 'Not published', focus_areas: 'tutoring, after-school (grades 3-5, 6-8)', geography: 'National', url: 'https://example.org/tutoring',
+        typical_award: 'Not published', focus_areas: 'tutoring, after-school (grades 3-5, 6-8)', geography: 'National', url: funders.url('/tutoring'),
+        quotes: { religious_eligibility: 'Religious schools may apply for secular programs only.', geography: 'We fund programs nationwide.' },
       },
-      { grant_name: 'Example Excluded Grant', funder: 'Example Secular Fund', religious_eligibility: 'excluded', url: 'https://example.org/excluded' },
-      { grant_name: 'Example Plain Words Excluded Grant', funder: 'Example Other Fund', religious_eligibility: 'Religious organizations are not eligible', url: 'https://example.org/excluded2' },
+      { grant_name: 'Example Excluded Grant', funder: 'Example Secular Fund', religious_eligibility: 'excluded', url: 'https://excluded.example/' },
+      { grant_name: 'Example Plain Words Excluded Grant', funder: 'Example Other Fund', religious_eligibility: 'Religious organizations are not eligible', url: 'https://excluded2.example/' },
     ]),
 });
 const web1 = await call('POST', '/api/discovery/web-search', { token: tokenW, json: {} });
@@ -785,8 +798,8 @@ check(
   web1.data,
 );
 check(
-  'web discovery notes say the 2 were skipped, then "AI verified 2"',
-  web1.data?.notes?.includes("Skipped 2 grants that don't fund religious organizations") && web1.data?.notes?.includes('AI verified 2 opportunities'),
+  'web discovery notes say the 2 were skipped, then that 2 were found on their own pages',
+  web1.data?.notes?.includes("Skipped 2 grants that don't fund religious organizations") && web1.data?.notes?.includes("Found 2 grants named on their funders' own pages, with only the facts that page proves"),
   web1.data?.notes,
 );
 const grantsW = await grantsOf(tokenW);
@@ -797,18 +810,18 @@ check(
 );
 const webStem = grantsW.find((g) => g.grant_name === 'Example Verified STEM Grant');
 check(
-  'a web grant is saved with its new fields (deadline notes, typical award, priorities deduplicated, eligibility, geography, verified date, confidence)',
+  'a web grant is saved with its new fields (deadline notes, typical award, priorities deduplicated, eligibility, geography, confidence), checked today whatever date the answer gave',
   webStem?.deadline_notes === 'Letter of inquiry by January 15; full proposal by invitation' && webStem?.typical_award === '$8,000 median' &&
     same(webStem?.focus_areas, ['STEM labs', 'teacher training']) && webStem?.religious_eligibility === 'eligible' && webStem?.geography === 'Texas' &&
-    webStem?.last_verified === '2026-10-01' && webStem?.confidence === 'verified' && webStem?.source === 'web_discovery',
+    webStem?.last_verified === today && webStem?.confidence === 'verified' && webStem?.source === 'web_discovery',
   webStem,
 );
-check('web grant sources keep only http(s) links', same(webStem?.sources, ['https://example.org/stem']), webStem?.sources);
+check("web grant sources are the page that was read, not the answer's own list", same(webStem?.sources, [funders.url('/stem')]), webStem?.sources);
 const webTutor = grantsW.find((g) => g.grant_name === 'Example Secular Tutoring Grant');
 check(
   'a secular-purpose web grant is kept; "Not published" award dropped; text priorities split (parentheses kept)',
   webTutor?.religious_eligibility === 'secular_purpose_only' && webTutor?.typical_award === null && same(webTutor?.focus_areas, ['tutoring', 'after-school (grades 3-5, 6-8)']) &&
-    webTutor?.geography === 'National' && webTutor?.last_verified === null && webTutor?.confidence === null,
+    webTutor?.geography === 'National' && webTutor?.last_verified === today && webTutor?.confidence === 'partial',
   webTutor,
 );
 const webPrompt = (await mock.requests()).find((r) => r.prompt_id === 'web_discovery_v2')?.prompt ?? '';
@@ -828,10 +841,11 @@ const web2 = await call('POST', '/api/discovery/web-search', { token: tokenW, js
 check(
   'one excluded entry -> singular note, nothing saved',
   web2.status === 200 && web2.data.found === 0 && web2.data.added === 0 && web2.data.notes.includes("Skipped 1 grant that doesn't fund religious organizations") &&
-    web2.data.notes.includes('AI verified 0 opportunities') && (await grantsOf(tokenW)).length === 2,
+    !web2.data.notes.some((n: string) => /^Found|^Saved/.test(n)) && (await grantsOf(tokenW)).length === 2,
   web2.data,
 );
 await mock.reset();
+funders.close();
 
 // Grants.gov listings are national and say nothing about religious eligibility.
 const govServer = http.createServer((req, res) => {

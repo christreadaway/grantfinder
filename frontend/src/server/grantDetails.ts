@@ -167,6 +167,7 @@ const EXCLUDED: RegExp[] = [
   /(?:\bnot|n't)\s+(?:open|available)\s+(?:to|for)\b/,
   /(?:\bnot|n't)\s+(?:accept|consider)\w*/,
   /\b(?:do|does|did|will|would|can|could|may|shall)(?:\s+not|n't)\s+(?:fund|support|award|make\s+(?:grants?|awards?)|give|grant)\b/,
+  /\bno\s+longer\s+(?:funds?|supports?|awards?|gives?|grants?|accepts?|considers?|makes?\s+(?:grants?|awards?))\b/,
   /\b(?:won't|wont|cannot|can't)\s+(?:fund|support|award|make\s+(?:grants?|awards?)|give|grant|accept|consider)\b/,
   /\b(?:cannot|can't|can\s+not|may\s+not|must\s+not|not\s+able\s+to|unable\s+to)\s+(?:apply|receive|be\s+funded|participate|qualify|benefit)\b/,
   /\b(?:do|does|will)(?:\s+not|n't)\s+qualify\b/,

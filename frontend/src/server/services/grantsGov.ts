@@ -23,6 +23,9 @@ import { cleanUrl, newGrantId, parseStatus, textOf } from './grantRecord';
 /** Default search terms for a Catholic parish/school when the profile gives nothing more specific. */
 export const DEFAULT_GRANTS_GOV_KEYWORDS = ['nonprofit security', 'private school education', 'faith-based community'];
 
+/** Titles arrive with HTML entities in them ("Job Fair &ndash; Third Edition"). */
+const unescaped = (text: string) => text.replace(/&#?\w{1,10};/g, (entity) => cheerio.load(entity).root().text());
+
 /** The Search2 endpoint. GRANTS_GOV_API_URL in the environment overrides it (tests use a local fake). */
 export function grantsGovUrl(): string {
   return (process.env.GRANTS_GOV_API_URL || '').trim() || GRANTS_GOV_API_URL;
@@ -206,7 +209,7 @@ export async function searchGrantsGov(
     for (const raw of outcome.rows) {
       const hit = asRecord(raw);
       const id = textOf(hit.id);
-      const title = textOf(hit.title);
+      const title = unescaped(textOf(hit.title));
       if (!id || !title || seen.has(id)) continue;
       seen.add(id);
       hits.push({
@@ -259,7 +262,7 @@ export function readOpportunity(payload: Record<string, unknown>): { federal: Fe
   const forecast = !data.synopsis && Boolean(data.forecast);
   const source = asRecord(data.synopsis ?? data.forecast);
   const id = textOf(data.id);
-  const title = textOf(data.opportunityTitle);
+  const title = unescaped(textOf(data.opportunityTitle));
   if (!id || !title || !Object.keys(source).length) return null;
   const agency = textOf(asRecord(data.agencyDetails).agencyName) || textOf(asRecord(source.agencyDetails).agencyName) || textOf(asRecord(data.topAgencyDetails).agencyName);
   const codes = (Array.isArray(source.applicantTypes) ? source.applicantTypes : [])

@@ -1630,6 +1630,18 @@ async function basics(browser) {
     return;
   }
 
+  await step('Grant step: starter database freshness, and adding a grant from a link', async () => {
+    const line = await page.locator('[data-starter-freshness]').first().innerText();
+    check('the page says when the starter database was last researched and how many days ago', /last researched on [A-Z][a-z]+ \d{1,2}, \d{4} \((today|\d+ days? ago)\)/.test(line), line);
+    await page.getByLabel("Link to a funder's grant page").fill('not a web address');
+    await page.getByRole('button', { name: 'Add from link' }).click();
+    const problem = page.getByText(/Paste the full web address of the grant's page/).first();
+    await problem.waitFor({ timeout: 15000 });
+    check('a link that is not a web address gets a plain message', true);
+    check('there is a button to re-check the most urgent grants', (await page.getByRole('button', { name: /Check my 10 most urgent grants/ }).count()) === 1);
+    if (process.env.E2E_SHOT) await page.screenshot({ path: process.env.E2E_SHOT, fullPage: true });
+  });
+
   await step('AI Web Discovery adds grants', async () => {
     const before = await requestCount();
     const { seen } = await watchStatus(page, async () => {

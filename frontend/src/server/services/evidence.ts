@@ -365,7 +365,8 @@ function withoutClaims(grant: Grant): Grant {
 export function unconfirmedLead(userId: string, source: string, entry: Record<string, unknown>, why: string): Grant | null {
   const made = makeGrant(userId, source, entry);
   if (!made) return null;
-  const claims = claimsIn(entry).filter((claim) => claim.field !== 'status');
+  const claims: Array<{ field: string; value: string }> = claimsIn(entry).filter((claim) => claim.field !== 'status');
+  for (const field of ['eligibility_notes', 'deadline_notes'] as const) if (made[field]) claims.push({ field, value: made[field] });
   const reported = claims.map((claim) => `${claimLabel(claim.field)}: ${clip(claim.value, 120)}`).join('; ');
   const unconfirmed: UnconfirmedClaim[] = claims.map((claim) => ({ field: claim.field, value: clip(claim.value, 300), reason: why }));
   return {

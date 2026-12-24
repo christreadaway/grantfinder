@@ -293,7 +293,7 @@ check(
 );
 check(
   'Grants.gov notes stay in keyword order even though the searches ran at once',
-  JSON.stringify(govNotes.map((n) => /^Search '(.+?)'/.exec(n)?.[1])) === JSON.stringify(['slow search one', 'school security', 'slow search two', 'food pantry']),
+  JSON.stringify(govNotes.map((n) => /^Search '(.+?)'/.exec(n)?.[1]).filter(Boolean)) === JSON.stringify(['slow search one', 'school security', 'slow search two', 'food pantry']),
   govNotes,
 );
 
