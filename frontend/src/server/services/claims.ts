@@ -15,6 +15,7 @@ import crypto from 'node:crypto';
 import { asRecord, asString, asStringList } from '../json';
 import type { ClaimCheckView, ClaimFlag, ClaimsReview, ClaimState, SectionDraft, UncoveredFigure } from '../types';
 import type { EvidenceItem } from './facts';
+import { mismatch, NEGATIVE, stemList } from './claimCompare';
 import { findFigures, hasFigure, type Figure } from './figures';
 
 const FACT_ID = /fact_[0-9a-f]{10}/g;
@@ -49,16 +50,9 @@ export function sentencesOf(text: string): string[] {
   return out;
 }
 
-const STOP = new Set(
-  'about above after also among and any are because been before being below both but can could did does each else ever every for from get had has have her here his how into its just like many may more most much must nor off one only other our out over own per shall she should some such than that the their them then there these they this those through too under until upon use very was way were what when where which while who whom whose why will with within would you your'.split(' '),
-);
 const plain = (text: string) => text.normalize('NFKD').replace(/\p{M}+/gu, '');
 
-/** Meaningful words, cut to five letters so "families" and "family" agree. */
-function stems(text: string): Set<string> {
-  const words = plain(text).toLowerCase().match(/\p{L}{3,}/gu) ?? [];
-  return new Set(words.filter((word) => !STOP.has(word)).map((word) => word.slice(0, 5)));
-}
+const stems = (text: string) => new Set(stemList(text));
 
 function overlap(claim: string, text: string, wanted = stems(claim), have = stems(text)): number {
   if (!wanted.size) return 1;
@@ -100,7 +94,6 @@ interface Verdict {
   reason: string | null;
 }
 
-const NEGATIVE = /\b(?:no|not|never|none|without|lacks?|cannot|\p{L}+n['\u2019]t)\b/iu;
 const quoteList = (items: string[]) => items.map((item) => `"${item}"`).join(', ');
 
 /** Capitalized names inside a claim (not its first word) that the cited facts never mention. */
@@ -111,7 +104,7 @@ function missingNames(claim: string, facts: string): string[] {
 }
 
 /** Compare a claim with the facts it cites. Pure. */
-export function verifyClaim(claim: string, sentence: string | null, cited: EvidenceItem[], unknownRefs: string[] = []): Verdict {
+export function verifyClaim(claim: string, sentence: string | null, cited: EvidenceItem[], unknownRefs: string[] = [], ownName = ''): Verdict {
   if (sentence === null) return { state: 'needs_review', reason: 'These words are no longer in the section.' };
   if (!cited.length) {
     return {
@@ -119,7 +112,8 @@ export function verifyClaim(claim: string, sentence: string | null, cited: Evide
       reason: unknownRefs.length ? 'It cites a fact that is not in your profile, answers, documents or budget.' : 'No supporting evidence in profile',
     };
   }
-  const facts = cited.map((item) => `${item.label}: ${item.text}`).join('\n');
+  const texts = cited.map((item) => `${item.label}: ${item.text}`);
+  const facts = texts.join('\n');
   const missing = findFigures(claim).filter((figure) => !cited.some((item) => hasFigure(figure, `${item.label}: ${item.text}`)));
   if (missing.length) {
     return { state: 'unsupported', reason: `The cited fact does not say ${quoteList(Array.from(new Set(missing.map((figure) => figure.raw))))}.` };
@@ -127,17 +121,22 @@ export function verifyClaim(claim: string, sentence: string | null, cited: Evide
   if (findFigures(claim).some((figure) => !hasFigure(figure, sentence))) {
     return { state: 'needs_review', reason: 'The numbers in this claim are not the ones in its sentence.' };
   }
-  if (overlap(claim, sentence) < 0.34 || NEGATIVE.test(claim) !== NEGATIVE.test(sentence)) {
+  if (overlap(claim, sentence) < 0.34 || NEGATIVE.test(claim) !== NEGATIVE.test(sentence) || (claim !== sentence && mismatch(claim, [sentence]))) {
     return { state: 'needs_review', reason: 'This claim is worded differently from its sentence. Check the sentence itself.' };
   }
   if (NEGATIVE.test(claim) !== NEGATIVE.test(facts)) {
     return { state: 'needs_review', reason: 'One of these says "no" or "not" and the other does not. Check that the fact really says this.' };
   }
-  const names = missingNames(claim, facts);
+  const problem = mismatch(claim, texts);
+  if (problem) return { state: 'needs_review', reason: problem };
+  // The organization's own name needs no fact of its own.
+  const names = missingNames(claim, `${facts}\n${ownName}`);
   if (names.length) return { state: 'needs_review', reason: `The cited fact does not mention ${quoteList(names.slice(0, 3))}.` };
   if (overlap(claim, facts) < 0.34) return { state: 'needs_review', reason: 'The cited fact uses different words. Check that it really says this.' };
   return { state: 'supported', reason: null };
 }
+
+const ownName = (evidence: Map<string, EvidenceItem>) => [...evidence.values()].find((item) => item.label === 'Organization name')?.text ?? '';
 
 /** A stored claim as it stands today: older shapes are filled in, and its state is worked out again. */
 function liveClaim(stored: ClaimFlag, index: number, sentences: Set<string>, evidence: Map<string, EvidenceItem>): ClaimFlag {
@@ -173,7 +172,7 @@ function liveClaim(stored: ClaimFlag, index: number, sentences: Set<string>, evi
   }
   if (base.decision === 'confirmed') return as({ state: 'confirmed_by_person', reason: null });
   if (base.decision === 'wrong') return as({ state: 'unsupported', reason: 'You marked this as wrong. Change the text.' });
-  return as(verifyClaim(claim, sentence, ids.map((id) => evidence.get(id) as EvidenceItem), base.unknown_refs));
+  return as(verifyClaim(claim, sentence, ids.map((id) => evidence.get(id) as EvidenceItem), base.unknown_refs, ownName(evidence)));
 }
 
 function clip(text: string, max: number): string {
@@ -190,7 +189,11 @@ export function uncoveredFigures(text: string, claims: ClaimFlag[]): UncoveredFi
     const covering = claims.filter((claim) => claim.sentence === sentence && !claim.stale).map((claim) => claim.claim);
     const seen = new Set<string>();
     for (const figure of figures) {
-      if (seen.has(figure.raw) || covering.some((claim) => hasFigure(figure, claim))) continue;
+      if (seen.has(figure.raw)) continue;
+      // "240 students and 240 families" is two statements: one claim about 240 does not cover both.
+      const same = (list: Figure[]) => list.filter((other) => other.kind === figure.kind && other.value === figure.value).length;
+      const backed = covering.filter((claim) => hasFigure(figure, claim));
+      if (backed.length && (same(figures) < 2 || backed.reduce((sum, claim) => sum + same(findFigures(claim)), 0) > 1)) continue;
       seen.add(figure.raw);
       out.push({ figure: figure.raw, sentence });
     }

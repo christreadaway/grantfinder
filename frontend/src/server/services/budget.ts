@@ -24,6 +24,7 @@ export function budgetView(budget: ApplicationBudget): BudgetView {
   // Rounded up to the cent: a match a fraction of a cent short is still short.
   const matchRequired = budget.match_rate_bps === null ? null : Number((BigInt(basis) * BigInt(budget.match_rate_bps) + BigInt(9999)) / BigInt(10_000));
   const problems: string[] = [];
+  if (!budget.lines.length && budget.stated_total_cents) problems.push(`The project costs ${formatCents(budget.stated_total_cents)}, but the budget has no lines. Add them.`);
   if (budget.lines.length) {
     const cap = budget.request_cap_cents;
     if (!requested) problems.push('No line asks the funder for money. Enter the amount you are requesting.');

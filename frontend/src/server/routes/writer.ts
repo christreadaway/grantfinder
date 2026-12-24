@@ -29,6 +29,7 @@ import { logger } from '../log';
 import { privateTerms } from '../privateTerms';
 import { redactReport } from '../redact';
 import { getApplication, getProfile, listApplications, updateProfile } from '../repo';
+import { textHash } from '../services/claims';
 import { cutText, getGrantOrFoundation } from '../services/ai';
 import { documentExtension, extractDocumentText, INVALID_DOCUMENT_TYPE, isAllowedDocument } from '../services/documents';
 import type { Router } from '../router';
@@ -48,6 +49,7 @@ import {
   funderRecordView,
   hasFunderMaterial,
   limitsFor,
+  liveApplication,
   loadApplication,
   loadWriterProfile,
   MAX_SECTION_CHARS,
@@ -68,6 +70,8 @@ import { buildPreflight, loadPackage, refusal, unfinishedList } from '../service
 import { registerSubmissionRoutes } from './writerSubmission';
 import {
   createApplicationIfNew,
+  getAttachments,
+  getBudget,
   getFitAnalysis,
   getFunderRecord,
   getGaps,
@@ -146,7 +150,7 @@ async function createApplication(ctx: RequestContext): Promise<Application> {
   const appId = applicationIdFor(user.id, grant.id);
   const existing =
     (await getApplication(user.id, appId)) ?? (await listApplications(user.id)).find((app) => app.grant_id === grant.id) ?? null;
-  if (existing) return withUrgency(existing);
+  if (existing) return liveApplication(user.id, existing);
 
   const now = new Date().toISOString();
   const app: Application = withUrgency({
@@ -167,7 +171,7 @@ async function createApplication(ctx: RequestContext): Promise<Application> {
   if (!(await createApplicationIfNew(app))) {
     // Someone (a double click) created it a moment ago: reopen theirs.
     const winner = await getApplication(user.id, appId);
-    if (winner) return withUrgency(winner);
+    if (winner) return liveApplication(user.id, winner);
     logger.error('application_create_conflict', { app_id: appId, user_id: user.id, grant_id: grant.id });
     throw new HttpError(503, "Couldn't save the new application just now. Please try again.");
   }
@@ -184,7 +188,8 @@ async function createApplication(ctx: RequestContext): Promise<Application> {
 async function listUserApplications(ctx: RequestContext): Promise<Application[]> {
   const user = await ctx.user();
   const apps = await listApplications(user.id);
-  return apps.sort((a, b) => a.created_at.localeCompare(b.created_at)).map(withUrgency);
+  const sorted = apps.sort((a, b) => a.created_at.localeCompare(b.created_at));
+  return Promise.all(sorted.map((app) => liveApplication(user.id, app)));
 }
 
 /** Full application state: everything the writer page needs in one call. */
@@ -527,6 +532,10 @@ async function confirmStrategy(ctx: RequestContext): Promise<Application> {
   const app = await loadApplication(user.id, ctx.params.appId);
   const analysis = await getFitAnalysis(user.id, app.id);
   if (!analysis) throw new HttpError(400, WRITER_MESSAGES.fitFirst);
+  // "previous" is the strategy the page showed: another tab's words are never replaced unseen.
+  if (body.previous !== undefined && (body.previous || null) !== (app.strategy || null) && strategy?.trim() !== app.strategy?.trim()) {
+    throw new HttpError(409, 'The strategy was changed somewhere else, so yours was not saved yet. Read the saved one below, then save again to replace it.');
+  }
   const updated = await touchApplication(user.id, app.id, {
     strategy: strategy && strategy.trim() ? strategy : analysis.recommended_strategy,
     strategy_confirmed: true,
@@ -534,7 +543,7 @@ async function confirmStrategy(ctx: RequestContext): Promise<Application> {
   });
   if (!updated) throw new HttpError(404, WRITER_MESSAGES.appNotFound);
   logger.info('strategy_confirmed', { correlation_id: app.correlation_id, app_id: app.id });
-  return withUrgency(updated);
+  return liveApplication(user.id, updated);
 }
 
 // =============================================================================
@@ -584,10 +593,16 @@ async function recordIntakeAnswer(ctx: RequestContext): Promise<Record<string, u
   await loadWriterProfile(user.id);
 
   let answered = null as IntakeRequest | null;
+  let earlier = null as IntakeRequest | null;
   await updateIntakeRequests(user.id, app.id, (requests) => {
     answered = null;
     const index = requests.findIndex((request) => request.id === ctx.params.requestId);
     if (index < 0) return undefined;
+    earlier = requests[index];
+    // Two tabs: the second answer never replaces the first one unseen. Correcting it on purpose says so.
+    if (['answered', 'confirmed_gap'].includes(earlier.status) && earlier.response !== response && body.replace !== true) {
+      throw new HttpError(409, 'This request already has an answer. Reload the page to read it, then use "Change this answer" to replace it.');
+    }
     const next: IntakeRequest = { ...requests[index], response, status: confirmedGap ? 'confirmed_gap' : 'answered' };
     requests[index] = next;
     answered = next;
@@ -602,27 +617,22 @@ async function recordIntakeAnswer(ctx: RequestContext): Promise<Record<string, u
     current.map((gap): Gap => (gapIds.has(gap.id) ? { ...gap, status: confirmedGap ? 'confirmed_gap' : 'answered', answer: response } : gap)),
   );
 
-  if (!confirmedGap) {
-    // Compounding asset: the answer enriches the shared profile.
-    await updateProfile(user.id, (profile) =>
-      profile
-        ? {
-            ...profile,
-            evidence: [
-              ...profile.evidence,
-              {
-                id: newId('ev'),
-                type: 'stakeholder_answer',
-                summary: response,
-                source_ref: `${request.stakeholder_role} via intake for ${app.grant_name}`,
-                linked_programs: [],
-              },
-            ],
-            sources: [...profile.sources, `Stakeholder answer: ${request.stakeholder_role}`],
-          }
-        : undefined,
-    );
-  }
+  // Compounding asset: the answer enriches the shared profile. A corrected answer replaces the
+  // earlier one there, so a figure the person took back can't go on backing claims.
+  const sourceRef = `${request.stakeholder_role} via intake for ${app.grant_name}`;
+  const before = earlier?.status === 'answered' ? earlier.response : null;
+  const isEarlier = (item: Record<string, unknown>) =>
+    item.type === 'stakeholder_answer' && (item.request_id === request.id || (before !== null && item.request_id === undefined && item.summary === before && String(item.source_ref).startsWith(`${request.stakeholder_role} via intake`)));
+  await updateProfile(user.id, (profile) => {
+    if (!profile || (confirmedGap && !profile.evidence.some(isEarlier))) return undefined;
+    const evidence = profile.evidence.filter((item) => !isEarlier(item));
+    if (confirmedGap) return { ...profile, evidence };
+    return {
+      ...profile,
+      evidence: [...evidence, { id: newId('ev'), type: 'stakeholder_answer', summary: response, source_ref: sourceRef, linked_programs: [], request_id: request.id }],
+      sources: Array.from(new Set([...profile.sources, `Stakeholder answer: ${request.stakeholder_role}`])),
+    };
+  });
   await touchApplication(user.id, app.id);
   logger.info('intake_answered', {
     correlation_id: app.correlation_id,
@@ -766,6 +776,7 @@ async function editSectionRoute(ctx: RequestContext): Promise<SectionDraft> {
   if (raw !== undefined && raw !== null && typeof raw !== 'string') throw new HttpError(422, 'Field "text" must be text.');
   const text = normalizeLineBreaks(typeof raw === 'string' ? raw : '');
   if (!text.trim()) throw new HttpError(400, WRITER_MESSAGES.sectionTextEmpty);
+  const seen = optionalString(body, 'text_hash');
   const chars = countChars(text);
   if (chars > MAX_SECTION_CHARS) {
     throw new HttpError(
@@ -784,6 +795,10 @@ async function editSectionRoute(ctx: RequestContext): Promise<SectionDraft> {
   const [spec, profile] = await Promise.all([getGrantSpec(user.id, app.grant_id), getProfile(user.id)]);
   let changed = false as boolean;
   const saved = await updateSectionDraft(user.id, app.id, sectionId, (draft) => {
+    // Saved from a page that never saw the text it would replace (another tab, or a redraft).
+    if (seen !== null && seen !== textHash(draft.current_draft)) {
+      throw new HttpError(409, `"${draft.title}" was changed somewhere else after this page showed it, so nothing was saved yet. The newer text is shown now, and anything you typed is still here. Compare the two, then save again.`);
+    }
     changed = normalizeLineBreaks(draft.current_draft) !== text;
     return changed ? applyHandEdit(draft, text, limitsFor(draft, spec), profile) : undefined;
   });
@@ -1017,7 +1032,20 @@ async function debugBundle(ctx: RequestContext): Promise<{ bundle_markdown: stri
       lines.push(`- [${job.finished_at || job.updated_at}] step ${job.kind} (${job.id}): HTTP ${job.error?.status ?? '?'} ${job.error?.detail ?? ''}`);
     }
   }
-  return { bundle_markdown: redactReport(lines.join('\n'), await privateTerms(user)) };
+  // A failed step's message can quote this application's own words.
+  const terms = await privateTerms(user);
+  const [budget, attachments] = await Promise.all([getBudget(user.id, app.id), getAttachments(user.id, app.id)]);
+  terms.content.push(
+    ...[
+      app.strategy, analysis?.recommended_strategy, app.submission?.receipt, funder?.notes_text,
+      ...gaps.flatMap((gap) => [gap.description, gap.answer]),
+      ...intake.flatMap((request) => [request.framing, request.response, request.email_packet]),
+      ...drafts.flatMap((draft) => [draft.current_draft, ...draft.claims.map((claim) => claim.claim)]),
+      ...(budget?.lines ?? []).flatMap((line) => [line.description, line.note]),
+      ...(attachments?.items ?? []).flatMap((item) => [item.location, item.note]),
+    ].filter((words): words is string => Boolean(words?.trim())),
+  );
+  return { bundle_markdown: redactReport(lines.join('\n'), terms) };
 }
 
 /** In-app log surface: this user's recent AI calls (newest first). */

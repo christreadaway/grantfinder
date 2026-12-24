@@ -25,6 +25,8 @@ import ClaimsPanel from './ClaimsPanel';
 import SubmissionCard from './SubmissionCard';
 import type { StepRunner } from './steps';
 import PasteMaterial from '../PasteMaterial';
+import { readableDay } from '@/server/lifecycle/money';
+import { NEEDS_INPUT } from '@/server/services/checklistKey';
 import type {
   Application, AttachmentItem, BudgetView, FitAnalysis, FunderProfile, FunderRecordView, Gap, GrantSpec, IntakeRequest, Preflight, RequiredSection, Scorecard, SectionDraft,
 } from '@/server/types';
@@ -191,9 +193,6 @@ function webUrl(text: string): string | null {
     return null;
   }
 }
-
-/** "[NEEDS INPUT: ...]" markers drafting leaves where a fact was missing (same pattern as services/writer.ts). */
-const NEEDS_INPUT = /\[NEEDS INPUT[^\]]*\]/gi;
 
 /** Long funder questions fold away. */
 const LONG_PROMPT = 220;
@@ -512,6 +511,11 @@ function WriterInner({ appId }: { appId: string | null }) {
   const [materialAdded, setMaterialAdded] = useState(false);
   // Names added on this page, so a second paste never shows up under the same name.
   const [materialNames, setMaterialNames] = useState<string[]>([]);
+  /** Requests whose recorded answer the person is changing. */
+  const [reanswering, setReanswering] = useState<Record<string, true>>({});
+  /** Budget lines or attachments typed but not saved yet: the files would not have them. */
+  const [unsavedLists, setUnsavedLists] = useState<Record<string, string>>({});
+  const noteUnsaved = useCallback((id: string, what: string | null) => setUnsavedLists((current) => (what ? (current[id] === what ? current : { ...current, [id]: what }) : without(current, id))), []);
   const [emailCopy, setEmailCopy] = useState<Record<string, 'copied' | 'failed'>>({});
 
   // Live status lines from background jobs ("Drafting section 2 of 6: Need")
@@ -544,14 +548,14 @@ function WriterInner({ appId }: { appId: string | null }) {
 
   // Closing or reloading the tab with an unsaved edit asks first.
   useEffect(() => {
-    if (!hasUnsavedEdits) return;
+    if (!hasUnsavedEdits && !Object.keys(unsavedLists).length) return;
     const warn = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = ''; // older browsers show the prompt only when this is set
     };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [hasUnsavedEdits]);
+  }, [hasUnsavedEdits, unsavedLists]);
 
   const applyState = useCallback((data: WriterState) => {
     setState(data);
@@ -703,9 +707,12 @@ function WriterInner({ appId }: { appId: string | null }) {
   const strengthLeads = analysis?.strength_leads || [];
   const unsavedTitles = unsavedEdits.map((s) => s.title).join(', ');
   const unsavedWhere = unsavedEdits.length === 1 ? 'that section' : 'those sections';
+  const unsavedList = Array.from(new Set(Object.values(unsavedLists))).join(' and ');
   const unsavedExportMessage = hasUnsavedEdits
     ? `Unsaved changes in ${unsavedTitles}: click Save on ${unsavedWhere} (or Cancel) before you export.`
-    : '';
+    : unsavedList
+      ? `Unsaved changes in ${unsavedList}: save them before you export or approve, because the files hold only what is saved.`
+      : '';
   const funderRecord = state.funder_profile ?? null;
   const funderFiles = funderRecord?.source_files ?? [];
   const canBuildFunder = Boolean(funderNotes.trim() || funderFiles.length || (funderRecord?.research_chars ?? 0) > 0);
@@ -900,7 +907,7 @@ function WriterInner({ appId }: { appId: string | null }) {
   /** Every drafting button: saves an edited strategy first, then drafts. */
   const draftSections = (sectionId?: string, onlyMissing = false) =>
     run('draft', async () => {
-      if (strategyChanged) await api.confirmStrategy(appId, strategyText);
+      if (strategyChanged) await api.confirmStrategy(appId, strategyText, app.strategy ?? null);
       return api.draftSections(appId, sectionId, onlyMissing);
     });
 
@@ -941,7 +948,7 @@ function WriterInner({ appId }: { appId: string | null }) {
       setEditBases((current) => ({ ...current, [s.section_id]: s.current_draft }));
     }
     return forSection(s.section_id, async () => {
-      const ok = await run('edit', () => api.editSection(appId, s.section_id, own(edits, s.section_id) ?? ''), () => `Saved your edit to "${s.title}".`);
+      const ok = await run('edit', () => api.editSection(appId, s.section_id, own(edits, s.section_id) ?? '', s.claim_check?.text_hash), () => `Saved your edit to "${s.title}".`);
       if (ok) closeEdit(s.section_id);
       return ok;
     });
@@ -959,14 +966,17 @@ function WriterInner({ appId }: { appId: string | null }) {
   const restoreVersion = (s: SectionDraft, text: string) => {
     if (!window.confirm(`Put this earlier version back as the text of "${s.title}"? The current text is kept in the earlier versions.`)) return;
     void forSection(s.section_id, () =>
-      run('restore', () => api.editSection(appId, s.section_id, text), () => `Restored an earlier version of "${s.title}".`),
+      run('restore', () => api.editSection(appId, s.section_id, text, s.claim_check?.text_hash), () => `Restored an earlier version of "${s.title}".`),
     );
   };
 
   const recordAnswer = async (req: IntakeRequest, confirmedGap: boolean) => {
     const typed = intakeAnswers[req.id] || '';
-    const ok = await run('answer', () => api.answerIntake(appId, req.id, confirmedGap ? typed || "We don't have that." : typed, confirmedGap));
-    if (ok) setIntakeAnswers((current) => without(current, req.id));
+    const ok = await run('answer', () => api.answerIntake(appId, req.id, confirmedGap ? typed || "We don't have that." : typed, confirmedGap, own(reanswering, req.id)));
+    if (ok) {
+      setIntakeAnswers((current) => without(current, req.id));
+      setReanswering((current) => without(current, req.id));
+    }
   };
 
   const captureVoice = async () => {
@@ -1077,7 +1087,7 @@ function WriterInner({ appId }: { appId: string | null }) {
           <span className={`text-xs ${s.over_limit ? 'text-red-400' : 'text-gray-500'}`}>
             {s.word_count} words{limits?.word_limit ? ` / ${limits.word_limit} max` : ''}
             {limits?.char_limit ? ` · ${s.char_count} / ${limits.char_limit} characters` : ''}
-            {s.over_limit && ' — OVER LIMIT'}
+            {s.over_limit && ' · OVER LIMIT'}
           </span>
         </div>
         {limits?.prompt ? <FunderAsks prompt={limits.prompt} /> : null}
@@ -1212,13 +1222,13 @@ function WriterInner({ appId }: { appId: string | null }) {
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <h1 className="text-2xl font-bold">{app.grant_name}</h1>
-            <p className="text-gray-400">{app.funder} · Deadline: {app.deadline || 'check guidelines'}</p>
+            <p className="text-gray-400">{app.funder} · Deadline: {readableDay(app.deadline ?? null) || 'check guidelines'}</p>
           </div>
           <div className="text-right space-y-1">
             <span className="text-xs bg-gray-800 rounded px-2 py-1">{APP_STATUS_LABELS[app.status] || app.status}</span>
             {app.urgent && (
               <div className="text-red-400 text-sm flex items-center gap-1 justify-end">
-                <AlertCircle className="w-4 h-4" /> Deadline soon — critical path
+                <AlertCircle className="w-4 h-4" /> Deadline soon
               </div>
             )}
           </div>
@@ -1282,7 +1292,7 @@ function WriterInner({ appId }: { appId: string | null }) {
             <div>
               <span className="font-semibold">{spec.required_sections.length} required sections</span>
               {spec.rubric_source === 'inferred' && (
-                <span className="ml-2 text-yellow-400">rubric INFERRED — verify against actual guidelines</span>
+                <span className="ml-2 text-yellow-400">Claude guessed this scoring guide (INFERRED). Check it against the funder&apos;s guidelines</span>
               )}
             </div>
             {spec.rubric_source === 'inferred' && (
@@ -1441,12 +1451,12 @@ function WriterInner({ appId }: { appId: string | null }) {
                 />
                 {!app.strategy_confirmed ? (
                   <button className={`btn btn-primary mt-2 ${OFF}`} disabled={busy !== null}
-                    onClick={() => void run('strategy', () => api.confirmStrategy(appId, strategyText))}>
+                    onClick={() => void run('strategy', () => api.confirmStrategy(appId, strategyText, app.strategy ?? null))}>
                     {busy === 'strategy' ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Confirm Strategy'}
                   </button>
                 ) : strategyChanged ? (
                   <button className={`btn btn-primary mt-2 ${OFF}`} disabled={busy !== null}
-                    onClick={() => void run('strategy', () => api.confirmStrategy(appId, strategyText))}>
+                    onClick={() => void run('strategy', () => api.confirmStrategy(appId, strategyText, app.strategy ?? null))}>
                     Save strategy changes (used for the next drafts)
                   </button>
                 ) : (
@@ -1480,7 +1490,6 @@ function WriterInner({ appId }: { appId: string | null }) {
                   {g.description}
                   <span className="text-gray-500 ml-2">
                     → {g.suggested_owner_role || 'unassigned'} · {GAP_STATUS_LABELS[g.status] || g.status}
-                    {g.status === 'confirmed_gap' && <span className="text-gray-600"> (confirmed_gap)</span>}
                   </span>
                   {g.answer && <div className="text-gray-400 text-xs mt-1">Answer: {g.answer}</div>}
                 </div>
@@ -1525,7 +1534,19 @@ function WriterInner({ appId }: { appId: string | null }) {
                       </span>
                     </div>
                   </details>
-                  {req.status !== 'answered' && req.status !== 'confirmed_gap' && (
+                  {['answered', 'confirmed_gap'].includes(req.status) && !own(reanswering, req.id) && (
+                    <div className="space-y-1">
+                      {req.response && <p className="text-gray-300 break-words whitespace-pre-wrap">Answer: {req.response}</p>}
+                      <button className={`text-xs text-gray-400 hover:underline ${OFF}`} disabled={busy !== null}
+                        onClick={() => {
+                          setIntakeAnswers((current) => ({ ...current, [req.id]: own(current, req.id) || (req.status === 'answered' ? req.response ?? '' : '') }));
+                          setReanswering((current) => ({ ...current, [req.id]: true }));
+                        }}>
+                        Change this answer
+                      </button>
+                    </div>
+                  )}
+                  {(!['answered', 'confirmed_gap'].includes(req.status) || own(reanswering, req.id)) && (
                     <div className="space-y-2">
                       <textarea
                         aria-label={`Answer from ${req.stakeholder_role}`}
@@ -1661,12 +1682,12 @@ function WriterInner({ appId }: { appId: string | null }) {
       {/* Budget and attachments: part of every file, checked before the submission package */}
       {spec && state.budget && (
         <div id="writer-budget" tabIndex={-1} className={`card ${TARGET}`}>
-          <BudgetCard appId={appId} budget={state.budget} disabled={busy !== null} step={step} />
+          <BudgetCard appId={appId} budget={state.budget} disabled={busy !== null} step={step} onUnsaved={noteUnsaved} />
         </div>
       )}
       {spec && state.attachments && (
         <div id="writer-attachments" tabIndex={-1} className={`card ${TARGET}`}>
-          <AttachmentsCard appId={appId} items={state.attachments} disabled={busy !== null} step={step} />
+          <AttachmentsCard appId={appId} items={state.attachments} disabled={busy !== null} step={step} onUnsaved={noteUnsaved} />
         </div>
       )}
 
@@ -1730,14 +1751,14 @@ function WriterInner({ appId }: { appId: string | null }) {
               {' '}They will appear in the exported file; fix them before you submit.
             </p>
           )}
-          {hasUnsavedEdits && (
+          {unsavedExportMessage && (
             <p role="alert" className="mb-3 px-3 py-2 rounded border border-red-800 bg-red-950/40 text-red-300 text-sm">
               {unsavedExportMessage}
             </p>
           )}
           <div className="flex flex-wrap gap-2">
             {EXPORTS.map(([fmt, label]) => (
-              <button key={fmt} className={`btn btn-secondary ${OFF}`} disabled={busy !== null || hasUnsavedEdits} onClick={() => void download(fmt)}>
+              <button key={fmt} className={`btn btn-secondary ${OFF}`} disabled={busy !== null || Boolean(unsavedExportMessage)} onClick={() => void download(fmt)}>
                 {busy === `export-${fmt}` ? <Loader2 className="w-4 h-4 animate-spin" /> : label}
               </button>
             ))}

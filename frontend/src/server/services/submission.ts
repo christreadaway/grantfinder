@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 
 import { deadlinePassed, parseDeadline } from '../deadlines';
 import { applicantsFor } from '../lifecycle/applicants';
+import { readableDay } from '../lifecycle/money';
 import type {
   Application, AttachmentItem, BudgetView, EligibilityDecision, Gap, Grant, GrantSpec, OrganizationProfile, Preflight, PreflightCheck, SectionDraft,
 } from '../types';
@@ -63,7 +64,8 @@ export async function loadPackage(userId: string, app: Application, today: strin
 export function packageFingerprint(data: PackageData): string {
   const { app, spec, budget } = data;
   const parts = [
-    [app.grant_name, app.funder, app.deadline, app.strategy ?? null, app.strategy_confirmed],
+    // The date too: once "Every October 15" passes, the approval was for last year's.
+    [app.grant_name, app.funder, app.deadline, parseDeadline(app.deadline, data.today), app.strategy ?? null, app.strategy_confirmed],
     [spec?.required_sections ?? [], spec?.format_constraints ?? [], spec?.deliverables ?? []],
     data.current.map((d) => [d.section_id, d.title, d.current_draft, d.claims.map((c) => [c.claim, c.sentence, c.state, c.decided_at ?? null, c.evidence_ids])]),
     [budget.lines, budget.request_cap_cents, budget.match_rate_bps, budget.match_basis, budget.stated_total_cents],
@@ -83,9 +85,9 @@ export function buildPreflight(data: PackageData): Preflight {
   };
   const inSections = (id: string, title: string, problems: string[], ok: string, bad: string) => check(id, title, problems, ok, bad, 'writer-sections', 'Go to the sections');
 
-  const undrafted = spec ? quoted(missing) : ['The grant requirements have not been read yet.'];
+  const undrafted = spec ? (missing.length || current.length ? quoted(missing) : ['The requirements list no sections. Paste the guidelines and analyze them again.']) : ['The grant requirements have not been read yet.'];
   const nothing = !current.length;
-  inSections('sections_drafted', 'Every required section is drafted', undrafted, 'Every required section has a draft.', spec ? `Not drafted yet: ${undrafted.join(', ')}.` : 'Read the grant requirements first, then draft every section.');
+  inSections('sections_drafted', 'Every required section is drafted', undrafted, 'Every required section has a draft.', spec ? (missing.length ? `Not drafted yet: ${undrafted.join(', ')}.` : undrafted[0]) : 'Read the grant requirements first, then draft every section.');
 
   const placeholders = current.flatMap((d) => findPlaceholders(d.current_draft).map((text) => `"${d.title}": ${text}`));
   inSections('no_placeholders', 'No placeholders are left', placeholders, 'No [NEEDS INPUT] placeholders are left.', `${plural(placeholders.length, 'placeholder')} still to fill in.`);
@@ -118,7 +120,7 @@ export function buildPreflight(data: PackageData): Preflight {
 
   const due = parseDeadline(app.deadline, today);
   const late = deadlinePassed(app.deadline, today);
-  check('deadline_open', 'The deadline has not passed', late ? [`The deadline was ${app.deadline}.`] : [], due ? `Due ${longDate(due)}.` : 'No exact deadline is recorded. Check the date with the funder.', `The deadline (${app.deadline}) has passed. If the funder set a new date, update it on the grant.`, 'writer-header', 'Go to the top');
+  check('deadline_open', 'The deadline has not passed', late ? [`The deadline was ${readableDay(app.deadline ?? null)}.`] : [], due ? `Due ${longDate(due)}.` : 'No exact deadline is recorded. Check the date with the funder.', `The deadline (${readableDay(app.deadline ?? null)}) has passed. If the funder set a new date, update it on the grant.`, 'writer-header', 'Go to the top');
 
   const failed = data.eligibility?.outcome === 'fail' ? data.eligibility.rules.filter((rule) => rule.outcome === 'fail').map((rule) => rule.reason) : [];
   const excluded = data.grant?.religious_eligibility === 'excluded';

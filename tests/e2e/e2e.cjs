@@ -1325,7 +1325,7 @@ async function writerFlow(page, S, urgency) {
     check('word limits shown (max 300 words)', /max 300 words/.test(reqText), reqText);
     check('character limit shown (max 1000 chars)', /max 1000 chars/.test(reqText), reqText);
     check('deliverables shown', /Deliverables: .*Project budget/.test(reqText), reqText);
-    check('explicit rubric is not flagged as inferred', !/rubric INFERRED/.test(reqText), reqText);
+    check('explicit rubric is not flagged as inferred', !/INFERRED/.test(reqText), reqText);
     const specs = await promptsFor('grant_spec_v1', before);
     check('one grant_spec_v1 AI call', specs.length === 1, specs.length);
     check('pasted guidelines reached Claude', specs[0] && specs[0].prompt.includes('GUIDELINES-PASTE-MARKER'));
@@ -1444,7 +1444,7 @@ async function writerFlow(page, S, urgency) {
 
     const principal = intakeCards(page).filter({ hasText: 'Principal' }).first();
     await principal.getByRole('button', { name: /They don.t have it/ }).click();
-    await page.getByText(/confirmed_gap/).first().waitFor({ timeout: 30000 });
+    await page.getByText(/· they don't have it/).first().waitFor({ timeout: 30000 });
     check('"They don\'t have it" marks the gap confirmed', true);
     await page.waitForFunction(() => !/high-severity gap\(s\) must be answered/.test(document.body.innerText), null, { timeout: 15000 }).catch(() => {});
     check('no blocking gaps remain', (await blockedCount()) === 0, await blockedCount());

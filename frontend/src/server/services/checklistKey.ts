@@ -1,4 +1,7 @@
-/** The stable keys of the Application Checklist's ticks, shared by the website and the engine. */
+/** The stable keys of the Application Checklist's ticks and the placeholder pattern, shared by the website and the engine. */
+
+/** "[NEEDS INPUT: ...]" markers that drafting leaves where a fact was missing, also when the closing bracket was lost. */
+export const NEEDS_INPUT = /\[\s*NEEDS\s+INPUT(?:[^\]]*\]|[^\]\n]*)/gi;
 
 /** Longest slug kept whole in an item key; a longer text ends in a short hash instead. */
 const SLUG_MAX = 80;

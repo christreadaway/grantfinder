@@ -404,5 +404,157 @@ check('preflight: a grant closed to religious schools fails', failing(await pref
 const empty = await preflight(c);
 check('preflight: nothing drafted yet still answers', failing(empty).includes('sections_drafted') && !empty.ready);
 
+// --- True numbers in false statements ------------------------------------------------------
+
+/** "Label|text" facts; the state the claim gets when it cites them all and its sentence says the same words. */
+const against = (claim: string, facts: string | string[], sentence = claim) =>
+  claimsModule.verifyClaim(claim, sentence, [facts].flat().map((fact, i) => {
+    const [label, text] = fact.includes('|') ? fact.split('|') : ['Fact', fact];
+    return { id: `fact_${i}`, label, text, source: 's', core: false };
+  })).state;
+const FALSE_CLAIMS: Array<[string, string, string | string[], string?]> = [
+  ['more than, where the fact is exact', 'We serve more than 500 students', 'We serve 500 students'],
+  ['at least, where the fact is exact', 'At least 38% of families receive tuition assistance', '38% of families receive tuition assistance'],
+  ['exact, where the fact says nearly', 'We serve 500 students', 'We serve nearly 500 students'],
+  ['the sentence says more than its claim', 'We serve 500 students', 'We serve 500 students', 'We serve more than 500 students.'],
+  ['up for down', 'Enrollment grew 12% in 2024', 'Enrollment fell 12% in 2024'],
+  ['doubled', 'Enrollment has doubled since 2020', 'Enrollment has been steady since 2020'],
+  ['a half that is 38%', 'Half of our families receive tuition assistance', '38% of families receive tuition assistance'],
+  ['two-thirds', 'Two-thirds of our families receive tuition assistance', '38% of families receive tuition assistance'],
+  ['one in five', 'One in five families receive tuition assistance', '38% of families receive tuition assistance'],
+  ['most', 'Most of our families receive tuition assistance', '38% of families receive tuition assistance'],
+  ['all', 'All of our families receive tuition assistance', 'Families receive tuition assistance'],
+  ['only', 'We are the only school in the county with a reading lab', 'We are a school in the county with a reading lab'],
+  ['a small number in words', 'We serve three parishes in the county', 'We serve two parishes in the county'],
+  ['two dozen', 'We run two dozen reading programs', 'We run 12 reading programs'],
+  ['two numbers swapped', 'We have 30 students and 240 staff', 'We have 240 students and 30 staff'],
+  ['from and to swapped', 'Enrollment went from 240 to 200 students', 'Enrollment went from 200 to 240 students'],
+  ['the number of one fact on the words of another', '240 families receive tuition assistance', ['Students enrolled|240 students', 'Tuition|38% of families receive tuition assistance']],
+  ['families for students', 'We enroll 240 families in tutoring', '240 students are enrolled in tutoring'],
+  ['a percent of someone else', '38% of students receive tuition assistance', '38% of families receive tuition assistance'],
+  ['per month for per year', 'Tuition is $5,000 per month for each student', 'Tuition is $5,000 per year for each student'],
+  ['a year as dollars', 'We received a $2,024 grant for reading', 'Past grant|name: Reading; year: 2024; amount: $900; purpose: reading grant'],
+  ['a year as a count', 'The school enrolls 1,952 students', 'The school was founded in 1952 and enrolls students'],
+  ['a count as dollars', 'Tuition aid averages $240 for families', '240 families receive tuition aid'],
+  ['another year\'s number', 'We enrolled 240 students in 2022', 'We enrolled 200 students in 2022 and 240 students in 2024'],
+  ['the request called the match', 'The match is $5,000 for reading books', 'Budget line, Reading books|$6,000 in all, $5,000 requested, $1,000 match'],
+  ['lost', 'Our school lost its accreditation for reading', 'Our school has accreditation for reading'],
+  ['"no" about something else', 'Our students do not have a library but have a gym', 'Our students have a library but no gym'],
+];
+const passed = FALSE_CLAIMS.filter(([, claim, facts, sentence]) => against(claim, facts, sentence) === 'supported').map(([name]) => name);
+check(`verify: ${FALSE_CLAIMS.length} false statements built from true numbers are never "supported"`, passed.length === 0, passed);
+const TRUE_CLAIMS: Array<[string, string | string[]]> = [
+  ['The school enrolls 214 students', 'Students enrolled|214 students'],
+  ['About 38% of families receive tuition assistance', 'What share of families receive tuition assistance?|38% of families'],
+  ['More than half of families receive tuition assistance', 'More than half of our families receive tuition assistance'],
+  ['Half of our families receive tuition assistance', '50% of families receive tuition assistance'],
+  ['One third of our families receive tuition assistance', '33% of families receive tuition assistance'],
+  ['Reading scores rose 12 percent in 2024', 'Reading scores rose 12 percent in 2024.'],
+  ['We request $10,000 for the reading lab', 'Budget line, Reading lab|$12,500 in all, $10,000 requested, $2,500 match'],
+  ['The total project cost is $12,500', 'Budget total, project cost and grant request|$12,500 in all, $10,000 requested, $2,500 match'],
+  ['Our annual budget is $2.4 million', 'Annual budget|2400000'],
+  ['We raised $50,000 for the gym in 2023', 'Past grant detail|name: Gym; year: 2023; amount: $50,000; purpose: gym'],
+  ['The school serves 214 students and employs 22 staff', ['Students enrolled|214 students', 'Staff|22 staff']],
+  ['Our reading program serves 60 students in grades K-3', 'The reading program serves 60 K-3 students each week'],
+  ['Two teachers lead the reading lab', 'Two teachers lead the reading lab'],
+];
+const flagged = TRUE_CLAIMS.filter(([claim, facts]) => against(claim, facts) !== 'supported').map(([claim]) => claim);
+check('verify: the same rules leave plain true statements alone', flagged.length === 0, flagged);
+const uncoveredOf = (text: string, claim: string) => claimsModule.uncoveredFigures(text, claimsModule.claimsFromAnswer([{ claim, sentence: text, evidence_ids: [] }], text, new Map())).map((item) => item.figure);
+check('a share in words, and a number used twice for two things, still need a claim of their own',
+  same(uncoveredOf('Half of our families need help.', 'Our families need help'), ['Half']) && same(uncoveredOf('We serve 240 students and 240 families.', 'We serve 240 students'), ['240']) && same(uncoveredOf('We serve 240 students and 240 families.', 'We serve 240 students and 240 families'), []));
+
+// --- Limits, banned phrases, placeholders ------------------------------------------------------
+
+const writerModule = await import('../../frontend/src/server/services/writer.ts');
+check('banned phrases split by formatting or invisible characters are found',
+  ['We **delve** in', 'We del**ve** in', 'We de\u00ADlve in', 'We de\u200Blve in', 'We d_elv_e in'].every((text) => writerModule.findBannedPhrases(text, ['delve']).includes('delve')) &&
+    writerModule.findBannedPhrases('A rich *tapestry\nof* faith', ['tapestry of faith']).length > 0 && !writerModule.findBannedPhrases('Our delvers', ['delve']).includes('delve'));
+check('a placeholder that lost its closing bracket still counts', writerModule.findPlaceholders('We serve [NEEDS INPUT: how many').length === 1 && writerModule.findPlaceholders('[ needs  input: names]').length === 1);
+
+// --- An approval, then the world changes ----------------------------------------------------------
+
+const PLAIN = 'Our families pray and learn together.';
+const plainDraft = (text: string) => ({ section_draft_v2: JSON.stringify({ draft: text, claims: [] }) });
+async function approvedUser(grantId: string, deadline?: string) {
+  const u = await makeUser(grantId, deadline);
+  await mock.fixtures(plainDraft(PLAIN));
+  await run('POST', `${u.path}/draft`, u.token, {});
+  for (const item of (await stateOf(u)).attachments) await putAttachment(item, { status: 'not_applicable' }, u);
+  const ready = await api('POST', `${u.path}/approval`, { token: u.token, json: { fingerprint: (await preflight(u)).fingerprint, role: 'Principal' } });
+  return { ...u, ready: ready.data?.ready === true };
+}
+const setGrant = async (u: { userId: string }, changes: Json) => repo.saveGrants(u.userId, (await repo.getGrants(u.userId)).map((g) => ({ ...g, ...changes })));
+const d = await approvedUser('grant_moves');
+check('an application with nothing left to settle can be approved', d.ready, await preflight(d));
+await setGrant(d, { deadline: deadlines.addDaysIso(today, -2) });
+check('the funder moves the deadline earlier: the writer uses the new date, and the package stops',
+  (await stateOf(d)).application.deadline === deadlines.addDaysIso(today, -2) && failing(await preflight(d)).includes('deadline_open') && (await exportAs('md', 'submission', d)).status === 409);
+await setGrant(d, { deadline: deadlines.addDaysIso(today, 60) });
+const extended = await preflight(d);
+check('the funder extends it: the deadline check passes again, and the package needs a new approval', same(failing(extended), ['approved']) && extended.approval.current === false, failing(extended));
+check('approving after the change answers with the package ready', (await api('POST', `${d.path}/approval`, { token: d.token, json: { fingerprint: extended.fingerprint } })).data.ready === true);
+let yearlyDay = deadlines.addDaysIso(today, 1);
+if (yearlyDay.endsWith('02-29')) yearlyDay = deadlines.addDaysIso(today, 2);
+const yearly = await approvedUser('grant_yearly', `Annual: ${new Date(`${yearlyDay}T00:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', day: 'numeric' })}`);
+const pinned = process.env.GRANTFINDER_TODAY;
+process.env.GRANTFINDER_TODAY = deadlines.addDaysIso(today, 4);
+const overnight = await exportAs('md', 'submission', yearly);
+process.env.GRANTFINDER_TODAY = pinned;
+check('an approval for this year\'s deadline does not carry over to next year\'s', yearly.ready && overnight.status === 409, overnight.data);
+const noSections = (await writerRepo.getGrantSpec(d.userId, 'grant_moves'))!;
+await writerRepo.saveGrantSpec(d.userId, { ...noSections, required_sections: [] });
+check('requirements with no sections never make a finished application', failing(await preflight(d)).includes('sections_drafted'));
+await writerRepo.saveGrantSpec(d.userId, noSections);
+await putBudget({ version: 0, lines: [], stated_total_cents: 5_000_000 }, d);
+check('a project cost with no budget lines is unfinished', failing(await preflight(d)).includes('budget_reconciled'));
+
+// --- Nothing a person wrote is replaced unseen ------------------------------------------------------
+
+const opened2 = await section(d);
+const tabOne = await api('PUT', `${d.path}/sections/s1`, { token: d.token, json: { text: 'Words from the first tab.', text_hash: opened2.claim_check.text_hash } });
+const tabTwo = await api('PUT', `${d.path}/sections/s1`, { token: d.token, json: { text: 'Words from the second tab.', text_hash: opened2.claim_check.text_hash } });
+check('two tabs edit one section: the second is told, and the first one\'s words stay',
+  tabOne.status === 200 && tabTwo.status === 409 && (await section(d)).current_draft === 'Words from the first tab.', tabTwo.data);
+await api('POST', `${d.path}/confirm-strategy`, { token: d.token, json: { strategy: 'Tab one plan.', previous: 'Lead with reading.' } });
+const planTwo = await api('POST', `${d.path}/confirm-strategy`, { token: d.token, json: { strategy: 'Tab two plan.', previous: 'Lead with reading.' } });
+check('two tabs edit the strategy: the second is told', planTwo.status === 409 && (await stateOf(d)).application.strategy === 'Tab one plan.', planTwo.data);
+
+await writerRepo.saveGaps(d.userId, d.appId, [{ id: 'gap_1', application_id: d.appId, criterion_ref: 's1', description: 'How many meals the pantry served to Example families last winter', severity: 'medium', suggested_owner_role: 'Finance', status: 'routed', answer: null }]);
+await writerRepo.updateIntakeRequests(d.userId, d.appId, () => [{ id: 'intake_1', application_id: d.appId, stakeholder_role: 'Finance', gap_ids: ['gap_1'], framing: 'x', questions: [], email_packet: 'x', status: 'draft', response: null } as Json]);
+const answer = (response: string, extra: Json = {}) => api('PUT', `${d.path}/intake/intake_1/answer`, { token: d.token, json: { response, ...extra } });
+await answer('We served 900 meals last winter.');
+const second = await answer('We served 700 meals last winter.');
+check('a second answer to an answered request is a 409, and the first stays', second.status === 409 && (await stateOf(d)).intake_requests[0].response.includes('900'), second.data);
+const factsOf = async () => evidenceModule.buildEvidence(await repo.getProfile(d.userId), await writerRepo.getGaps(d.userId, d.appId)).map((fact) => fact.text).join('\n');
+await answer('We served 700 meals last winter.', { replace: true });
+const corrected = await factsOf();
+check('a corrected answer takes the wrong number off the facts a claim can cite', corrected.includes('700 meals') && !corrected.includes('900 meals'), corrected);
+await answer('We don\'t have that.', { replace: true, is_confirmed_gap: true });
+check('an answer taken back ("we don\'t have it") is no longer a fact', !(await factsOf()).includes('meals'));
+
+// --- Cut-off answers, and the debug bundle ------------------------------------------------------------
+
+const beforeRefine = (await section(d)).current_draft;
+await mock.fixtures({ section_refine_v1: '{"draft": "Words from the first tab, but now the answer stops in the mid' });
+const cutRefine = await run('POST', `${d.path}/sections/s1/refine`, d.token, { instruction: 'warm this up' });
+check('a revision that was cut off never replaces the section', cutRefine.status === 502 && /your text was kept/.test(cutRefine.data.detail) && (await section(d)).current_draft === beforeRefine, cutRefine.data);
+
+const jobs = await import('../../frontend/src/server/jobs.ts');
+const [lastJob] = await jobs.listJobs(d.userId, 5);
+await store.kv().set(jobs.jobKey(d.userId, lastJob.id), { ...lastJob, status: 'failed', error: { status: 409, detail: '1 high-severity gap(s) unresolved: How many meals the pantry served to Example families last winter' } } as Json);
+const leaky = (await api('GET', `${d.path}/debug-bundle`, { token: d.token })).data.bundle_markdown as string;
+check('the debug bundle leaves out this application\'s own words when an error quotes them', leaky.includes('high-severity gap(s) unresolved') && !leaky.includes('meals the pantry served'), leaky.slice(-600));
+
+// --- Files opened and read back -------------------------------------------------------------------------
+
+const { default: JSZip } = (await import(new URL('../../frontend/node_modules/jszip/lib/index.js', import.meta.url).href)) as Json;
+await setGrant(d, { grant_name: 'Reading \u0001Lab | Grant ñ' });
+await api('PUT', `${d.path}/sections/s1`, { token: d.token, json: { text: '## Our Need\n\nWe **pray** together 😀.\n- First goal\n- Second & <third> goal\u0002' } });
+const zip = await JSZip.loadAsync((await exportAs('docx', 'draft', d)).bytes);
+const word: string = (await zip.file('word/document.xml').async('string')) + (await zip.file('docProps/core.xml').async('string'));
+check('Word file: opens with every word, no Markdown symbols and no character Word refuses',
+  /Our Need/.test(word) && /pray/.test(word) && /😀/.test(word) && /\u2022 First goal/.test(word) && /Second &amp; &lt;third&gt; goal/.test(word) && !/\*\*|##|[\u0001\u0002]/.test(word), word.slice(0, 300));
+
 mock.stop();
 finish();

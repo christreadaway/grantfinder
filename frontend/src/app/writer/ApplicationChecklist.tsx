@@ -18,7 +18,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { AlertTriangle, ArrowRight, CheckCircle, Circle, ListChecks, Loader2 } from 'lucide-react';
 import api, { errorDetail } from '@/lib/api';
-import { itemKey } from '@/server/services/checklistKey';
+import { itemKey, NEEDS_INPUT } from '@/server/services/checklistKey';
 import type { Application, AttachmentItem, Gap, GrantSpec, RequiredSection, Scorecard, SectionDraft } from '@/server/types';
 
 // =============================================================================
@@ -85,9 +85,6 @@ export interface ChecklistData {
 // =============================================================================
 // Small helpers (pure; exported ones are also used by tests)
 // =============================================================================
-
-/** "[NEEDS INPUT: ...]" markers drafting leaves where a fact was missing (same pattern as services/writer.ts). */
-const NEEDS_INPUT = /\[NEEDS INPUT[^\]]*\]/gi;
 
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',

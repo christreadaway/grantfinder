@@ -25,7 +25,7 @@ import { budgetView, emptyBudget, parseBudget } from '../services/budget';
 import { decide, liveClaims, locateSentence, personClaim, reviewOf, sentencesOf, textHash } from '../services/claims';
 import { evidenceMap } from '../services/facts';
 import { buildPreflight, loadPackage, packageFingerprint, refusal } from '../services/submission';
-import { loadApplication, loadWriterProfile, sectionsJobKey, withUrgency, WRITER_MESSAGES } from '../services/writer';
+import { loadApplication, loadWriterProfile, sectionsJobKey, liveApplication, WRITER_MESSAGES } from '../services/writer';
 import { getBudget, getGrantSpec, getSectionDraft, touchApplication, updateAttachments, updateBudget, updateSectionDraft } from '../services/writerRepo';
 import { liveSection, loadAttachments, loadEvidence } from '../services/writerState';
 import type { Application, AttachmentItem, BudgetView, ClaimFlag, Preflight, SectionDraft } from '../types';
@@ -151,7 +151,7 @@ async function saveBudget(ctx: RequestContext): Promise<BudgetView> {
   parseBudget(body, app.id, 0); // refuse a bad body before looking at versions
   const saved = await updateBudget(userId, app.id, (current) => {
     const version = current?.version ?? 0;
-    if (body.version !== version) throw new HttpError(409, SAVED_ELSEWHERE);
+    if (body.version !== version) throw new HttpError(409, 'A newer budget was saved somewhere else, so nothing was saved yet. What you typed is still here: choose which one to keep.');
     return parseBudget(body, app.id, version + 1);
   });
   await touchApplication(userId, app.id);
@@ -203,7 +203,7 @@ async function saveAttachment(ctx: RequestContext) {
   return writeAttachments(userId, app, 'attachment_updated', (items) => {
     const item = items.find((other) => other.id === ctx.params.attachmentId) ?? (shown?.version === 0 ? shown : undefined);
     if (!item) throw new HttpError(404, 'That attachment is not on the list any more. Reload the page.');
-    if (body.version !== undefined && body.version !== item.version) throw new HttpError(409, SAVED_ELSEWHERE);
+    if (body.version !== undefined && body.version !== item.version) throw new HttpError(409, `"${item.name}" was changed somewhere else, so nothing was saved yet. What you typed is still here: save again to replace the newer one.`);
     const next = changeAttachment(item, body);
     return items.some((other) => other.id === item.id) ? items.map((other) => (other.id === item.id ? next : other)) : [...items, next];
   });
@@ -242,7 +242,7 @@ async function approve(ctx: RequestContext): Promise<Preflight> {
   const updated = await touchApplication(userId, app.id, { approval });
   if (!updated) throw new HttpError(404, WRITER_MESSAGES.appNotFound);
   logger.info('application_approved', { correlation_id: app.correlation_id, app_id: app.id });
-  return buildPreflight(await loadPackage(userId, withUrgency(updated), todayIso()));
+  return buildPreflight(await loadPackage(userId, await liveApplication(userId, updated), todayIso()));
 }
 
 async function withdrawApproval(ctx: RequestContext): Promise<Preflight> {
@@ -250,7 +250,7 @@ async function withdrawApproval(ctx: RequestContext): Promise<Preflight> {
   const updated = await touchApplication(userId, app.id, { approval: null });
   if (!updated) throw new HttpError(404, WRITER_MESSAGES.appNotFound);
   logger.info('application_approval_withdrawn', { correlation_id: app.correlation_id, app_id: app.id });
-  return buildPreflight(await loadPackage(userId, withUrgency(updated), todayIso()));
+  return buildPreflight(await loadPackage(userId, await liveApplication(userId, updated), todayIso()));
 }
 
 async function recordSubmission(ctx: RequestContext): Promise<Application> {
@@ -274,7 +274,7 @@ async function recordSubmission(ctx: RequestContext): Promise<Application> {
   });
   if (!updated) throw new HttpError(404, WRITER_MESSAGES.appNotFound);
   logger.info('application_submission_recorded', { correlation_id: app.correlation_id, app_id: app.id, package_approved: updated.submission?.package_approved ?? false });
-  return withUrgency(updated);
+  return liveApplication(userId, updated);
 }
 
 /** Undo a submission recorded by mistake. */
@@ -283,7 +283,7 @@ async function clearSubmission(ctx: RequestContext): Promise<Application> {
   const updated = await touchApplication(userId, app.id, { submission: null });
   if (!updated) throw new HttpError(404, WRITER_MESSAGES.appNotFound);
   logger.info('application_submission_cleared', { correlation_id: app.correlation_id, app_id: app.id });
-  return withUrgency(updated);
+  return liveApplication(userId, updated);
 }
 
 export function registerSubmissionRoutes(router: Router): void {

@@ -1,12 +1,12 @@
 'use client';
 
 /** The application's budget. The person types amounts; the engine does all the adding and checking. */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Plus, Table2, Trash2 } from 'lucide-react';
 
 import { Button, formatCents, MoneyInput, Select, TextInput } from '@/components/workspace/ui';
 import type { BudgetLine, BudgetView } from '@/server/types';
-import type { StepRunner } from './steps';
+import type { StepRunner, UnsavedNote } from './steps';
 
 /** undefined while the typed text isn't an amount yet. */
 type Cents = number | null | undefined;
@@ -22,13 +22,24 @@ function rateOf(text: string): number | null | undefined {
   return match ? Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0')) : undefined;
 }
 
-function Editor({ appId, budget, disabled, step }: { appId: string; budget: BudgetView; disabled: boolean; step: StepRunner }) {
-  const [rows, setRows] = useState<Row[]>(budget.lines.map(rowOf));
-  const [cap, setCap] = useState<Cents>(budget.request_cap_cents);
-  const [stated, setStated] = useState<Cents>(budget.stated_total_cents);
-  const [rate, setRate] = useState(budget.match_rate_bps === null ? '' : String(budget.match_rate_bps / 100));
-  const [basis, setBasis] = useState(budget.match_basis);
-  const [changed, setChanged] = useState(false);
+interface EditorProps {
+  appId: string;
+  /** The saved budget this form started from. */
+  start: BudgetView;
+  /** The saved budget now. */
+  budget: BudgetView;
+  changed: boolean;
+  setChanged: (changed: boolean) => void;
+  disabled: boolean;
+  step: StepRunner;
+}
+
+function Editor({ appId, start, budget, changed, setChanged, disabled, step }: EditorProps) {
+  const [rows, setRows] = useState<Row[]>(start.lines.map(rowOf));
+  const [cap, setCap] = useState<Cents>(start.request_cap_cents);
+  const [stated, setStated] = useState<Cents>(start.stated_total_cents);
+  const [rate, setRate] = useState(start.match_rate_bps === null ? '' : String(start.match_rate_bps / 100));
+  const [basis, setBasis] = useState(start.match_basis);
   const change = (id: string, part: Partial<Row>) => {
     setChanged(true);
     setRows((current) => current.map((row) => (row.id === id ? { ...row, ...part } : row)));
@@ -38,11 +49,17 @@ function Editor({ appId, budget, disabled, step }: { appId: string; budget: Budg
   const problem = rows.some((row) => !row.description.trim()) ? 'Describe every line, or remove the empty ones.'
     : amounts.includes(undefined) ? 'Fix the amount that is not a dollar amount.'
       : bps === undefined ? 'Enter the match as a percentage, like 25.' : null;
-  const save = () => step('budget', 'PUT', `/api/writer/applications/${appId}/budget`, {
-    version: budget.version,
-    lines: rows.map((row) => ({ ...row, requested_cents: row.requested_cents ?? 0, match_cents: row.match_cents ?? 0, other_cents: row.other_cents ?? 0 })),
-    request_cap_cents: cap ?? null, match_rate_bps: bps ?? null, match_basis: basis, stated_total_cents: stated ?? null,
-  });
+  // Told that a newer budget is saved, the person can still choose theirs: it then replaces the version they were told about.
+  const [told, setTold] = useState(start.version);
+  const moved = budget.version !== start.version && !disabled;
+  const save = async () => {
+    const ok = await step('budget', 'PUT', `/api/writer/applications/${appId}/budget`, {
+      version: told,
+      lines: rows.map((row) => ({ ...row, requested_cents: row.requested_cents ?? 0, match_cents: row.match_cents ?? 0, other_cents: row.other_cents ?? 0 })),
+      request_cap_cents: cap ?? null, match_rate_bps: bps ?? null, match_basis: basis, stated_total_cents: stated ?? null,
+    });
+    if (ok) setChanged(false);
+  };
   const { totals } = budget;
   return (
     <fieldset disabled={disabled} className="min-w-0 space-y-3">
@@ -59,7 +76,11 @@ function Editor({ appId, budget, disabled, step }: { appId: string; budget: Budg
               <MoneyInput label="Other committed" cents={row.other_cents ?? null} onCents={(cents) => change(row.id, { other_cents: cents })} />
             </div>
             <div className="mt-2">
-              <Button aria-label={`Remove line ${index + 1}`} onClick={() => { setChanged(true); setRows((current) => current.filter((item) => item.id !== row.id)); }}>
+              <Button aria-label={`Remove line ${index + 1}`} onClick={() => {
+                // The last line of a budget never saved: nothing is left to save.
+                setChanged(rows.length > 1 || start.lines.length > 0);
+                setRows((current) => current.filter((item) => item.id !== row.id));
+              }}>
                 <Trash2 className="h-3 w-3" aria-hidden="true" /> Remove
               </Button>
             </div>
@@ -76,8 +97,17 @@ function Editor({ appId, budget, disabled, step }: { appId: string; budget: Budg
               onChange={(event) => { setChanged(true); setBasis(event.target.value as 'request' | 'total'); }} />
             <MoneyInput label="Total project cost" hint="As you state it elsewhere" cents={stated ?? null} onCents={(cents) => { setChanged(true); setStated(cents); }} />
           </div>
+          {changed && moved && (
+            <div role="alert" className="space-y-2 rounded border border-amber-800 p-3 text-sm text-amber-300">
+              <p>A newer budget was saved somewhere else, so yours was not saved yet. The totals below are the saved ones.</p>
+              <div className="flex flex-wrap gap-2">
+                {told !== budget.version && <Button onClick={() => setTold(budget.version)}>Keep mine</Button>}
+                <Button onClick={() => setChanged(false)}>Use the saved one</Button>
+              </div>
+            </div>
+          )}
           {changed && problem && <p className="text-xs text-amber-300">{problem}</p>}
-          {changed && <Button variant="primary" disabled={problem !== null} onClick={() => void save()}>Save the budget</Button>}
+          {changed && <Button variant="primary" disabled={problem !== null || (moved && told !== budget.version)} onClick={() => void save()}>Save the budget</Button>}
         </>
       )}
       {budget.lines.length > 0 && (
@@ -95,13 +125,20 @@ function Editor({ appId, budget, disabled, step }: { appId: string; budget: Budg
   );
 }
 
-export default function BudgetCard({ appId, budget, disabled, step }: { appId: string; budget: BudgetView; disabled: boolean; step: StepRunner }) {
+export default function BudgetCard({ appId, budget, disabled, step, onUnsaved }: { appId: string; budget: BudgetView; disabled: boolean; step: StepRunner; onUnsaved: UnsavedNote }) {
+  const [changed, setChanged] = useState(false);
+  const [start, setStart] = useState(budget);
+  // A saved budget starts a fresh form, but never on top of amounts still being typed.
+  if (!changed && start.version !== budget.version) setStart(budget);
+  useEffect(() => {
+    onUnsaved('budget', changed ? 'the budget' : null);
+    return () => onUnsaved('budget', null);
+  }, [changed, onUnsaved]);
   return (
     <>
       <h2 className="mb-1 flex items-center gap-2 text-xl font-bold"><Table2 className="h-5 w-5" aria-hidden="true" /> Budget</h2>
       <p className="mb-3 text-sm text-gray-400">Enter it once here. It goes into your files, and your sections can cite its amounts.</p>
-      {/* A saved budget starts a fresh form. */}
-      <Editor key={budget.version} appId={appId} budget={budget} disabled={disabled} step={step} />
+      <Editor key={start.version} appId={appId} start={start} budget={budget} changed={changed} setChanged={setChanged} disabled={disabled} step={step} />
     </>
   );
 }

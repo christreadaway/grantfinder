@@ -55,7 +55,8 @@ import type {
   Scorecard,
   SectionDraft,
 } from '../types';
-import { cutText } from './ai';
+import { cutText, getGrantOrFoundation } from './ai';
+import { NEEDS_INPUT } from './checklistKey';
 import { claimsFromAnswer, reviewOf, sectionClaimsSettled, textChanged } from './claims';
 import { evidenceLines, evidenceMap, omittedNote, selectEvidence, type EvidenceItem } from './facts';
 
@@ -138,9 +139,6 @@ export function refineConflictMessage(title: string): string {
   return `"${title}" was changed while Claude was revising it, so the revision was not saved. Your text is kept; refine again if you still want it.`;
 }
 
-/** "[NEEDS INPUT: ...]" markers that drafting leaves where the profile lacked a fact (the writer page uses the same pattern). */
-const NEEDS_INPUT = /\[NEEDS INPUT[^\]]*\]/gi;
-
 /** The "[NEEDS INPUT ...]" placeholders still in a text, in order. */
 export function findPlaceholders(text: string): string[] {
   return text.match(NEEDS_INPUT) ?? [];
@@ -198,11 +196,13 @@ export function countChars(text: string): number {
 /** Typographic quotes, dashes and non-breaking spaces read as their plain forms when matching phrases. */
 function plainForMatching(text: string): string {
   return text
+    .normalize('NFKC')
     .toLowerCase()
     .replace(/[\u2018\u2019\u201B\u2032]/g, "'")
     .replace(/[\u201C\u201D\u2033]/g, '"')
     .replace(/[\u2010-\u2015\u2212]/g, '-')
-    .replace(/\u00A0/g, ' ');
+    .replace(/[\u00AD\u200B-\u200D\u2060\uFEFF]/g, '') // invisible characters inside a word
+    .replace(/[*_~`]+/g, ''); // "tap**estry**" still reads "tapestry"
 }
 
 /** A letter or digit in any script: what words are made of. */
@@ -295,7 +295,9 @@ function refText(value: unknown): string | null {
 function limitValue(value: unknown): number | null {
   if (typeof value === 'number' && Number.isFinite(value)) return value > 0 ? Math.round(value) : null;
   if (typeof value === 'string') {
-    const match = /\d[\d,]*/.exec(value);
+    if (/\b(?:pages?|paragraphs?|sentences?|lines?|minutes?)\b/i.test(value)) return null; // "2 pages" is not 2 words
+    // "250-500 words": the limit is the most allowed.
+    const match = /\d[\d,]*(?=\s*(?:words?|char\w*)?\s*(?:-|\u2013|\u2014|to|and)\s*\d)/i.test(value) ? /\d[\d,]*(?!.*\d)/.exec(value) : /\d[\d,]*/.exec(value);
     if (match) {
       const n = Number(match[0].replace(/,/g, ''));
       return Number.isFinite(n) && n > 0 ? n : null;
@@ -572,7 +574,16 @@ export const sectionsJobKey = (appId: string): string => `writer.sections:${appI
 export async function loadApplication(userId: string, appId: string): Promise<Application> {
   const app = await getApplication(userId, appId);
   if (!app || app.user_id !== userId) throw new HttpError(404, WRITER_MESSAGES.appNotFound);
-  return withUrgency(app);
+  return liveApplication(userId, app);
+}
+
+/**
+ * The application with its grant's name, funder and deadline as the grant record has them now. The
+ * copies saved when the application was started are used only when the grant is gone.
+ */
+export async function liveApplication(userId: string, app: Application): Promise<Application> {
+  const grant = await getGrantOrFoundation(userId, app.grant_id);
+  return withUrgency(grant ? { ...app, grant_name: grant.grant_name, funder: grant.funder, deadline: grant.deadline || null } : app);
 }
 
 export async function loadWriterProfile(userId: string): Promise<OrganizationProfile> {
@@ -1730,7 +1741,7 @@ List every factual statement in the draft, and every sentence that has a number.
     // Without a claim list nothing was checked.
     claims_review: Array.isArray(answer.claims) ? reviewOf(answer.draft, 'draft') : null,
   };
-  if (answer.truncated) {
+  if (answer.truncated || (!answer.structured && res.stopReason === 'max_tokens' && !salvageDraftString(res.text)?.closed)) {
     draft.compliance_notes.push("Claude's answer was cut off before it finished; check the end of this section.");
     run.note?.(`${DRAFT_PROMPT_ID} for ${section.id}: answer cut off (stop_reason=${res.stopReason ?? 'none'}); saved what arrived.`);
   }
@@ -1790,11 +1801,11 @@ Return ONLY a JSON object: {"draft": "the revised section text"}`;
   const answer = readDraftAnswer(res.text);
   if (!answer) throw unreadableAnswer(run, 'section_refine_v1', res, `revision of "${sectionDraft.title}"`);
 
+  // Half a revision never replaces a whole section.
+  if (answer.truncated || res.stopReason === 'max_tokens') throw unreadableAnswer(run, 'section_refine_v1', res, `revision of "${sectionDraft.title}"`, 'it was cut off before the end, so your text was kept');
+
   let draft = sectionDraft;
   replaceText(draft, answer.draft);
-  if (answer.truncated) {
-    draft.compliance_notes.push("Claude's revision was cut off before it finished; check the end of this section.");
-  }
   applyCompliance(draft, section, profile);
 
   if (draft.banned_phrase_hits.length) {
