@@ -62,6 +62,7 @@ The following features have been implemented based on development sessions:
 32. December 2026: **evidence-backed discovery**. A grant found on the web is a lead until code finds the funder's words on the funder's own page. Pages can be rechecked, changed facts are kept as changes to review, and a link to one page adds that grant
 33. December 2026: **claims you can trust in the writer**. Every claim points to a fact in the records and is checked again whenever the text or the fact changes. A labeled working draft downloads any time; the submission package needs every final check and a person's approval (`docs/grant-writer.md`)
 34. December 2026: starter database at 105 grants, re-verified on December 24, 2026. Automated checks run on GitHub on every push (`.github/workflows/ci.yml`)
+35. December 24, 2026: grants are checked for a known organization. St. Theresa Catholic Church and School is built in (one click, with a judgment of every starter grant); anyone else gives name, kind, city, state, county and diocese first. The grant lifecycle (Today, Opportunities, Projects, Correspondence, Awards) is in `docs/lifecycle.md`.
 
 ---
 

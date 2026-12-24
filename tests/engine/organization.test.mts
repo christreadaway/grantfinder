@@ -72,11 +72,14 @@ r = await chris.post(`${O}/st-theresa`, { tax_confirmed: true });
 who = await applicants(chris);
 check('confirming the ruling records how it is known', r.data.tax_known && who.length === 2 && who.every((a) => a.tax_status === '501c3_group_exemption' && /Confirmed at setup/.test(a.tax_status_basis)), who);
 const list = (await chris.get(LIST)).data;
-check('confirming it moves grants out of Verify first', list.counts.verify < loose.counts.verify && list.counts.pursue > loose.counts.pursue, [loose.counts, list.counts]);
+// Judged by the rules, not the lanes: which windows are open depends on the day this runs.
+const taxOpen = (view: Any) => view.rows.filter((row: Any) => row.decision.rules.some((rule: Any) => rule.rule === 'tax_status' && rule.outcome === 'unknown')).length;
+const ruledOutForGood = (row: Any) => row.decision.rules.some((rule: Any) => rule.outcome === 'fail' && rule.rule !== 'deadline');
+check('confirming it settles the grants that waited for it', taxOpen(loose) > 5 && taxOpen(list) < taxOpen(loose) && list.counts.verify <= loose.counts.verify, [loose.counts, list.counts]);
 check('setting up twice adds nothing twice', list.rows.length === loose.rows.length);
 const strong = list.rows.filter((row: Any) => row.advice.level === 'strong');
-check('no grant recommended first is ruled out by the rules', strong.length >= 5 && strong.every((row: Any) => row.lane !== 'not_eligible'), strong.map((row: Any) => [row.grant_name, row.lane]));
-const ruledOut = list.rows.filter((row: Any) => row.lane === 'not_eligible' && ['strong', 'possible'].includes(row.advice.level));
+check('no grant recommended first is ruled out by the rules', strong.length >= 5 && !strong.some(ruledOutForGood), strong.map((row: Any) => [row.grant_name, row.lane]));
+const ruledOut = list.rows.filter((row: Any) => ruledOutForGood(row) && ['strong', 'possible'].includes(row.advice.level));
 check('no grant worth a look is ruled out by the rules', ruledOut.length === 0, ruledOut.map((row: Any) => row.grant_name));
 check('a grant judged wrong for St. Theresa says to skip it', list.rows.filter((row: Any) => row.advice.level === 'no' && row.lane !== 'not_eligible').every((row: Any) => row.next_action.startsWith('Skip it')));
 const lane = list.rows.filter((row: Any) => row.lane === 'pursue').map((row: Any) => ['strong', 'possible', 'unlikely', 'no'].indexOf(row.advice.level));

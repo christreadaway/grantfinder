@@ -17,8 +17,8 @@
 - **Logging:** one JSON line per event, every AI call logged with cost, and "Copy debug report" on every screen.
 
 ## Tests
-- Engine: `cd ~/grantfinder && bash tests/engine/run_all.sh` : @@ENGINE@@
-- Browser: `cd ~/grantfinder && bash tests/e2e/run_e2e.sh` : @@BROWSER@@
+- Engine: `cd ~/grantfinder && bash tests/engine/run_all.sh` : all 4,280 checks pass (both job modes), also when run as if on Feb 10, 2027 and Nov 20, 2028
+- Browser: `cd ~/grantfinder && bash tests/e2e/run_e2e.sh` : all 714 checks pass in 8 phases, on a production build, in both job modes
 - The browser run also measures the contrast of all text on every screen it visits, in both themes.
 
 ## What's Broken

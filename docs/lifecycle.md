@@ -48,6 +48,9 @@ New people start on `/organization` (`components/workspace/OrganizationSetup.tsx
   tax status stays unknown and grants that depend on it wait under Verify first.
 - **Anyone else** answers questions first: `POST /api/workspace/organization` with name, kind (`both`, `parish`, `school`),
   city, state, county and diocese (all required; a Texas county must be real), and optionally tax status, number of students and needs.
+- **What setup may change:** only the organization's own parish and school records (`mainApplicant`). A second school, a foundation or the
+  diocese keeps its own facts, and a record someone has edited is never removed. "This isn't us" takes St. Theresa's facts and tax
+  answer back out. Editing the city or diocese in the profile moves the parish and school with it and asks for the new county (`followProfile`).
 - `GET /api/workspace/organization` says what is `missing` and whether there is enough to check anything (`ready`: name, city, state).
   Opportunities shows the questions in place of the list until it is ready, and a reminder while county or diocese is missing.
   Matching answers 422 until it is ready, before any Claude call.

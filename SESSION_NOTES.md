@@ -26,14 +26,15 @@ Chris brought another AI's review (`docs/2026-12-24-grantfinder-code-review-and-
 - Critical: a quote with the right number could prove the wrong fact (a letter-of-intent date accepted as the final deadline).
 - Critical: 27 of 29 planted false claims read as "Backed by a fact".
 - A hand-edited backup could crash Today; an AI reply could carry a promise nobody listed; the older setup form allowed no city, which matching then needed; the test helper sometimes picked a port that fetch refuses.
+- Critical: a foundation saved without an address hid the whole grant list for good. High: answering the setup questions again overwrote a second school, threw away an edited parish, and a wrong click on St. Theresa couldn't be undone.
 
 ### Technical Details
 - Map: `docs/lifecycle.md`. New suites: `eligibility`, `golden-eligibility`, `discovery-evidence`, `writer-truth`, `workspace`, `organization`, `correspondence`, `awards`; new browser phase `workspace`.
 - `services/starterDatabase.ts` holds the starter load that the button and organization setup share.
 
 ### Current Status
-- ✅ Engine: @@ENGINE@@
-- ✅ Browser: @@BROWSER@@
+- ✅ Engine: all 4,280 checks pass (both job modes), also when run as if on Feb 10, 2027 and Nov 20, 2028
+- ✅ Browser: all 714 checks pass in 8 phases, on a production build, in both job modes
 - ❌ Monthly research task: 403 on push until this repository is authorized for it
 - 🚧 Never run with a real Claude key in this session
 
