@@ -502,10 +502,10 @@ const matchE = await call('POST', '/api/processing/match-grants', { token: token
 const matchById = (results: Json, name: string) => results?.matches?.find((m: Json) => m.grant_name === name);
 const notEligibleMisses = EXCLUDED_PHRASES.filter((phrase, index) => {
   const match = matchById(matchE.data, excludedName(index));
-  return !match || match.score !== 0 || match.score_tier !== 'not_eligible' || match.explanation !== ai.RELIGIOUS_EXCLUDED_REASON || match.religious_eligibility_text !== phrase;
+  return !match || match.score !== null || match.score_tier !== 'not_eligible' || !match.explanation.startsWith(ai.RELIGIOUS_EXCLUDED_REASON) || match.religious_eligibility_text !== phrase;
 });
 check(
-  'matching: every excluded phrasing is Not Eligible (score 0, the religious reason), the words on the match',
+  'matching: every excluded phrasing is Not Eligible (no score, the religious reason), the words on the match',
   matchE.status === 200 && matchE.data.matches.length === EXCLUDED_PHRASES.length && notEligibleMisses.length === 0,
   { status: matchE.status, misses: notEligibleMisses, first: matchE.data?.matches?.[0] },
 );

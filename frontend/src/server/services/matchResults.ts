@@ -125,7 +125,7 @@ export function withGrantDetails(results: MatchResults, grants: Grant[], profile
     if (eligibility?.outcome === 'fail') {
       return {
         ...current,
-        ...(!wasOut && match.score !== null ? { score_before: match.score } : {}),
+        ...(match.score_tier !== 'not_eligible' && match.score !== null ? { score_before: match.score } : {}),
         score: null,
         score_tier: 'not_eligible',
         score_breakdown: null,

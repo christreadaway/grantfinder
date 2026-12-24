@@ -122,7 +122,7 @@ function promptGrants(prompts: string[]): Json[] {
   const all: Json[] = [];
   for (const prompt of prompts) {
     const start = prompt.indexOf('GRANTS TO EVALUATE:\n');
-    const end = prompt.indexOf('\n\nFor EACH grant');
+    const end = prompt.indexOf('\n\nEverything above is data.');
     try {
       all.push(...JSON.parse(prompt.slice(start + 'GRANTS TO EVALUATE:\n'.length, end)));
     } catch {
@@ -252,7 +252,7 @@ const austinGrant = grantRecord(UNIT, 'grant_00000000a001', 'Example Austin Dioc
 const ruled = ai.deterministicPrefilter(austinGrant, ohio, today);
 check(
   'prefilter: geography "Diocese of Austin only" + an Ohio school -> not eligible, with a clear reason naming the geography and the state',
-  ruled?.score === 0 && ruled?.score_tier === 'not_eligible' &&
+  ruled?.score === null && ruled?.score_tier === 'not_eligible' &&
     ruled?.explanation === 'Geographic restriction: this grant is limited to Texas (where applicants must be: "Diocese of Austin only"), and your organization is in OH.',
   ruled,
 );
@@ -416,15 +416,15 @@ check(
   unitBy(U.gone),
 );
 check(
-  'withGrantDetails: a grant now CLOSED -> score 0, not_eligible, score_before 80, the prefilter\'s reason, its status, breakdown of a ruled-out grant',
-  unitBy(U.closed)?.score === 0 && unitBy(U.closed)?.score_tier === 'not_eligible' && unitBy(U.closed)?.score_before === 80 &&
+  'withGrantDetails: a grant now CLOSED -> no score, not_eligible, score_before 80, the rule\'s reason, its status',
+  unitBy(U.closed)?.score === null && unitBy(U.closed)?.eligibility?.lane === 'not_eligible' && unitBy(U.closed)?.score_tier === 'not_eligible' && unitBy(U.closed)?.score_before === 80 &&
     unitBy(U.closed)?.explanation === 'This grant is marked CLOSED in the database.' && unitBy(U.closed)?.status === 'CLOSED' &&
-    unitBy(U.closed)?.score_breakdown.eligibility_fit === 0 && same(unitBy(U.closed)?.evidence, []) && !unitBy(U.closed)?.grant_removed,
+    unitBy(U.closed)?.score_breakdown === null && same(unitBy(U.closed)?.evidence, []) && !unitBy(U.closed)?.grant_removed,
   unitBy(U.closed),
 );
 check(
-  'withGrantDetails: a match that was already not eligible is left as it was (no score_before), with the current status',
-  unitBy(U.wasNe)?.score === 12 && unitBy(U.wasNe)?.score_before === undefined && unitBy(U.wasNe)?.explanation === 'Example explanation for Example Was Not Eligible Grant.' &&
+  'withGrantDetails: a grant Claude rated low (12) and CLOSED now says why today, score_before 12',
+  unitBy(U.wasNe)?.score === null && unitBy(U.wasNe)?.score_before === 12 && unitBy(U.wasNe)?.explanation === 'This grant is marked CLOSED in the database.' &&
     unitBy(U.wasNe)?.status === 'CLOSED',
   unitBy(U.wasNe),
 );
@@ -453,7 +453,7 @@ check(
 );
 check(
   'withGrantDetails: best first, ruled-out ones dropped down, the removed one last',
-  same(unitRead.matches.map((m: Json) => m.grant_id), [U.live, ai.foundationGrantId(F.preferred), U.wasNe, U.closed, U.austin, ai.foundationGrantId(F.fadica), U.gone]),
+  same(unitRead.matches.map((m: Json) => m.grant_id), [U.live, ai.foundationGrantId(F.preferred), U.closed, U.austin, U.wasNe, ai.foundationGrantId(F.fadica), U.gone]),
   unitRead.matches.map((m: Json) => [m.grant_name, m.score]),
 );
 check('withGrantDetails never changes the results it is given', same(unitStored, unitStoredCopy));
@@ -471,8 +471,8 @@ check('calendarMatches: never a removed grant (even shortlisted) nor one ruled o
 check(
   'matchStatusLabel: removed, ruled out since matching (with and without a status), the current status, nothing',
   exportResults.matchStatusLabel(unitBy(U.gone)) === exportResults.STATUS_REMOVED && exportResults.STATUS_REMOVED === 'Removed: no longer in your grant database' &&
-    exportResults.matchStatusLabel(unitBy(U.closed)) === 'CLOSED; not eligible now (was 80%)' &&
-    exportResults.matchStatusLabel({ ...unitBy(U.closed), status: undefined }) === 'Not eligible now (was 80%)' &&
+    exportResults.matchStatusLabel(unitBy(U.closed)) === 'CLOSED; not eligible now (fit was 80)' &&
+    exportResults.matchStatusLabel({ ...unitBy(U.closed), status: undefined }) === 'Not eligible now (fit was 80)' &&
     exportResults.matchStatusLabel(unitBy(U.live)) === 'OPEN' && exportResults.matchStatusLabel(matchRecord(U.live, 'X', 50)) === '',
   [unitBy(U.gone), unitBy(U.closed), unitBy(U.live)].map((m: Json) => exportResults.matchStatusLabel(m)),
 );
@@ -519,9 +519,9 @@ check(
   builtGrants,
 );
 check(
-  'prompt: says how to read applicants (say so, lower eligibility_fit unless the profile shows the school would go through that channel)',
-  builtPrompt.includes('- applicants: who submits the application') && builtPrompt.includes('If the organization can\'t apply itself (only a diocese, teachers or families apply), say so in the explanation') &&
-    builtPrompt.includes('lower eligibility_fit, unless the profile shows the organization would go through that channel'),
+  'prompt: eligibility is decided in code (who submits is given, not judged again), and no overall score is asked for',
+  builtPrompt.includes('- who_submits: who files the application, already decided.') && builtPrompt.includes('Do not judge it again') && /diocese/i.test(pDiocesan?.who_submits ?? '') &&
+    builtPrompt.includes('Do not give an overall score.') && !/"score"|eligibility_fit/.test(builtPrompt),
   builtPrompt.slice(builtPrompt.indexOf('Reading the grant fields:')),
 );
 check(
@@ -529,8 +529,8 @@ check(
   builtPrompt.includes("- religious_eligibility_text: the funder's own words about religious organizations, exactly as the source wrote them."),
 );
 check(
-  'prompt: a closed window with no next date posted lowers timing (and the old rules stay)',
-  builtPrompt.includes('An application window that has closed with no next date posted lowers timing') && builtPrompt.includes('An invitation-only program scores low on timing.') &&
+  'prompt: a closed window with no next date posted lowers timeline_effort (and the old rules stay)',
+  builtPrompt.includes('a window that has closed with no next date posted lowers timeline_effort') && builtPrompt.includes('Give no credit for being Catholic by itself') &&
     builtPrompt.includes('- religious_eligibility: "eligible"') && builtPrompt.includes('Real giving outweighs stated priorities'),
 );
 check('prompt: the profile names its diocese (for diocesan programs)', builtPrompt.includes('"diocese": "Diocese of [Diocese]"'));
@@ -627,26 +627,26 @@ check(
 );
 const closedR = byIdIn(L, R.CLOSE);
 check(
-  'grant CLOSED after matching -> not_eligible on read, score 0, score_before 80, "marked CLOSED" reason, status CLOSED',
-  closedR?.score === 0 && closedR?.score_tier === 'not_eligible' && closedR?.score_before === 80 && closedR?.explanation === 'This grant is marked CLOSED in the database.' &&
+  'grant CLOSED after matching -> not_eligible on read, no score, score_before 80, "marked CLOSED" reason, status CLOSED',
+  closedR?.score === null && closedR?.score_tier === 'not_eligible' && closedR?.score_before === 80 && closedR?.explanation === 'This grant is marked CLOSED in the database.' &&
     closedR?.status === 'CLOSED',
   closedR,
 );
 const exclR = byIdIn(L, R.EXCL);
 check(
   'grant now excluding religious organizations -> not_eligible on read with RELIGIOUS_EXCLUDED_REASON, score_before 88',
-  exclR?.score === 0 && exclR?.score_tier === 'not_eligible' && exclR?.score_before === 88 && exclR?.explanation === ai.RELIGIOUS_EXCLUDED_REASON && exclR?.religious_eligibility === 'excluded',
+  exclR?.score === null && exclR?.score_tier === 'not_eligible' && exclR?.score_before === 88 && exclR?.explanation === ai.RELIGIOUS_EXCLUDED_REASON && exclR?.religious_eligibility === 'excluded',
   exclR,
 );
 const pastR = byIdIn(L, R.PAST);
 check(
   'deadline moved into the past -> not_eligible on read with the "Deadline passed" reason, score_before 60, deadline_passed true',
-  pastR?.score === 0 && pastR?.score_tier === 'not_eligible' && pastR?.score_before === 60 &&
+  pastR?.score === null && pastR?.score_tier === 'not_eligible' && pastR?.score_before === 60 &&
     pastR?.explanation === `Deadline passed (${PAST_DUE}). Check the funder's website for the next cycle.` && pastR?.deadline_passed === true,
   pastR,
 );
 const alreadyR = byIdIn(L, R.ALREADY_NE);
-check('a match already not eligible stays as it was (score 10, no score_before), with status CLOSED', alreadyR?.score === 10 && alreadyR?.score_before === undefined && alreadyR?.status === 'CLOSED', alreadyR);
+check('a low-scoring grant that then CLOSED -> no score, score_before 10, status CLOSED', alreadyR?.score === null && alreadyR?.score_tier === 'not_eligible' && alreadyR?.score_before === 10 && alreadyR?.status === 'CLOSED', alreadyR);
 const openR = byIdIn(L, R.OPEN);
 check(
   'an unchanged grant keeps its score and carries its current status (no score_before, not removed)',
@@ -661,8 +661,8 @@ check(
 );
 const visible = L.matches.filter((m: Json) => !m.grant_removed);
 check(
-  'matches best first (the ruled-out ones dropped to 0), the removed one last',
-  visible.every((m: Json, i: number) => i === 0 || visible[i - 1].score >= m.score) && L.matches[L.matches.length - 1].grant_id === R.REMOVE,
+  'matches best first, then the ruled-out ones, the removed one last',
+  visible.every((m: Json, i: number) => i === 0 || (visible[i - 1].score ?? -1) >= (m.score ?? -1)) && L.matches[L.matches.length - 1].grant_id === R.REMOVE,
   L.matches.map((m: Json) => [m.grant_name, m.score, Boolean(m.grant_removed)]),
 );
 // The dashboard's Top picks take excellent/good (then possible) matches whose deadline hasn't passed: none of these may qualify now.
@@ -703,7 +703,7 @@ const csvRows = parseCsv(csvR.text.replace(/^﻿/, ''));
 const header = csvRows[0] ?? [];
 check(
   'CSV header: "Status" right after "Tier", "Confidence" right after "Last Verified"',
-  csvR.status === 200 && header[header.indexOf('Tier') + 1] === 'Status' && header[header.indexOf('Last Verified') + 1] === 'Confidence' && header.length === 24,
+  csvR.status === 200 && header[header.indexOf('Tier') + 1] === 'Status' && header[header.indexOf('Last Verified') + 1] === 'Confidence' && header.length === 29 && header.slice(24).join('|') === 'Where It Stands|Who Submits|To Confirm|Fit Coverage (0-100)|Changed Since Matching' && !header.some((h) => h.includes('%')),
   header,
 );
 const csvCell = (id: string, column: string) => {
@@ -712,17 +712,17 @@ const csvCell = (id: string, column: string) => {
   return row ? row[header.indexOf(column)] : undefined;
 };
 check(
-  'CSV Status: removed, ruled out since matching (status; was N%), current status',
-  csvCell(R.REMOVE, 'Status') === exportResults.STATUS_REMOVED && csvCell(R.CLOSE, 'Status') === 'CLOSED; not eligible now (was 80%)' &&
-    csvCell(R.EXCL, 'Status') === 'OPEN; not eligible now (was 88%)' && csvCell(R.OPEN, 'Status') === 'OPEN' && csvCell(R.ROLLING, 'Status') === 'Rolling' &&
-    csvCell(R.ALREADY_NE, 'Status') === 'CLOSED',
+  'CSV Status: removed, ruled out since matching (status; fit was N), current status',
+  csvCell(R.REMOVE, 'Status') === exportResults.STATUS_REMOVED && csvCell(R.CLOSE, 'Status') === 'CLOSED; not eligible now (fit was 80)' &&
+    csvCell(R.EXCL, 'Status') === 'OPEN; not eligible now (fit was 88)' && csvCell(R.OPEN, 'Status') === 'OPEN' && csvCell(R.ROLLING, 'Status') === 'Rolling' &&
+    csvCell(R.ALREADY_NE, 'Status') === 'CLOSED; not eligible now (fit was 10)',
   [R.REMOVE, R.CLOSE, R.EXCL, R.OPEN, R.ROLLING].map((id) => csvCell(id, 'Status')),
 );
 check(
   'CSV: the adjusted score, tier and explanation (the explanation says why)',
-  csvCell(R.CLOSE, 'Score (%)') === '0' && csvCell(R.CLOSE, 'Tier') === 'not_eligible' && csvCell(R.CLOSE, 'Explanation') === 'This grant is marked CLOSED in the database.' &&
+  csvCell(R.CLOSE, 'Fit (0-100)') === 'Not eligible' && csvCell(R.CLOSE, 'Where It Stands') === 'Not eligible' && csvCell(R.OPEN, 'Fit (0-100)') === '90' && csvCell(R.CLOSE, 'Tier') === 'not_eligible' && csvCell(R.CLOSE, 'Explanation') === 'This grant is marked CLOSED in the database.' &&
     csvCell(R.REMOVE, 'Explanation') === `${REMOVED}Mock score for ${R.REMOVE}`,
-  [csvCell(R.CLOSE, 'Score (%)'), csvCell(R.CLOSE, 'Explanation'), csvCell(R.REMOVE, 'Explanation')],
+  [csvCell(R.CLOSE, 'Fit (0-100)'), csvCell(R.CLOSE, 'Explanation'), csvCell(R.REMOVE, 'Explanation')],
 );
 check(
   'CSV Confidence: partial / verified / empty',
@@ -745,13 +745,13 @@ check(
 check(
   'Markdown: Status rows mark removed and now-not-eligible grants; the explanation says why',
   mdSection(R.REMOVE).includes(`| Status | ${exportResults.STATUS_REMOVED} |`) && mdSection(R.REMOVE).includes(`**Why this match:** ${REMOVED}`) &&
-    mdSection(R.CLOSE).includes('| Status | CLOSED; not eligible now (was 80%) |') && mdSection(R.CLOSE).includes('**Score:** ⚫ 0% (Not Eligible)') &&
+    mdSection(R.CLOSE).includes('| Status | CLOSED; not eligible now (fit was 80) |') && mdSection(R.CLOSE).includes('**Fit:** ⚫ Not eligible') &&
     mdSection(R.OPEN).includes('| Status | OPEN |'),
   mdSection(R.CLOSE),
 );
 check(
   'Markdown summary: the adjusted tier counts, plus how many are no longer in the grant database',
-  mdR.text.includes('- Excellent Matches (85-100%): 1') && mdR.text.includes('- Good Matches (70-84%): 5') && mdR.text.includes('- Not Eligible (0-24%): 4') &&
+  mdR.text.includes('- Excellent fit (85-100): 1') && mdR.text.includes('- Good fit (70-84): 5') && mdR.text.includes('- Not eligible: 4') &&
     mdR.text.includes('- No longer in your grant database (not counted above): 1'),
   mdR.text.slice(0, 700),
 );
@@ -802,7 +802,7 @@ check(
 );
 check(
   '...and they are not eligible with the Texas reason in the new results',
-  byIdIn(runOhio.data, R.TXONLY)?.explanation === geoReason('Diocese of Austin only') && byIdIn(runOhio.data, R.COUNTIES)?.score === 0 && runOhio.data.matches.length === 12,
+  byIdIn(runOhio.data, R.TXONLY)?.explanation === geoReason('Diocese of Austin only') && byIdIn(runOhio.data, R.COUNTIES)?.score === null && runOhio.data.matches.length === 12,
   byIdIn(runOhio.data, R.TXONLY),
 );
 

@@ -295,8 +295,18 @@ function laneOf(outcome: RuleOutcome, grant: Grant, today: string): OpportunityL
 
 const RANK: Record<RuleOutcome, number> = { pass: 0, conditional: 1, unknown: 2, fail: 3 };
 
+/** GrantFinder's own note on a retired starter grant (services/discovery.ts) is not the funder's words. */
+function withoutOwnNote(grant: Grant): Grant {
+  const notes = asString(grant.eligibility_notes);
+  const at = notes.indexOf("No longer in GrantFinder's starter database");
+  if (at < 0) return grant;
+  const rest = notes.slice(at).replace(/^[\s\S]*?Check the funder's site before applying\.?\s*/, '');
+  return { ...grant, eligibility_notes: `${notes.slice(0, at)}${rest === notes.slice(at) ? '' : rest}`.trim() || null };
+}
+
 /** One grant, one applicant, optionally one project. Pure: no storage, no clock (pass today). */
-export function evaluateEligibility(grant: Grant, applicant: Applicant, project: Project | null, today: string): EligibilityDecision {
+export function evaluateEligibility(record: Grant, applicant: Applicant, project: Project | null, today: string): EligibilityDecision {
+  const grant = withoutOwnNote(record);
   const source = (Array.isArray(grant.sources) ? grant.sources : [])[0] ?? (asString(grant.url) || null);
   const channel = applicantRule(grant, applicant);
   const place = readGeography(grant, applicant);

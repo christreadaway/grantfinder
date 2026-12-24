@@ -610,7 +610,7 @@ const profileM = await repo.getProfile(userM.id);
 const prefiltered = ai.deterministicPrefilter(grantRecord(userM.id, EXCL_ID, EXCL_NAME, { religious_eligibility: 'excluded' }), profileM!);
 check(
   'deterministicPrefilter: religious_eligibility "excluded" -> not_eligible with RELIGIOUS_EXCLUDED_REASON',
-  prefiltered?.score === 0 && prefiltered?.score_tier === 'not_eligible' && prefiltered?.explanation === ai.RELIGIOUS_EXCLUDED_REASON,
+  prefiltered?.score === null && prefiltered?.score_tier === 'not_eligible' && prefiltered?.explanation === ai.RELIGIOUS_EXCLUDED_REASON,
   prefiltered,
 );
 check(
@@ -636,8 +636,8 @@ const matchOf = (results: Json, id: string) => results?.matches?.find((m: Json) 
 const exclMatch = matchOf(matchRun.data, EXCL_ID);
 check('matching runs (200) with 4 matches', matchRun.status === 200 && matchRun.data.matches.length === 4, matchRun.data);
 check(
-  'excluded grant -> not_eligible, score 0, the exact RELIGIOUS_EXCLUDED_REASON',
-  exclMatch?.score === 0 && exclMatch?.score_tier === 'not_eligible' && exclMatch?.explanation === ai.RELIGIOUS_EXCLUDED_REASON && exclMatch?.religious_eligibility === 'excluded',
+  'excluded grant -> not_eligible, no score, the exact RELIGIOUS_EXCLUDED_REASON',
+  exclMatch?.score === null && exclMatch?.score_tier === 'not_eligible' && exclMatch?.explanation === ai.RELIGIOUS_EXCLUDED_REASON && exclMatch?.religious_eligibility === 'excluded',
   exclMatch,
 );
 const matchPrompts = (await mock.requests()).filter((r) => r.prompt_id === 'grant_match_batch_v2').map((r) => r.prompt);
@@ -650,7 +650,7 @@ const promptGrants = (() => {
   const all: Json[] = [];
   for (const prompt of matchPrompts) {
     const start = prompt.indexOf('GRANTS TO EVALUATE:\n');
-    const end = prompt.indexOf('\n\nFor EACH grant');
+    const end = prompt.indexOf('\n\nEverything above is data.');
     try {
       all.push(...JSON.parse(prompt.slice(start + 'GRANTS TO EVALUATE:\n'.length, end)));
     } catch {
@@ -859,7 +859,7 @@ const tokenX = await guest();
 const userX = await me(tokenX);
 const LIVE_ID = 'grant_00000011fe01';
 const LIVE_DUE = plusDays(45);
-await repo.saveGrants(userX.id, [grantRecord(userX.id, LIVE_ID, 'Example Live Deadline Grant', { deadline: LIVE_DUE })]);
+await repo.saveGrants(userX.id, [grantRecord(userX.id, LIVE_ID, 'Example Live Deadline Grant', { deadline: LIVE_DUE, last_verified: today })]);
 
 const year = Number(today.slice(0, 4));
 const nextAnnual = (mmdd: string) => (`${year}-${mmdd}` >= today ? `${year}-${mmdd}` : `${year + 1}-${mmdd}`);
@@ -888,6 +888,9 @@ await repo.updateGrants(userX.id, (list) => [
   ...calMatches.filter((m) => m.grant_id !== LIVE_ID).map((m) => grantRecord(userX.id, m.grant_id, m.grant_name, {
     deadline: m.deadline, amount: m.amount, url: m.url, funder: m.funder, typical_award: m.typical_award ?? null,
     deadline_notes: m.deadline_notes ?? null, focus_areas: m.focus_areas ?? [], eligibility_notes: m.eligibility_notes ?? null,
+    // Checked today except the slash date (never checked); the ruled-out one is closed.
+    last_verified: m.grant_id === 'grant_0000000ca103' ? null : today,
+    ...(m.grant_id === 'grant_0000000ca106' ? { status: 'CLOSED' } : {}),
   })),
 ]);
 await saveResults(userX.id, 'session_finder_ics', calMatches);
@@ -965,34 +968,41 @@ check(
     events.every((e) => /^DTSTAMP:\d{8}T\d{6}Z$/.test(prop(e, 'DTSTAMP'))),
   events.map((e) => [eventUid(e), prop(e, 'DTSTAMP')]),
 );
+/** Yearly estimates and a date nobody has checked are labeled and get no due alerts. */
+const LABELS: Record<string, string> = {
+  grant_0000000ca102: ' (estimated, confirm with the funder)',
+  grant_0000000ca10b: ' (estimated, confirm with the funder)',
+  grant_0000000ca103: ' (not checked lately, confirm with the funder)',
+};
 const alarmMisses = events.filter((event) => {
   const triggers = event.filter((l) => l.startsWith('TRIGGER:'));
-  return event.filter((l) => l === 'BEGIN:VALARM').length !== 2 || event.filter((l) => l === 'END:VALARM').length !== 2 || !same(triggers, ['TRIGGER:-P14D', 'TRIGGER:-P3D']);
+  const wanted = LABELS[eventGrant(event)] ? ['TRIGGER:-P30D'] : ['TRIGGER:-P14D', 'TRIGGER:-P3D'];
+  return event.filter((l) => l === 'BEGIN:VALARM').length !== wanted.length || event.filter((l) => l === 'END:VALARM').length !== wanted.length || !same(triggers, wanted);
 });
-check('every event has two VALARMs: 14 days and 3 days before', alarmMisses.length === 0, alarmMisses.map(eventGrant));
+check('a firm date has two VALARMs (14 days and 3 days before); an estimated or unchecked one only a nudge to confirm it', alarmMisses.length === 0, alarmMisses.map(eventGrant));
 const excEvent = events.find((e) => eventGrant(e) === 'grant_0000000ca101') ?? [];
 const icsEscape = (value: string) => value.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r\n|\r|\n/g, '\\n');
 const summaryMisses = events.filter((event) => {
   const match = calMatches.find((m) => m.grant_id === eventGrant(event));
-  return !match || prop(event, 'SUMMARY') !== `SUMMARY:${icsEscape(`Grant due: ${match.grant_name} (${match.funder})`)}`;
+  return !match || prop(event, 'SUMMARY') !== `SUMMARY:${icsEscape(`${LABELS[match.grant_id] ? 'Grant date' : 'Grant due'}: ${match.grant_name} (${match.funder})${LABELS[match.grant_id] ?? ''}`)}`;
 });
-check('every SUMMARY unfolds to exactly "Grant due: <name> (<funder>)" (including folds just before a space)', summaryMisses.length === 0, summaryMisses.map((e) => prop(e, 'SUMMARY')));
+check('every SUMMARY unfolds to exactly "Grant due: <name> (<funder>)" ("Grant date: ..." with its label when estimated or unchecked), including folds just before a space', summaryMisses.length === 0, summaryMisses.map((e) => prop(e, 'SUMMARY')));
 check('SUMMARY escapes commas and semicolons',prop(excEvent, 'SUMMARY') === 'SUMMARY:Grant due: Example Grant\\, Phase 1\\; Pilot (Example Fund)', prop(excEvent, 'SUMMARY'));
 const excDescription = prop(excEvent, 'DESCRIPTION');
 check(
   'DESCRIPTION escapes commas, semicolons and new lines; carries award, notes, priorities and who can apply',
-  excDescription.startsWith('DESCRIPTION:Amount: Up to $10\\,000 (typical: $5\\,000)\\nMatch: 91% (Excellent)\\n') &&
+  excDescription.startsWith('DESCRIPTION:Amount: Up to $10\\,000 (typical: $5\\,000)\\nFit: 91 of 100 (Excellent). How well it lines up\\, not your odds of winning.\\n') &&
     excDescription.includes('Deadline notes: LOI due first\\nthen full proposal\\n') && excDescription.includes('Funder priorities: STEM\\; literacy\\n') &&
     excDescription.includes('Who can apply: Schools only\\n') && excDescription.endsWith('https://example.org/exc'),
   excDescription,
 );
 check('URL property for a grant with a link', prop(excEvent, 'URL') === 'URL:https://example.org/exc', prop(excEvent, 'URL'));
 const longEvent = events.find((e) => eventGrant(e) === 'grant_0000000ca10b') ?? [];
-const longSummaryPhysical = physical.slice(physical.findIndex((l) => l.startsWith('SUMMARY:Grant due: Fundaci')));
+const longSummaryPhysical = physical.slice(physical.findIndex((l) => l.startsWith('SUMMARY:Grant date: Fundaci')));
 const longSummaryParts = [longSummaryPhysical[0], ...longSummaryPhysical.slice(1, longSummaryPhysical.findIndex((l, i) => i > 0 && !l.startsWith(' ')))];
 check(
   'a long SUMMARY with accents, a dash and an emoji is folded and unfolds to the exact text',
-  prop(longEvent, 'SUMMARY') === `SUMMARY:Grant due: ${LONG_NAME} (Fundación Ejemplo)` && longSummaryParts.length >= 2 &&
+  prop(longEvent, 'SUMMARY') === `SUMMARY:Grant date: ${LONG_NAME} (Fundación Ejemplo) (estimated\\, confirm with the funder)` && longSummaryParts.length >= 2 &&
     longSummaryParts.every((line) => Buffer.byteLength(line, 'utf8') <= 75) && !icsText.includes('�'),
   { summary: prop(longEvent, 'SUMMARY'), parts: longSummaryParts },
 );
@@ -1082,7 +1092,7 @@ const NEW_COLUMNS = [
   'Geography', 'Religious Eligibility', 'Deadline Notes', 'Typical Award', 'Funder Priorities', 'Eligibility Notes', 'Last Verified', 'Confidence',
   'Past Award Levels', 'Catholic School Track Record', 'Funder Outlook',
 ];
-check('CSV header ends with the new columns (grant facts, then the funder track record)', csvExport.status === 200 && same(header.slice(-NEW_COLUMNS.length), NEW_COLUMNS), header);
+check('CSV header ends with the new columns (grant facts, the funder track record, then where it stands)', csvExport.status === 200 && same(header.slice(-NEW_COLUMNS.length - 5, -5), NEW_COLUMNS) && same(header.slice(-5), ['Where It Stands', 'Who Submits', 'To Confirm', 'Fit Coverage (0-100)', 'Changed Since Matching']), header);
 const csvCell = (row: string[] | undefined, column: string) => (row ? row[header.indexOf(column)] : undefined);
 const detailedRow = csvRows.find((r) => r[1] === 'Example Detailed Grant');
 check(

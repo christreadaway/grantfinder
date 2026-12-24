@@ -266,10 +266,10 @@ check(
 );
 const template = await api('GET', '/api/profile', { token: tokenA });
 check(
-  'GET /api/profile with no profile -> empty template with every field',
+  'GET /api/profile with no profile -> empty template with every field (tax status unknown, not assumed)',
   template.status === 200 && template.data.organization_type === 'parish' && template.data.organization_name === '' &&
     template.data.user_id === userA && Array.isArray(template.data.facility_needs) && Array.isArray(template.data.evidence) &&
-    template.data.is_501c3 === true && template.data.voice_profile === null,
+    template.data.is_501c3 === null && template.data.voice_profile === null,
   template.data,
 );
 
@@ -1173,10 +1173,10 @@ const busy = await call('POST', '/api/processing/match-grants', { token: tokenA 
 const unscored = busy.data?.matches?.filter((m: Json) => m.score_tier !== 'not_eligible') ?? [];
 check(
   'Claude overloaded during matching -> job still finishes; every unscored grant says so plainly',
-  busy.status === 200 && unscored.length === 12 &&
+  busy.status === 200 && unscored.length === 11 &&
     unscored.every((m: Json) => m.explanation === 'Not AI-scored: Claude was unavailable (overloaded). Run matching again to score it.' &&
       m.score === null && m.score_tier === 'unscored' && m.evidence.length === 0) &&
-    busy.data.not_eligible === 3 && busy.data.unscored_matches === 12 && busy.data.possible_matches === 0 && byId(busy.data, 'grant_pt_04').explanation === 'This grant is marked CLOSED in the database.',
+    busy.data.not_eligible === 4 && busy.data.unscored_matches === 11 && busy.data.possible_matches === 0 && byId(busy.data, 'grant_pt_04').explanation === 'This grant is marked CLOSED in the database.',
   busy.data?.matches?.slice(0, 2),
 );
 await mock.reset();
@@ -1296,7 +1296,7 @@ check(
   hand.status === 200 && hand.data.user_id === userF && hand.data.organization_name === 'St. Example Parish' && hand.data.student_count === 240 &&
     hand.data.has_school === true && JSON.stringify(hand.data.facility_needs) === JSON.stringify(['Roof replacement', 'New HVAC']) &&
     Array.isArray(hand.data.program_needs) && hand.data.program_needs.length === 0 && Array.isArray(hand.data.evidence) &&
-    hand.data.is_501c3 === true && typeof hand.data.last_updated === 'string',
+    hand.data.is_501c3 === null && typeof hand.data.last_updated === 'string',
   hand.data,
 );
 check('GET /api/processing/profile shows the hand-entered profile', (await profileOf(tokenF)).organization_name === 'St. Example Parish');

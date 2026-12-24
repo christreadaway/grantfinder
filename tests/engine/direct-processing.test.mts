@@ -183,7 +183,7 @@ const stuckJob = await storedJob(s.userId, stuck.jobId);
 check(
   'scoring calls still running at the cutoff: grants say "ran out of time" (not "Claude was unavailable"), the step ends inside its budget, no follow-up part',
   stuck.status === 200 && stuck.data.matches.length === 25 &&
-    stuck.data.matches.every((x: Json) => x.explanation === ai.NOT_SCORED_OUT_OF_TIME_DIRECT && x.score === 50) &&
+    stuck.data.matches.every((x: Json) => x.explanation === ai.NOT_SCORED_OUT_OF_TIME_DIRECT && x.score === null && x.score_tier === 'unscored') &&
     !stuck.data.__continue && inTime(stuckJob) &&
     (stuckJob?.notes ?? []).some((n: string) => /Claude scored no grants this time, so matching stops here/.test(n)),
   { status: stuck.status, ms: ranFor(stuckJob), first: stuck.data?.matches?.[0]?.explanation, notes: stuckJob?.notes },
@@ -191,7 +191,7 @@ check(
 check(
   'the out-of-time label is plain and starts with "Not AI-scored:" (what the dashboard and exports look for)',
   ai.NOT_SCORED_OUT_OF_TIME_DIRECT.startsWith(ai.NOT_AI_SCORED) && !/—/.test(ai.NOT_SCORED_OUT_OF_TIME_DIRECT) &&
-    /about a minute/.test(ai.NOT_SCORED_OUT_OF_TIME_DIRECT) && /Re-run matching/.test(ai.NOT_SCORED_OUT_OF_TIME_DIRECT),
+    /about a minute/.test(ai.NOT_SCORED_OUT_OF_TIME_DIRECT) && /Run matching again/.test(ai.NOT_SCORED_OUT_OF_TIME_DIRECT),
   ai.NOT_SCORED_OUT_OF_TIME_DIRECT,
 );
 await mock.reset();
