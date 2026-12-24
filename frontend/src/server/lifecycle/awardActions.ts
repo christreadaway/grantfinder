@@ -19,7 +19,7 @@ import { approvalBlockers, checkDraft, reportEvidence } from './awardReport';
 import { assertConditionsMet, assertMove, assertNotClosed, assertSound, decideAmendment } from './awardRules';
 import { awardView, openItems } from './awardTotals';
 import { formatCents } from './money';
-import { bump, deleteRecord, getItem, getRecord, listItems, listRecords, newBase, recordKey, requireRecord, SAVED_ELSEWHERE, updateRecord } from './repo';
+import { bump, deleteRecord, getItem, getRecord, listItems, listRecords, newBase, recordKey, requireRecord, SAVED_ELSEWHERE, updateItems, updateRecord } from './repo';
 import type { Award, AwardReport, AwardStatus, AwardView, DraftClaim, Task } from './types';
 
 type PartKind = 'payments' | 'expenses' | 'reports' | 'amendments';
@@ -93,6 +93,25 @@ async function readLinks(userId: string, body: Body, current: Award | null): Pro
   return links;
 }
 
+/** Keeps the pursuit's side of the link right: it points at this award, and no other pursuit does. */
+async function syncPursuitLink(userId: string, awardId: string, pursuitId: string | null): Promise<void> {
+  await updateItems(userId, 'pursuits', (items) => {
+    let changed = false;
+    const next = items.map((item) => {
+      if (item.id === pursuitId && !item.award_id) {
+        changed = true;
+        return bump(item, { ...item, award_id: awardId }, 'Linked to its award');
+      }
+      if (item.id !== pursuitId && item.award_id === awardId) {
+        changed = true;
+        return bump(item, { ...item, award_id: null }, 'Award link removed');
+      }
+      return item;
+    });
+    return changed ? next : undefined;
+  });
+}
+
 function readStatus(body: Body): AwardStatus | undefined {
   if (body.status === undefined) return undefined;
   if (!AWARD_STATUSES.includes(body.status as AwardStatus)) throw new HttpError(422, `"status" must be one of: ${AWARD_STATUSES.join(', ')}.`);
@@ -112,6 +131,7 @@ export async function createAward(userId: string, body: Body): Promise<AwardView
   assertConditionsMet(award);
   award.history[0].what = `Created (${award.source_note})`;
   await saveIfNew(userId, award);
+  if (award.pursuit_id) await syncPursuitLink(userId, award.id, award.pursuit_id);
   logger.info('award_created', { user_id: userId, award_id: award.id, status: award.status });
   return awardView(award);
 }
@@ -127,7 +147,7 @@ export async function editAward(userId: string, awardId: string, body: Body): Pr
   const current = await requireRecord(userId, 'awards', awardId);
   const links = await readLinks(userId, body, current);
   const status = readStatus(body);
-  return changeAward(userId, awardId, body, 'award_updated', (award) => {
+  const saved = await changeAward(userId, awardId, body, 'award_updated', (award) => {
     for (const part of PART_PATHS) {
       if (body[part] !== undefined && !same(body[part], award[part])) throw new HttpError(422, `Change ${part} one at a time (/api/awards/{id}/${part}), not through the award itself.`);
     }
@@ -149,6 +169,8 @@ export async function editAward(userId: string, awardId: string, body: Body): Pr
     }
     return { next, what };
   }, { fields: Object.keys(body).filter((key) => key !== 'version').slice(0, 40) });
+  if (links.pursuit_id !== undefined) await syncPursuitLink(userId, awardId, links.pursuit_id);
+  return saved;
 }
 
 export async function deleteAward(userId: string, awardId: string): Promise<void> {
@@ -165,6 +187,7 @@ export async function deleteAward(userId: string, awardId: string): Promise<void
     throw new HttpError(409, "Another award renews this one, so it can't be deleted. Close it instead, or delete the renewal first.");
   }
   await deleteRecord(userId, 'awards', awardId);
+  await syncPursuitLink(userId, awardId, null);
   logger.info('award_deleted', { user_id: userId, award_id: awardId });
 }
 
