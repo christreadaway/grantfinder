@@ -7,7 +7,7 @@
 ## Overall Progress: ~97% (built and tested with a stand-in for Claude; real use is the remaining proof)
 
 ## What's Working
-- **St. Theresa is built in.** One click sets up the parish and the school (Austin, Travis County, Diocese of Austin) from public facts and loads the starter grants. All 105 grants and 7 foundations carry a judgment: Start here (10), Worth a look, Long shot, or Skip it, each with the reason, who would ask, an idea to test and a first step.
+- **St. Theresa is built in.** One click sets up the parish and the school (Austin, Travis County, Diocese of Austin) from public facts and loads the starter grants. All 105 grants and 7 foundations carry a judgment: Start here (11), Worth a look, Long shot, or Skip it, each with the reason, who would ask, an idea to test and a first step.
 - **Everyone else is asked first:** name, kind, city, state, county, diocese, tax status. No grant is listed or matched until there is enough to check it against.
 - **Today:** what is due across grants, replies, reports and payments. **Opportunities:** every grant sorted by whether you can apply (Pursue now, Verify first, Watch, Not eligible), with each rule and its source. **Projects:** real needs with costs, committed money and gaps, and who can apply. **Correspondence:** funder messages with what they ask for, and replies drafted, checked and approved by a person. **Awards:** money requested, awarded, received and spent, conditions, reports, renewals, spreadsheet import.
 - **Eligibility is decided in code**, apart from fit. An unknown is never a yes. The fit index is out of 100 and is not odds.
@@ -17,7 +17,7 @@
 - **Logging:** one JSON line per event, every AI call logged with cost, and "Copy debug report" on every screen.
 
 ## Tests
-- Engine: `cd ~/grantfinder && bash tests/engine/run_all.sh` : all 4,280 checks pass (both job modes), also when run as if on Feb 10, 2027 and Nov 20, 2028
+- Engine: `cd ~/grantfinder && bash tests/engine/run_all.sh` : all 4,284 checks pass (both job modes), also when run as if on Feb 10, 2027 and Nov 20, 2028
 - Browser: `cd ~/grantfinder && bash tests/e2e/run_e2e.sh` : all 714 checks pass in 8 phases, on a production build, in both job modes
 - The browser run also measures the contrast of all text on every screen it visits, in both themes.
 
@@ -39,7 +39,6 @@
 3. Give the monthly research task push access to this repository before January 1.
 
 ## Questions for the owner
-- Is St. Theresa the unnamed Austin "parish and parish school" that won a 2026 Faith and AI grant (DELTA Partner Program)? If so, that grant's judgment should change.
 - Three answers in the eligibility key are the owner's call (`owner_to_decide` in `tests/engine/golden/eligibility.json`): S03 and S06 (may a grant last checked over 45 days ago be pursued, or re-checked first?) and S19 (watch it, or verify it?). The engine takes the careful answer for now.
 
 ## Last Session (Dec 24, 2026)

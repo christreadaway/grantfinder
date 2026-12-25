@@ -11,6 +11,7 @@ export const CHECKED = '2026-12-24';
 export const SOURCES = [
   'https://www.catholicconnect.io/parish/st-theresa-austin-tx',
   'https://www.privateschoolreview.com/st-theresas-catholic-school-profile',
+  'https://ethics.nd.edu/news-and-events/news/institute-for-ethics-and-the-common-good-awards-faith-and-ai-rapid-response-grants-2/',
 ];
 
 export const PROFILE: Partial<OrganizationProfile> = {
@@ -31,6 +32,10 @@ export const PROFILE: Partial<OrganizationProfile> = {
     'Meals for people who are homeless (food trucks and weekly breakfast tacos to two shelters)',
     'St. Vincent de Paul home visits with help for food, rent and utilities',
     'Learning support, counseling and no-cut athletics at the school',
+  ],
+  // Notre Dame announced it on July 29, 2026; the owner confirmed it is this parish and school.
+  previous_grants: [
+    'Faith and AI Rapid Response Grant (DELTA Partner Program), University of Notre Dame Institute for Ethics and the Common Good, 2026: a Catholic student formation model for the AI age, with a research report, teacher playbook, parent guide and professional development framework',
   ],
 };
 

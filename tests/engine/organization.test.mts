@@ -86,6 +86,10 @@ const lane = list.rows.filter((row: Any) => row.lane === 'pursue').map((row: Any
 check('each tab opens with the best suited', lane.every((rank: number, i: number) => !i || rank >= lane[i - 1]), lane);
 check('the judgment never carries a score', list.rows.every((row: Any) => row.fit === null && !('score' in row.advice)));
 
+const past = (await chris.get('/api/profile')).data.previous_grants;
+check('the 2026 Faith and AI grant is on record once, for matching and the writer', past.length === 1 && /Faith and AI/.test(past[0]), past);
+check('and its next round is one to start on', list.rows.find((row: Any) => /^Faith and AI/.test(row.grant_name))?.advice.level === 'strong');
+
 // Someone's own edits stay.
 const school = who.find((a) => a.kind === 'school');
 r = await chris.put(`/api/workspace/applicants/${school.id}`, { name: 'St. Theresa School, Inc.', county: 'Williamson', version: school.version });
@@ -184,7 +188,7 @@ r = await oops.post(O, { ...full, student_count: null });
 who = await applicants(oops);
 const after = (await oops.get('/api/profile')).data;
 check('St. Theresa by mistake can be undone', r.status === 200 && r.data.name === '[Parish Name]' && !r.data.st_theresa && !r.data.tax_known, r.data);
-check('nothing of St. Theresa stays behind', !/theresa|78731|1,600|taco|austin/i.test(JSON.stringify([after, who.map(({ history: _h, ...a }) => a)])) && after.student_count === null && after.is_501c3 === null && who.every((a) => a.tax_status === 'unknown'), [after, who]);
+check('nothing of St. Theresa stays behind', !/theresa|78731|1,600|taco|austin|Notre Dame/i.test(JSON.stringify([after, who.map(({ history: _h, ...a }) => a)])) && after.student_count === null && after.is_501c3 === null && who.every((a) => a.tax_status === 'unknown'), [after, who]);
 
 const only = await person();
 await only.put('/api/profile', { organization_name: 'St. Theresa Catholic Church', organization_type: 'parish', has_school: false, city: 'Austin', state: 'TX' });

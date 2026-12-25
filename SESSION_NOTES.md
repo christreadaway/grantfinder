@@ -33,7 +33,7 @@ Chris brought another AI's review (`docs/2026-12-24-grantfinder-code-review-and-
 - `services/starterDatabase.ts` holds the starter load that the button and organization setup share.
 
 ### Current Status
-- ✅ Engine: all 4,280 checks pass (both job modes), also when run as if on Feb 10, 2027 and Nov 20, 2028
+- ✅ Engine: all 4,284 checks pass (both job modes), also when run as if on Feb 10, 2027 and Nov 20, 2028
 - ✅ Browser: all 714 checks pass in 8 phases, on a production build, in both job modes
 - ❌ Monthly research task: 403 on push until this repository is authorized for it
 - ✅ GitHub ran its checks on `main` for the first time. That found two things, both fixed: the browser test needed an older Ubuntu image, and thumb-sized buttons now show on any phone-sized window, not only when the browser reports touch.
@@ -55,6 +55,7 @@ Chris brought another AI's review (`docs/2026-12-24-grantfinder-code-review-and-
 
 ### Questions/Blockers
 - See "Questions for the owner" in PROJECT_STATUS.md.
+- Answered: St. Theresa is the Austin parish and school that won the 2026 Faith and AI grant. It is now in the built-in facts as a past grant, the next round (Impact Grants) moved to Start here, and the GenerationAI award to Worth a look.
 
 ---
 
